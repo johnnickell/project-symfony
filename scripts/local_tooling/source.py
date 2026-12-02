@@ -1,6 +1,7 @@
 """Source-removal guards, independent of explicit disposable Docker teardown."""
 import json
 import os
+import re
 from pathlib import Path, PurePosixPath
 import stat
 import subprocess
@@ -97,9 +98,22 @@ def check(checkout, safe):
     # Docker VM handles are not an active task; unknown readers/writers still hold.
     if result.stdout.strip():
         readonly_docker_handles(result.stdout, safe)
-    for directory, dirs, files in os.walk(checkout, followlinks=False):
+    device = checkout.parent.stat().st_dev
+    if sys.platform.startswith('linux'):
+        for line in Path('/proc/self/mountinfo').read_bytes().splitlines():
+            encoded = line.split()[4]
+            mount = Path(os.fsdecode(re.sub(rb'\\([0-7]{3})', lambda m: bytes([int(m[1], 8)]), encoded)))
+            require(mount != checkout and checkout not in mount.parents, 'Nested mount retained')
+
+    def walk_error(error):
+        raise error
+
+    for directory, dirs, files in os.walk(checkout, followlinks=False, onerror=walk_error):
+        if Path(directory) != checkout:
+            require(not os.path.lexists(Path(directory) / '.git'), 'Nested Git checkout retained')
         for path in [Path(directory), *(Path(directory) / name for name in [*dirs, *files])]:
             info = path.lstat()
+            require(info.st_dev == device, 'Nested filesystem retained')
             require(info.st_uid == os.getuid() and not getattr(info, 'st_flags', 0), 'Source filesystem protection/foreign owner')
             require(not stat.S_ISSOCK(info.st_mode), 'Source socket remains')
             if sys.platform == 'darwin':
