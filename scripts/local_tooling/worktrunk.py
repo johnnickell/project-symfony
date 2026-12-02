@@ -130,8 +130,9 @@ def remove(root, selector, expected_oid, delivery=None, *, runtime_free_fixture=
                     'Source OID changed; unique work retained')
             require(not text(['git', 'status', '--porcelain', '--untracked-files=all'], checkout),
                     'Dirty/unique source retained')
-            require(not text(['git', 'ls-files', '--others', '--ignored', '--exclude-standard'], checkout),
-                    'Ignored/private output remains; dispose only known temporary output after consumers end')
+            if delivery is None:
+                require(not text(['git', 'ls-files', '--others', '--ignored', '--exclude-standard'], checkout),
+                        'Ignored/private output remains; dispose only known temporary output after consumers end')
         else:
             require(not checkout.exists() and not checkout.is_symlink() and
                     not any(value['path'] == str(checkout) for value in entries),
@@ -164,10 +165,13 @@ def remove(root, selector, expected_oid, delivery=None, *, runtime_free_fixture=
     # Runtime/hook inventory is native work too: recheck source ownership last.
     if runtime_free_fixture:
         teardown()
+    if delivery:
+        delivery(safe, checkout, ref)
     source_state()
     target = str(checkout) if present else branch
     require(target, 'No exact native removal target')
-    result = subprocess.run(['wt', 'remove', '--foreground', '--format=json', '--yes', target],
+    branch_options = ['--force-delete'] if delivery else []
+    result = subprocess.run(['wt', 'remove', *branch_options, '--foreground', '--format=json', '--yes', '--', target],
                             cwd=safe, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, text=True, timeout=120)
     require(result.returncode == 0, 'Worktrunk removal failed; inspect partial effects without force')
     # Exit zero alone includes declined/raced/failed native ref effects. Admit
@@ -180,6 +184,6 @@ def remove(root, selector, expected_oid, delivery=None, *, runtime_free_fixture=
             actual.get('branch') == branch and actual.get('branch_checked_out_at', 'unknown') is None and
             (actual.get('path') == str(checkout) if present else
              actual.get('detached_worktree', 'unknown') is None and isinstance(actual.get('pruned'), bool)) and
-            actual.get('branch_outcome') in ('deleted', 'retained_unmerged'),
+            actual.get('branch_outcome') in (('deleted',) if delivery else ('deleted', 'retained_unmerged')),
             'Unqualified Worktrunk removal outcome; inspect actual source/ref/registration, never force')
     return complete(actual['branch_outcome'])
