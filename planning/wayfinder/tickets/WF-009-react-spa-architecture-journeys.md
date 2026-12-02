@@ -104,6 +104,15 @@ HTTP endpoints remain implementation acceptance gates, not claims made by this f
 - Manually inspect responsive light and dark rendering, then run the repository's canonical `./bin/build`.
   Do not add tests that merely inspect Bootstrap configuration, CSS tokens, or tooling.
 
+## Approved frontend delivery for TASK-00598
+
+John approved installing the same packed React/Bootstrap candidate as Agent OS through its public exports for
+[the scoped Symfony account and administration handoff](WF-010-implementation-handoff-acceptance-contract.md#proposed-symfony-task-qualify-the-shared-frontend-candidate).
+For this slice, that replaces the editable client source copy, immutable copy reference, and copy manifest.
+Symfony still owns its shell and host pages, API, security, persistence, and local delivery. The broader
+starter stays on its existing Wayfinder path; this decision neither settles client/API behavior nor approves
+an implementation handoff or authorizes execution.
+
 ## Resolution
 
-Open. Blocked by WF-005 and WF-008.
+Open. Blocked by WF-005 and WF-008. The package delivery decision above is settled for TASK-00598 only.

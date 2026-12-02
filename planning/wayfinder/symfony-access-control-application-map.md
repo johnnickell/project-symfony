@@ -10,8 +10,9 @@
 
 Chart an implementation-ready, local-development Symfony starter consuming released Fight package contracts.
 Common v1.4.0 and AccessControl v0.8.0 are the installed baseline selected by the latest-stable upgrade request.
-AccessControl v0.4.0 remains the last full audit baseline; WF-001 must verify the complete released delta and
-unresolved schema findings before downstream application decisions proceed. The planned
+AccessControl v0.4.0 remains the last full audit baseline; for TASK-00598, John approved auditing
+AccessControl v0.11.0 with Common v1.5.1. WF-001 must verify the complete released delta and schema findings
+before downstream application decisions proceed. The planned
 application composes MySQL, Redis, Nginx, PHP-FPM, PHP-CLI workers, Cron scheduling, private Mercure SSE, every
 consumer-relevant AccessControl workflow, OpenAPI documentation, and an editable React SPA under `client/`
 compiled into `public/dist/`.
@@ -33,7 +34,8 @@ this routing clarification changes no WF decision or implementation gate.
 - The Compose topology is certified for local development only. Deployment and production topology are separate.
 - Initial administration is invitation-led, with an idempotent CLI bootstrap and no public first-user or
   self-registration backdoor.
-- Mercure is the selected realtime transport. The SPA is editable starter source, not a shared runtime package.
+- Mercure is the selected realtime transport for the broader starter. Its editable-source plan remains outside
+  the [approved packed-frontend slice](tickets/WF-009-react-spa-architecture-journeys.md#approved-frontend-delivery-for-task-00598).
 - Fight AccessControl v0.4.0 ships scan-only reusable schemas under `openapi/`, loaded through
   `openapi/bootstrap.php`; the earlier `resources/openapi/` assumption is superseded by release evidence.
   Symfony owns canonical paths, methods, operation IDs, wire semantics, authentication behavior, the realtime
@@ -57,8 +59,8 @@ this routing clarification changes no WF decision or implementation gate.
   records the [v0.4.0 released-contract audit](research/WF-001-v0.4.0-contract-delta-research.md). John replaced the
   earlier v0.2.0 target with v0.4.0. Release availability and declared Common compatibility are verified, but the
   invitation-status schema contradicts the released view and delivery catalog coverage has gaps. John's earlier
-  v0.5.0 correction plan is historical. The current released v0.8.0 baseline needs full delta and schema/regression
-  verification; installation is not accepted audit evidence.
+  v0.5.0 correction plan is historical. The installed v0.8.0 baseline is not accepted audit evidence; the approved v0.11.0 target needs full
+  delta and schema/regression verification.
   [WF-001](tickets/WF-001-released-package-contract-audit.md#upstream-resolution-plan-and-resume-condition) owns
   the resume conditions. Do not create duplicate upstream work.
 
@@ -66,7 +68,7 @@ this routing clarification changes no WF decision or implementation gate.
 
 1. **[Released Package Contract Audit](tickets/WF-001-released-package-contract-audit.md) is open.** The v0.4.0
    audit establishes release identity, published installable metadata, declared Common compatibility, schema
-   resources, and the public-contract delta. The selected v0.8.0 baseline removes the release wait; closure
+   resources, and the public-contract delta. The v0.11.0 audit target is released; closure
    still requires schema/regression verification and a full delta audit including Agent workflows.
 2. **[Local Development Runtime Contract](tickets/WF-002-local-development-runtime-contract.md) is closed.**
    Accepted isolated HTTPS origins, service topology and image policy, explicit readiness, and data-preserving
@@ -93,7 +95,7 @@ this routing clarification changes no WF decision or implementation gate.
 
 | Ticket | Type | Mode | Status | Depends On | Gate |
 |---|---|---|---|---|---|
-| [WF-001 — Released Package Contract Audit](tickets/WF-001-released-package-contract-audit.md) | Research | AFK | **Open** | — | —; released v0.8.0 full-delta/schema audit remains open |
+| [WF-001 — Released Package Contract Audit](tickets/WF-001-released-package-contract-audit.md) | Research | AFK | **Open** | — | —; released v0.11.0 full-delta/schema audit remains open |
 | [WF-002 — Local Development Runtime Contract](tickets/WF-002-local-development-runtime-contract.md) | Grilling | HITL | **Closed** | — | — |
 | [WF-003 — ADR HTTP and OpenAPI Contract](tickets/WF-003-adr-http-openapi-contract.md) | Prototype | HITL | **Open** | WF-001 | — |
 | [WF-004 — Doctrine Persistence and Bootstrap Contract](tickets/WF-004-doctrine-persistence-bootstrap-contract.md) | Prototype | HITL | **Open** | WF-001, WF-002 | — |
@@ -107,7 +109,7 @@ this routing clarification changes no WF decision or implementation gate.
 ## Blocking relationships
 
 ```text
-released v0.8.0 audit ────→ WF-001 ──┬──→ WF-003 ──┐
+released v0.11.0 audit ────→ WF-001 ──┬──→ WF-003 ──┐
                                    ├──→ WF-004 ──┼──→ WF-005 ──→ WF-006 ──┐
 WF-002 ────────────────────────────┘      │      │                        │
   └───────────────────────────────────────────────────────────────────────┤
@@ -118,22 +120,22 @@ WF-010 ──→ accepted EPIC, requirement TICKETs, and approved TASK handoff a
 ```
 
 WF-002 is closed. WF-001 has audited AccessControl v0.4.0, but its schema findings prevent closure under the
-retained package-owned schema requirement. Audit the installed v0.8.0 artifacts, fixes, regression results and
+retained package-owned schema requirement. Audit the approved v0.11.0 artifacts, fixes, regression results and
 full contract delta before WF-003 or WF-004 can proceed. Installation does not substitute for that evidence.
 
 ## Frontier
 
 [WF-001 — Released Package Contract Audit](tickets/WF-001-released-package-contract-audit.md) is available for
-research against installed v0.8.0 with Common v1.4.0. Resume release identity/compatibility checks, schema-fix and
+research against released v0.11.0 with Common v1.5.1. Resume release identity/compatibility checks, schema-fix and
 drift regression verification, and the full public-contract delta. It remains Open until that evidence is accepted.
 No duplicate bug ticket or new remediation-choice decision is needed. Once WF-001 closes, the next human decision is
 [WF-003 — ADR HTTP and OpenAPI Contract](tickets/WF-003-adr-http-openapi-contract.md).
 
 ## Not yet specified (fog)
 
-- WF-001 records the v0.4.0 public-contract delta. Schema fixes and drift regression tests in the current v0.8.0
-  baseline remain unaudited here; downstream decisions stay blocked until released verification.
-- Agent provisioning and subsequent workflows through v0.8.0 are not specified by this map. Audit their
+- WF-001 records the v0.4.0 public-contract delta. Schema fixes and drift regression tests in the approved v0.11.0
+  target remain unaudited here; downstream decisions stay blocked until released verification.
+- Agent provisioning and subsequent workflows through v0.11.0 are not specified by this map. Audit their
   released public contracts and boundary classifications before updating downstream persistence, security, API,
   worker, or UI decisions; do not limit the follow-up to checking the old schema findings.
 - WF-004 through WF-008 must consume the audited recoverable delivery, supported TransactionalUnitOfWork,
@@ -159,6 +161,8 @@ No duplicate bug ticket or new remediation-choice decision is needed. Once WF-00
   readiness certification.
 - Public self-registration, a first-user HTTP backdoor, or unauthenticated administrator creation.
 - A mandatory UI for machine-agent or operator-only capabilities.
-- A shared frontend runtime package. Downstream starters receive an explicit source copy only after Symfony records
-  the immutable accepted client reference; they do not consume Symfony backend code.
-- Archiving this map or creating implementation records before the decision set and handoff are complete.
+- A shared frontend runtime package outside the approved TASK-00598 Symfony slice. The broader starter's
+  source-copy plan remains unchanged; downstream starters do not consume Symfony backend code.
+- Archiving this map or creating broader implementation records before the decision set and handoff are complete.
+  The approved [TASK-00009](../tasks/00009-TASK.md) handoff is an exception for the narrower TASK-00598 slice.
+  Full WF-001 closure does not gate that slice; its approval changes no other Wayfinder dependency.

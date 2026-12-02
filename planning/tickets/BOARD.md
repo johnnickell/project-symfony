@@ -84,9 +84,11 @@ T-00004 retains its separate Fight Common 2.0 evidence gate. It is not a TASK or
 No unblocked grillable decision is established. The active
 [Symfony AccessControl Starter Application](../wayfinder/symfony-access-control-application-map.md) has an available
 research frontier: [WF-001 — Released Package Contract Audit](../wayfinder/tickets/WF-001-released-package-contract-audit.md).
-The requested released v0.8.0 / Common v1.4.0 baseline is installed; the full contract/schema/regression audit remains
-open. Do not infer fixed findings or application authority from installation, or create duplicate upstream bug work.
-WF-002 is closed. WF-003 and dependent decisions remain blocked until WF-001 is accepted.
+The installed v0.8.0 / Common v1.4.0 pair is the baseline. John approved auditing v0.11.0 / Common v1.5.1
+for TASK-00598; the full contract/schema/regression audit remains open. Do not infer fixed findings or application authority from installation, or create duplicate upstream bug work.
+WF-002 is closed. WF-003 and dependent decisions remain blocked on the broader map. The planning-only
+[TASK-00009](../tasks/00009-TASK.md) has an approved scoped handoff, parent records and implementation authority.
+Full WF-001 closure is not required for it. The revised archive is selected; verify its digest before use.
 
 ## Active Work
 
@@ -101,7 +103,7 @@ WF-002 is closed. WF-003 and dependent decisions remain blocked until WF-001 is 
 <!-- planning:ready -->
 | Order | Record | Parent | Status | Blockers / gates | PR |
 | --- | --- | --- | --- | --- | --- |
-| — | None | — | — | — | — |
+| — | [TASK-00009 — Integrate the packed shared account frontend with Symfony](../tasks/00009-TASK.md) | [TICKET-00014 — Run the shared account and administration UI against Symfony](00014-TICKET.md) | ready-for-agent | — | — |
 <!-- /planning:ready -->
 
 ## Waiting
