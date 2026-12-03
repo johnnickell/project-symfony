@@ -10,13 +10,12 @@ def published(doc, oid, remote_ref, pr):
     match = re.fullmatch(r'(?:git@github\.com:|https://github\.com/)([^/]+/[^/]+?)(?:\.git)?', origin)
     require(match is not None, 'supported exact GitHub origin required for publication proof')
     require(re.fullmatch(r'https://github\.com/' + re.escape(match[1]) + r'/pull/[1-9]\d*', pr or ''), 'exact origin-owned PR required')
-    proof = query(['gh', 'pr', 'view', pr, '--json', 'url,state,isDraft,mergeStateStatus,headRefName,headRefOid,baseRefName,mergedAt,mergeCommit'], root)
+    proof = query(['gh', 'pr', 'view', pr, '--json', 'url,state,isDraft,headRefName,headRefOid,baseRefName,mergedAt,mergeCommit'], root)
     require(proof['url'] == pr and proof['headRefOid'] == oid and
             proof['headRefName'] == remote_ref.removeprefix('refs/heads/') and proof['baseRefName'] == 'develop',
             'live PR repository/base/head identity mismatch')
     if proof['state'] == 'OPEN':
         require(not proof['isDraft'], 'draft evidence publication is not delivery completion')
-        require(proof.get('mergeStateStatus') == 'CLEAN', 'PR is not ready to merge; source retained')
         require(text(['git', 'ls-remote', '--exit-code', 'origin', remote_ref], root).split() == [oid, remote_ref],
                 'published source unavailable or changed')
     else:

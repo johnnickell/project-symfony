@@ -96,7 +96,8 @@ Native per-invocation consent never persists trust or skips a hook. A canonical 
 `bin/down` must adopt it through normal delivery before removal; do not patch an active main checkout to
 circumvent that hold.
 
-For an open PR, GitHub must report a clean merge state. A verified merged PR also qualifies.
+An open PR qualifies once it is ready for review and its exact head is published. Check status
+does not affect cleanup. A verified merged PR also qualifies.
 Finish removes the checkout with Worktrunk's ordinary clean-source check and uses its
 `--force-delete` branch option for the exact published local branch. The remote PR branch survives.
 Verify source, registration, local ref, runtime and generated config absence separately.
