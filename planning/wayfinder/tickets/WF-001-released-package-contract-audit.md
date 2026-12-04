@@ -2,8 +2,8 @@
 
 **Labels:** `wayfinder:research`
 **Mode:** AFK
-**Status:** Open
-**Gate:** —; audit released AccessControl v0.11.0 with Common v1.5.1, including schema fixes, regression evidence and the full delta
+**Status:** Closed
+**Gate:** Satisfied; John approved the wider boundary.
 **Map:** [Symfony AccessControl Starter Application](../symfony-access-control-application-map.md)
 **Depends on:** —
 
@@ -33,13 +33,16 @@ future release contents.
 
 ## Resolution
 
-Open. John approved auditing released AccessControl v0.11.0 with Common v1.5.1 for TASK-00598. Symfony now
+Closed. John approved auditing released AccessControl v0.11.0 with Common v1.5.1 for TASK-00598. Symfony now
 locks and has installed that pair through the separately scoped TASK-00009; v0.8.0 / v1.4.0 is historical.
 The [current boundary audit](../research/WF-001-v0.11.0-boundary-audit.md) records the exact registered operation
 delta, summarizes the wider contract and proposed boundaries, and verifies OpenAPI composition for the existing
-`dev` account slice. F-01 and F-02 have exact-tag regression evidence. Remaining: compare the changed payload,
-event, error and port contracts at member level and obtain the map owner's decision on the wider boundaries.
-No package change or application implementation is authorized by this audit. The
+`dev` account slice. F-01 and F-02 have exact-tag regression evidence. The [member comparison](../research/WF-001-v0.11.0-member-delta.md)
+records changes to payloads, events, errors and ports. **John accepted the [wider baseline](../research/WF-001-v0.11.0-member-delta.md#decision-for-the-map-owner):**
+keep the existing human slice unchanged; use operator CLI for Agent, Feature and managed-policy administration,
+and protected workers for delivery and maintenance. Machine HTTP/MCP profile and safe reads are optional candidates,
+not initial requirements. Defer public registration and its recovery, email change, and optional live/recovery
+exposure. This decision approves no new routes, adapters or implementation. The
 [v0.4.0 delta audit](../research/WF-001-v0.4.0-contract-delta-research.md) verifies release identity,
 published installable metadata, declared Common v1.2.0 compatibility, and shipped schema resources, but identifies
 a schema mismatch. John's subsequent upstream plan below supplies the disposition; released verification remains pending. The [v0.1.0 baseline audit](../research/WF-001-released-package-contract-audit-research.md) verifies public
@@ -101,7 +104,8 @@ confirms the approved release identities and declared compatibility, samples the
 admission files, and verifies F-01/F-02 against exact-tag package regression evidence. The
 [v0.11.0 operation inventory](../research/WF-001-v0.11.0-operation-inventory.md) accounts for all 39 Command
 and 22 Query handlers and proposes their boundaries for TASK-00598. The [current boundary audit](../research/WF-001-v0.11.0-boundary-audit.md) verifies Symfony's existing dev
-OpenAPI export. Full release-delta verification and acceptance of the wider classifications remain open. John approved a narrower dependency gate
+OpenAPI export. The [member comparison](../research/WF-001-v0.11.0-member-delta.md) records the retained-contract delta;
+John accepted the wider classifications in the Resolution above. John approved a narrower dependency gate
 for [TASK-00009](../../tasks/00009-TASK.md): reuse the release evidence and qualify only the contracts that slice
 uses. Full WF-001 closure is not required for that TASK; other Wayfinder dependencies remain unchanged.
 

@@ -37,4 +37,5 @@ cookies, mail, keys, or persistence; assign fine-grained resource permissions; o
 
 ## Resolution
 
-Open. Blocked by WF-003 and WF-004.
+Open. WF-003 and WF-004 are closed, so this is the next decision interview. Use their accepted HTTP and
+persistence boundaries without treating the prototypes as proof of authentication or account security.

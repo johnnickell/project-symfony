@@ -13,7 +13,7 @@ closeout does not resolve a Wayfinder decision or authorize application implemen
 
 | Map | Status | Frontier | Boundary |
 |---|---|---|---|
-| [Symfony AccessControl Starter Application](symfony-access-control-application-map.md) | Active | [WF-001 — Released Package Contract Audit](tickets/WF-001-released-package-contract-audit.md), available for research | AccessControl v0.11.0 / Common v1.5.1 are locked and installed. The [boundary audit](research/WF-001-v0.11.0-boundary-audit.md) records the released schema evidence and dev export; the detailed delta and wider boundary decision still remain. WF-002 is closed; WF-003 remains blocked by WF-001. |
+| [Symfony AccessControl Starter Application](symfony-access-control-application-map.md) | Active | [WF-005 — Authentication and Account Security Contract](tickets/WF-005-authentication-account-security-contract.md), ready for a decision interview | WF-003 and WF-004 are closed. Use the accepted HTTP, persistence and first-admin contracts without treating them as runtime qualification. |
 
 Use `_MAP_TEMPLATE.md` and `tickets/_WAYFINDER_TICKET_TEMPLATE.md` for new work. `research/` holds linked
 evidence, never a parallel decision record. Archive only through `../../bin/archive-planning` after a map is Closed,

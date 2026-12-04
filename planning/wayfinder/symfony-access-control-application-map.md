@@ -10,8 +10,8 @@
 
 Chart an implementation-ready, local-development Symfony starter consuming released Fight package contracts.
 The installed AccessControl v0.11.0 / Common v1.5.1 pair is the approved audit target; v0.8.0 / v1.4.0 is a
-historical installation baseline. AccessControl v0.4.0 remains the last full audit baseline. WF-001 must finish
-verifying the released delta and settle the wider boundary classifications before dependent decisions proceed.
+historical installation baseline. AccessControl v0.4.0 remains the last full audit baseline. WF-001 closed after the
+released contract comparison and approval of the operator CLI and protected worker baseline.
 The separately accepted TASK-00009 account slice is not gated on that closure. The planned
 application composes MySQL, Redis, Nginx, PHP-FPM, PHP-CLI workers, Cron scheduling, private Mercure SSE, every
 consumer-relevant AccessControl workflow, OpenAPI documentation, and an editable React SPA under `client/`
@@ -67,18 +67,20 @@ this routing clarification changes no WF decision or implementation gate.
 
 ## Decisions so far
 
-1. **[Released Package Contract Audit](tickets/WF-001-released-package-contract-audit.md) is open.** The v0.4.0
+1. **[Released Package Contract Audit](tickets/WF-001-released-package-contract-audit.md) is closed.** The v0.4.0
    audit establishes release identity, published installable metadata, declared Common compatibility, schema
    resources, and the baseline public-contract delta. For v0.11.0, released schema regressions and the dev slice
-   export are recorded. Closure still requires the detailed contract comparison and acceptance of the wider
-   boundaries, including Agent, Feature and managed-policy workflows.
+   export are recorded. John accepted operator CLI for Agent, Feature and managed policy, with protected workers
+   for delivery and maintenance. See the [accepted boundary](tickets/WF-001-released-package-contract-audit.md#resolution).
 2. **[Local Development Runtime Contract](tickets/WF-002-local-development-runtime-contract.md) is closed.**
    Accepted isolated HTTPS origins, service topology and image policy, explicit readiness, and data-preserving
    shutdown. Runtime implementation and qualification remain later work.
-3. **[ADR HTTP and OpenAPI Contract](tickets/WF-003-adr-http-openapi-contract.md) is open.** Set the request,
-   response, validation, error, versioning, and documentation authority.
+3. **[ADR HTTP and OpenAPI Contract](tickets/WF-003-adr-http-openapi-contract.md) is closed.** John approved one private
+   Symfony OpenAPI export using installed package schemas, preserving the existing client contract and requiring
+   focused response checks at the actual web entrypoint during later implementation.
 4. **[Doctrine Persistence and Bootstrap Contract](tickets/WF-004-doctrine-persistence-bootstrap-contract.md) is
-   open.** Set adapter-owned storage, transaction, reconciliation, migration, and initial-administrator behavior.
+   closed.** John accepted Symfony-owned DBAL, coupled state and audit commits, operator-only policy, and
+   restartable invitation-led bootstrap. The database layout is follow-up after TASK-00010 and TASK-00011.
 5. **[Authentication and Account Security Contract](tickets/WF-005-authentication-account-security-contract.md) is
    open.** Set Symfony Security, JWT, refresh, browser-defense, and account-lifecycle behavior.
 6. **[Principal and Authorization Mapping](tickets/WF-006-principal-authorization-mapping.md) is open.** Map package
@@ -97,10 +99,10 @@ this routing clarification changes no WF decision or implementation gate.
 
 | Ticket | Type | Mode | Status | Depends On | Gate |
 |---|---|---|---|---|---|
-| [WF-001 — Released Package Contract Audit](tickets/WF-001-released-package-contract-audit.md) | Research | AFK | **Open** | — | —; released v0.11.0 full-delta/schema audit remains open |
+| [WF-001 — Released Package Contract Audit](tickets/WF-001-released-package-contract-audit.md) | Research | AFK | **Closed** | — | Wider boundary approved |
 | [WF-002 — Local Development Runtime Contract](tickets/WF-002-local-development-runtime-contract.md) | Grilling | HITL | **Closed** | — | — |
-| [WF-003 — ADR HTTP and OpenAPI Contract](tickets/WF-003-adr-http-openapi-contract.md) | Prototype | HITL | **Open** | WF-001 | — |
-| [WF-004 — Doctrine Persistence and Bootstrap Contract](tickets/WF-004-doctrine-persistence-bootstrap-contract.md) | Prototype | HITL | **Open** | WF-001, WF-002 | — |
+| [WF-003 — ADR HTTP and OpenAPI Contract](tickets/WF-003-adr-http-openapi-contract.md) | Prototype | HITL | **Closed** | WF-001 | HTTP and OpenAPI proposal approved |
+| [WF-004 — Doctrine Persistence and Bootstrap Contract](tickets/WF-004-doctrine-persistence-bootstrap-contract.md) | Prototype | HITL | **Closed** | WF-001, WF-002 | Persistence, bootstrap and layout approved |
 | [WF-005 — Authentication and Account Security Contract](tickets/WF-005-authentication-account-security-contract.md) | Grilling | HITL | **Open** | WF-003, WF-004 | — |
 | [WF-006 — Principal and Authorization Mapping](tickets/WF-006-principal-authorization-mapping.md) | Grilling | HITL | **Open** | WF-001, WF-004, WF-005 | — |
 | [WF-007 — Async, Scheduling, and Realtime Contract](tickets/WF-007-async-scheduling-realtime-contract.md) | Grilling | HITL | **Open** | WF-002, WF-004, WF-005, WF-006 | — |
@@ -111,7 +113,7 @@ this routing clarification changes no WF decision or implementation gate.
 ## Blocking relationships
 
 ```text
-released v0.11.0 audit ────→ WF-001 ──┬──→ WF-003 ──┐
+accepted contract baseline → WF-001 ──┬──→ WF-003 ──┐
                                    ├──→ WF-004 ──┼──→ WF-005 ──→ WF-006 ──┐
 WF-002 ────────────────────────────┘      │      │                        │
   └───────────────────────────────────────────────────────────────────────┤
@@ -121,25 +123,18 @@ WF-002 through WF-009 ───────────────────�
 WF-010 ──→ accepted EPIC, requirement TICKETs, and approved TASK handoff after lifecycle cutover
 ```
 
-WF-002 is closed. WF-001 has audited AccessControl v0.4.0, but its schema findings prevent closure under the
-retained package-owned schema requirement. Audit the approved v0.11.0 artifacts, fixes, regression results and
-full contract delta before WF-003 or WF-004 can proceed. Installation does not substitute for that evidence.
+WF-001 through WF-004 are closed. WF-005 has both dependencies satisfied.
 
 ## Frontier
 
-[WF-001 — Released Package Contract Audit](tickets/WF-001-released-package-contract-audit.md) is available for
-research against released v0.11.0 with Common v1.5.1. Finish the detailed public-contract delta and bring the
-proposed wider boundaries to the map owner. It remains Open until that evidence is accepted.
-No duplicate bug ticket or new remediation-choice decision is needed. Once WF-001 closes, the next human decision is
-[WF-003 — ADR HTTP and OpenAPI Contract](tickets/WF-003-adr-http-openapi-contract.md).
+[WF-005 — Authentication and Account Security Contract](tickets/WF-005-authentication-account-security-contract.md)
+is the next decision interview. Preserve the accepted HTTP, persistence and first-admin boundaries from WF-003
+and WF-004. The prototype results do not qualify runtime authentication or account security.
 
 ## Not yet specified (fog)
 
-- WF-001 records the v0.4.0 public-contract delta. Schema fixes and drift regression tests in the approved v0.11.0
-  target remain unaudited here; downstream decisions stay blocked until released verification.
-- Agent provisioning and subsequent workflows through v0.11.0 are not specified by this map. Audit their
-  released public contracts and boundary classifications before updating downstream persistence, security, API,
-  worker, or UI decisions; do not limit the follow-up to checking the old schema findings.
+- Symfony's wider Agent provisioning, storage, worker and authorization design remains unspecified. Use the
+  released WF-001 contracts and approved boundary without inferring a machine endpoint, UI, or runtime proof.
 - WF-004 through WF-008 must consume the audited recoverable delivery, supported TransactionalUnitOfWork,
   non-null Permission tiers, shared reference/tier fences, and consumer-owned entry-point authorization changes.
   These released requirements do not settle the database, worker, security, or HTTP decisions.
