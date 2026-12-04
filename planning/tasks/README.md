@@ -18,6 +18,7 @@ Read [CONVENTIONS.md](../CONVENTIONS.md) and the actual TASK before execution.
 | 11 | [TASK-00011 — Move the React workspace to client/](00011-TASK.md) | [TICKET-00015 — Adopt standard Symfony setup and safe local web diagnostics](../tickets/00015-TICKET.md) | ready-for-human | —; execution authorization missing | — |
 | — | [TASK-00003 — Require Patched PHP Runtimes](00003-TASK.md) | — | done | — | https://github.com/johnnickell/project-symfony/pull/20 |
 | — | [TASK-00009 — Integrate the packed shared account frontend with Symfony](00009-TASK.md) | [TICKET-00014 — Run the shared account and administration UI against Symfony](../tickets/00014-TICKET.md) | done | — | https://github.com/johnnickell/project-symfony/pull/40 |
+| — | [TASK-00012 — Separate planning readiness from execution authorization](00012-TASK.md) | — | ready-for-human | —; execution authorization missing | — |
 <!-- /planning:records -->
 
 TASK-00001 completed the bootstrap and [verified cutover](00001-TASK.md#cutover-and-closeout). General routing now
