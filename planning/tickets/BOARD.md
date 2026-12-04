@@ -122,7 +122,6 @@ is not required for this slice.
 | Order | Record | Parent | Status | Blockers / gates | PR |
 | --- | --- | --- | --- | --- | --- |
 | 8 | [TASK-00008 — Align Behavioral Evidence and Symfony Diagnostics](../tasks/00008-TASK.md) | [T-00012 — Align Behavioral Tests and Framework Diagnostics](00012-TICKET.md) | ready-for-human | [TASK-00007 — Align Homepage Presentation and Owned PHP Conventions](../tasks/00007-TASK.md); execution authorization missing | — |
-| — | [TASK-00012 — Separate planning readiness from execution authorization](../tasks/00012-TASK.md) | — | ready-for-human | — | — |
 <!-- /planning:human -->
 
 ## Needs Info
@@ -154,6 +153,7 @@ is not required for this slice.
 | 7 | [TASK-00007 — Align Homepage Presentation and Owned PHP Conventions](../tasks/00007-TASK.md) | [T-00011 — Align Owned PHP and Homepage Presentation](00011-TICKET.md) | done | — | https://github.com/johnnickell/project-symfony/pull/25 |
 | — | [TASK-00003 — Require Patched PHP Runtimes](../tasks/00003-TASK.md) | — | done | — | https://github.com/johnnickell/project-symfony/pull/20 |
 | — | [TASK-00009 — Integrate the packed shared account frontend with Symfony](../tasks/00009-TASK.md) | [TICKET-00014 — Run the shared account and administration UI against Symfony](00014-TICKET.md) | done | — | https://github.com/johnnickell/project-symfony/pull/40 |
+| — | [TASK-00012 — Separate planning readiness from execution authorization](../tasks/00012-TASK.md) | — | done | — | https://github.com/johnnickell/project-symfony/pull/42 |
 <!-- /planning:closed -->
 
 ## Legacy Work Awaiting Authority
