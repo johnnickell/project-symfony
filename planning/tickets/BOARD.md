@@ -84,8 +84,9 @@ T-00004 retains its separate Fight Common 2.0 evidence gate. It is not a TASK or
 No unblocked grillable decision is established. The active
 [Symfony AccessControl Starter Application](../wayfinder/symfony-access-control-application-map.md) has an available
 research frontier: [WF-001 — Released Package Contract Audit](../wayfinder/tickets/WF-001-released-package-contract-audit.md).
-The installed v0.8.0 / Common v1.4.0 pair is the baseline. John approved auditing v0.11.0 / Common v1.5.1
-for TASK-00598; the full contract/schema/regression audit remains open. Do not infer fixed findings or application authority from installation, or create duplicate upstream bug work.
+Symfony now locks and has installed v0.11.0 / Common v1.5.1. The [boundary audit](../wayfinder/research/WF-001-v0.11.0-boundary-audit.md)
+records released schema regression evidence and the dev account export. The detailed release delta and wider
+boundary decision remain open. No duplicate upstream bug work or application implementation is authorized here.
 WF-002 is closed. WF-003 and dependent decisions remain blocked on the broader map.
 [TASK-00009](../tasks/00009-TASK.md) has its own approved scope and replacement archive. Full WF-001 closure
 is not required for this slice.
