@@ -20,13 +20,16 @@ services:
     volumes:
       - ./:/app
       - ./etc/docker/fpm/local.ini:/usr/local/etc/php/conf.d/local.ini
+    tmpfs:
+      - /app/var/account/admin
     networks:
       - app-network
+      - account-network
 
   server:
     build: ./etc/docker/nginx
     ports:
-      - "${HTTP_PORT:-18083}:80"
+      - "127.0.0.1:${HTTP_PORT:-18083}:80"
     restart: unless-stopped
     tty: true
     volumes:
@@ -38,7 +41,57 @@ services:
       api:
         condition: service_healthy
 
+  database:
+    profiles: [account]
+    image: mysql:8.4.13@sha256:8c233bad33d520a7aae1c1e619c3a9775f4a1ba2d463d692fada04ec7f40be00
+    command: ["--transaction-isolation=READ-COMMITTED", "--default-time-zone=+00:00"]
+    environment:
+      MYSQL_ROOT_PASSWORD_FILE: /run/secrets/account_root_password
+      MYSQL_ROOT_HOST: localhost
+      MYSQL_DATABASE: symfony_account
+      MYSQL_USER: symfony_app
+      MYSQL_PASSWORD_FILE: /run/secrets/account_database_password
+    secrets:
+      - account_root_password
+      - account_database_password
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=$$(cat /run/secrets/account_database_password) mysql --protocol=TCP --host=127.0.0.1 --user=symfony_app --database=symfony_account --batch --skip-column-names --execute='SELECT 1'"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+    volumes:
+      - account-database:/var/lib/mysql
+    networks:
+      - account-network
+
+  mailpit:
+    profiles: [account]
+    image: axllent/mailpit:v1.31.6@sha256:23fe39e81bde596a918000b3135c0f85dc8bb4c9ea6be274b051143f3e300387
+    command: ["--ignore-duplicate-ids"]
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+    networks:
+      - account-network
+
+secrets:
+  account_root_password:
+    file: ./var/account/admin/mysql-root
+  account_database_password:
+    file: ./var/account/mysql-app
+
+volumes:
+  account-database:
+    labels:
+      project-symfony.checkout: "${PROJECT_SYMFONY_CHECKOUT:-${PWD}}"
+
 networks:
+  account-network:
+    internal: true
+    labels:
+      project-symfony.checkout: "${PROJECT_SYMFONY_CHECKOUT:-${PWD}}"
   app-network:
     driver: bridge
     labels:

@@ -86,9 +86,9 @@ No unblocked grillable decision is established. The active
 research frontier: [WF-001 — Released Package Contract Audit](../wayfinder/tickets/WF-001-released-package-contract-audit.md).
 The installed v0.8.0 / Common v1.4.0 pair is the baseline. John approved auditing v0.11.0 / Common v1.5.1
 for TASK-00598; the full contract/schema/regression audit remains open. Do not infer fixed findings or application authority from installation, or create duplicate upstream bug work.
-WF-002 is closed. WF-003 and dependent decisions remain blocked on the broader map. The planning-only
-[TASK-00009](../tasks/00009-TASK.md) has an approved scoped handoff, parent records and implementation authority.
-Full WF-001 closure is not required for it. The revised archive is selected; verify its digest before use.
+WF-002 is closed. WF-003 and dependent decisions remain blocked on the broader map.
+[TASK-00009](../tasks/00009-TASK.md) has its own approved scope and replacement archive. Full WF-001 closure
+is not required for this slice.
 
 ## Active Work
 
@@ -103,7 +103,7 @@ Full WF-001 closure is not required for it. The revised archive is selected; ver
 <!-- planning:ready -->
 | Order | Record | Parent | Status | Blockers / gates | PR |
 | --- | --- | --- | --- | --- | --- |
-| — | [TASK-00009 — Integrate the packed shared account frontend with Symfony](../tasks/00009-TASK.md) | [TICKET-00014 — Run the shared account and administration UI against Symfony](00014-TICKET.md) | ready-for-agent | — | — |
+| — | None | — | — | — | — |
 <!-- /planning:ready -->
 
 ## Waiting
@@ -120,6 +120,7 @@ Full WF-001 closure is not required for it. The revised archive is selected; ver
 | Order | Record | Parent | Status | Blockers / gates | PR |
 | --- | --- | --- | --- | --- | --- |
 | 8 | [TASK-00008 — Align Behavioral Evidence and Symfony Diagnostics](../tasks/00008-TASK.md) | [T-00012 — Align Behavioral Tests and Framework Diagnostics](00012-TICKET.md) | ready-for-human | [TASK-00007 — Align Homepage Presentation and Owned PHP Conventions](../tasks/00007-TASK.md); execution authorization missing | — |
+| — | [TASK-00009 — Integrate the packed shared account frontend with Symfony](../tasks/00009-TASK.md) | [TICKET-00014 — Run the shared account and administration UI against Symfony](00014-TICKET.md) | ready-for-human | — | — |
 <!-- /planning:human -->
 
 ## Needs Info

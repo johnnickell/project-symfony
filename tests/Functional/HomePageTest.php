@@ -37,9 +37,9 @@ final class HomePageTest extends TestCase
             self::assertSame(200, $response->getStatusCode());
             self::assertSame('text/html; charset=UTF-8', $response->headers->get('Content-Type'));
             self::assertStringContainsString('<title>'.$expectedTitle.'</title>', (string) $response->getContent());
-            self::assertStringContainsString('<h1>Hello, Fight Symfony Starter</h1>', (string) $response->getContent());
+            self::assertStringContainsString('<h1>Symfony account workspace</h1>', (string) $response->getContent());
             self::assertStringContainsString(
-                '<p>The Symfony full-stack foundation is running.</p>',
+                '<p>Manage account and access in this starter.</p>',
                 (string) $response->getContent()
             );
         } finally {
@@ -51,6 +51,27 @@ final class HomePageTest extends TestCase
             $_ENV = $previousEnv;
             $_SERVER = $previousServer;
             putenv($previousEnvironment === false ? 'APP_NAME' : 'APP_NAME='.$previousEnvironment);
+        }
+    }
+
+    /**
+     * Tests direct account entry loads the asset shell
+     */
+    public function testAccountEntryUsesTheLocalAssetShell(): void
+    {
+        $kernel = new Kernel('test', true);
+        $request = Request::create('/admin/roles?sort=Name');
+        $response = $kernel->handle($request);
+
+        try {
+            self::assertSame('account_shell', $request->attributes->get('_route'));
+            self::assertSame(200, $response->getStatusCode());
+            $html = (string) $response->getContent();
+            self::assertStringContainsString('<script src="/dist/bootstrap.js"></script>', $html);
+            self::assertStringContainsString('<script src="/dist/app.js" defer></script>', $html);
+        } finally {
+            $kernel->terminate($request, $response);
+            $kernel->shutdown();
         }
     }
 

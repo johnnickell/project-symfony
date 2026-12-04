@@ -7,7 +7,8 @@ use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigura
 return static function (ContainerConfigurator $container): void {
     $container->extension('doctrine', [
         'dbal' => [
-            'url' => 'sqlite:///:memory:',
+            'default_connection' => 'default',
+            'connections' => ['default' => ['url' => 'sqlite:///:memory:']],
         ],
         'orm' => [
             'auto_mapping' => false,

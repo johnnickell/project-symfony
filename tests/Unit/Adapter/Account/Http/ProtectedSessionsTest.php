@@ -1,0 +1,345 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Unit\Adapter\Account\Http;
+
+use App\Adapter\Account\Http\AccountAuthAttempts;
+use App\Adapter\Account\Http\AccountAuthInput;
+use App\Adapter\Account\Http\AccountCookies;
+use App\Adapter\Account\Http\AccountSessionListResponder;
+use App\Adapter\Account\Http\CookieMutationAdmission;
+use App\Adapter\Account\Http\CurrentSessionConflict;
+use App\Adapter\Account\Http\ListAccountSessionsAction;
+use App\Adapter\Account\Http\ProtectedAccountAccess;
+use App\Adapter\Account\Http\RevokeAccountSessionAction;
+use App\Adapter\Account\Http\SessionAdministration;
+use App\Adapter\Account\Http\SessionResponder;
+use App\Adapter\Account\Persistence\DbalAccountAuthAttempts;
+use DateTimeImmutable;
+use Doctrine\DBAL\Connection;
+use Fight\AccessControl\Application\AccessControl\Timing\Service\Clock;
+use Fight\AccessControl\Domain\AccessControl\Authorization\AuthenticatedUserPrincipal;
+use Fight\AccessControl\Domain\AccessControl\Authorization\Exception\PrincipalResolutionException;
+use Fight\AccessControl\Domain\AccessControl\Authorization\PrincipalPermission;
+use Fight\AccessControl\Domain\AccessControl\Authorization\PrincipalRole;
+use Fight\AccessControl\Domain\AccessControl\Permission\Permission;
+use Fight\AccessControl\Domain\AccessControl\Permission\PermissionId;
+use Fight\AccessControl\Domain\AccessControl\Permission\PermissionName;
+use Fight\AccessControl\Domain\AccessControl\Permission\PermissionRepository;
+use Fight\AccessControl\Domain\AccessControl\Permission\PermissionTier;
+use Fight\AccessControl\Domain\AccessControl\RefreshSession\Command\RevokeSession;
+use Fight\AccessControl\Domain\AccessControl\RefreshSession\Exception\SessionAdministrationAuthorizationException;
+use Fight\AccessControl\Domain\AccessControl\RefreshSession\Query\ListActiveSessions;
+use Fight\AccessControl\Domain\AccessControl\RefreshSession\Query\SessionView;
+use Fight\AccessControl\Domain\AccessControl\RefreshSession\RefreshCredential;
+use Fight\AccessControl\Domain\AccessControl\RefreshSession\RefreshSession;
+use Fight\AccessControl\Domain\AccessControl\RefreshSession\RefreshSessionId;
+use Fight\AccessControl\Domain\AccessControl\RefreshSession\RefreshSessionRepository;
+use Fight\AccessControl\Domain\AccessControl\Role\Role;
+use Fight\AccessControl\Domain\AccessControl\Role\RoleId;
+use Fight\AccessControl\Domain\AccessControl\Role\RoleName;
+use Fight\AccessControl\Domain\AccessControl\Role\RoleRepository;
+use Fight\AccessControl\Domain\AccessControl\User\User;
+use Fight\AccessControl\Domain\AccessControl\User\UserId;
+use Fight\AccessControl\Domain\AccessControl\User\UserRepository;
+use Fight\Common\Adapter\Http\Error\SafeHttpErrorPolicy;
+use Fight\Common\Application\Error\Exception\ResourceNotFound;
+use Fight\Common\Application\Messaging\Command\CommandBus;
+use Fight\Common\Application\Messaging\Query\QueryBus;
+use Fight\Common\Domain\Collection\ArrayList;
+use Fight\Common\Domain\Repository\ResultSet;
+use Fight\Common\Domain\Value\Internet\EmailAddress;
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\TestCase;
+use Symfony\Component\HttpFoundation\Request;
+
+/**
+ * Verifies protected session admission and the public session wire contract
+ */
+#[CoversClass(AccountAuthAttempts::class)]
+#[CoversClass(AccountAuthInput::class)]
+#[CoversClass(AccountCookies::class)]
+#[CoversClass(AccountSessionListResponder::class)]
+#[CoversClass(CookieMutationAdmission::class)]
+#[CoversClass(CurrentSessionConflict::class)]
+#[CoversClass(DbalAccountAuthAttempts::class)]
+#[CoversClass(ListAccountSessionsAction::class)]
+#[CoversClass(ProtectedAccountAccess::class)]
+#[CoversClass(RevokeAccountSessionAction::class)]
+#[CoversClass(SessionAdministration::class)]
+#[CoversClass(SessionResponder::class)]
+final class ProtectedSessionsTest extends TestCase
+{
+    private const string ORIGIN = 'https://symfony.example.test';
+
+    /**
+     * Projects the allowlisted page without owner identity and rejects ambiguous queries
+     */
+    public function testSelfListHasBoundedSafeRecords(): void
+    {
+        $actor = UserId::generate();
+        $session = RefreshSessionId::generate();
+        $at = new DateTimeImmutable('2026-01-01T01:00:00+01:00');
+        $view = new SessionView($session, $actor, $at, $at, $at, $at, true, true);
+        $records = ArrayList::of(SessionView::class);
+        $records->add($view);
+
+        $queries = $this->createMock(QueryBus::class);
+        $queries->expects($this->once())->method('fetch')->with($this->callback(
+            static fn(ListActiveSessions $query): bool => $query->getActorId()->equals($actor)
+                && $query->getUserId()->equals($actor) && $query->getCurrentSessionId()->equals($session)
+                && $query->getPagination()->page() === 2 && $query->getPagination()->perPage() === 1
+        ))->willReturn(ResultSet::strict(2, 1, 2, $records));
+        $action = new ListAccountSessionsAction(
+            $this->transport(),
+            $this->access($actor, $session, 'READ_OWN_SESSIONS'),
+            $queries,
+            new AccountSessionListResponder(),
+            $this->responder()
+        );
+        $response = $action->handle(Request::create(self::ORIGIN.'/path?per_page=1&page=2'));
+        self::assertSame(200, $response->getStatusCode());
+        self::assertSame('no-store, private', $response->headers->get('Cache-Control'));
+        $time = '2026-01-01T00:00:00+00:00';
+        self::assertSame(['status' => 'success', 'data' => [
+            'page' => 2, 'per_page' => 1, 'total_pages' => 2, 'total_records' => 2, 'records' => [[
+                'session_id'          => $session->toString(),
+                'browser_family'      => 'Unknown',
+                'device_class'        => 'unknown',
+                'created_at'          => $time,
+                'last_activity_at'    => $time,
+                'idle_expires_at'     => $time,
+                'absolute_expires_at' => $time,
+                'remembered'          => true,
+                'current'             => true
+            ]]
+        ]], json_decode((string) $response->getContent(), true, flags: JSON_THROW_ON_ERROR));
+        foreach (['page=0', 'page=1001', 'per_page=101', 'page=1&page=2', str_repeat('a', 65)] as $query) {
+            self::assertSame(400, $action->handle(Request::create(self::ORIGIN.'/path?'.$query))->getStatusCode());
+        }
+
+        self::assertSame(403, $action->handle(Request::create(self::ORIGIN), $actor->toString())->getStatusCode());
+    }
+
+    /**
+     * Denies unnamed or absent read authority and rejects administrative self targets
+     */
+    public function testReadDenialsStaySeparate(): void
+    {
+        $actor = UserId::generate();
+        $session = RefreshSessionId::generate();
+        $queries = $this->createMock(QueryBus::class);
+        $queries->expects($this->once())->method('fetch')
+            ->willThrowException(new SessionAdministrationAuthorizationException());
+        $request = Request::create(self::ORIGIN);
+        $list = new ListAccountSessionsAction(
+            $this->transport(),
+            $this->access($actor, $session, 'READ_SESSIONS'),
+            $queries,
+            new AccountSessionListResponder(),
+            $this->responder()
+        );
+        self::assertSame(403, $list->handle($request)->getStatusCode());
+        self::assertSame(403, $list->handle($request, $actor->toString())->getStatusCode());
+        self::assertSame(400, $list->handle($request, 'invalid')->getStatusCode());
+        self::assertSame(403, $list->handle($request, UserId::generate()->toString())->getStatusCode());
+        $unauthenticated = new ProtectedAccountAccess(static fn() => throw new PrincipalResolutionException());
+        $anonymous = new ListAccountSessionsAction(
+            $this->transport(),
+            $unauthenticated,
+            $queries,
+            new AccountSessionListResponder(),
+            $this->responder()
+        );
+        self::assertSame(401, $anonymous->handle($request)->getStatusCode());
+    }
+
+    /**
+     * Refuses current and foreign sessions before self-service dispatch
+     */
+    public function testSelfRevocationIsOwnerOnlyAndCurrentIsLogout(): void
+    {
+        $actor = UserId::generate();
+        $owned = $this->session($actor);
+        $foreign = $this->session(UserId::generate());
+        $current = RefreshSessionId::generate();
+        $sessions = $this->createStub(RefreshSessionRepository::class);
+        $sessions->method('getById')->willReturnCallback(static fn(RefreshSessionId $id): RefreshSession =>
+            $id->equals($owned->getId()) ? $owned : $foreign);
+        $commands = $this->createMock(CommandBus::class);
+        $commands->expects($this->once())->method('execute')->with($this->callback(
+            static fn(RevokeSession $command): bool => $command->getActorId()->equals($actor)
+                && $command->getTargetSessionId()->equals($owned->getId()) && $command->getReason() === null
+        ))->willThrowException(new ResourceNotFound('private'));
+        $action = $this->revoke($actor, $current, 'DELETE_OWN_SESSIONS', $sessions, $commands);
+        $response = $action->handle($this->delete('{}'), $current->toString());
+        self::assertSame(409, $response->getStatusCode());
+        self::assertSame(['status' => 'fail', 'data' => [
+            'message' => 'Use Logout for the current session.', 'intent' => 'use_logout'
+        ]], json_decode((string) $response->getContent(), true, flags: JSON_THROW_ON_ERROR));
+        $reason = $this->delete('{"reason":"none"}');
+        self::assertSame(400, $action->handle($reason, $owned->getId()->toString())->getStatusCode());
+        $denied = $action->handle($this->delete('{}'), $foreign->getId()->toString());
+        self::assertSame(409, $denied->getStatusCode());
+        $lost = $action->handle($this->delete('{}'), $owned->getId()->toString());
+        self::assertSame($denied->getContent(), $lost->getContent());
+    }
+
+    /**
+     * Sends only the matched administrative target and normalized restricted reason
+     */
+    public function testAdministrativeRevocationUsesExplicitOwnerAndReason(): void
+    {
+        $actor = UserId::generate();
+        $current = RefreshSessionId::generate();
+        $target = UserId::generate();
+        $session = $this->session($target);
+        $id = $session->getId()->toString();
+        $sessions = $this->createStub(RefreshSessionRepository::class);
+        $sessions->method('getById')->willReturn($session);
+        $commands = $this->createMock(CommandBus::class);
+        $commands->expects($this->once())->method('execute')->with($this->callback(
+            static fn(RevokeSession $command): bool => $command->getActorId()->equals($actor)
+                && $command->getCurrentSessionId()->equals($current)
+                && $command->getTargetSessionId()->equals($session->getId())
+                && $command->getReason()?->toString() === 'Lost device'
+        ));
+        $action = $this->revoke($actor, $current, 'DELETE_SESSIONS', $sessions, $commands);
+        foreach (['{}', '{"reason":"  "}', '{"reason":"token included"}'] as $body) {
+            self::assertSame(400, $action->handle($this->delete($body), $id, $target->toString())->getStatusCode());
+        }
+
+        self::assertSame(403, $action->handle($this->delete('{}'), $id)->getStatusCode());
+        $body = '{"reason":"  Lost device  "}';
+        self::assertSame(403, $action->handle($this->delete($body), $id, $actor->toString())->getStatusCode());
+        $unrelated = UserId::generate()->toString();
+        self::assertSame(409, $action->handle($this->delete($body), $id, $unrelated)->getStatusCode());
+        $response = $action->handle($this->delete($body), $id, $target->toString());
+        self::assertSame(200, $response->getStatusCode());
+        self::assertSame('{"status":"success","data":null}', $response->getContent());
+    }
+
+    /**
+     * Checks the exact installed permission and refuses missing live authority
+     */
+    public function testPackageAdministrationCallbackRequiresManagedAuthority(): void
+    {
+        $actor = UserId::generate();
+        $target = UserId::generate();
+        $at = new DateTimeImmutable();
+        $permission = Permission::defineManaged(
+            PermissionId::generate(),
+            PermissionName::fromString('READ_SESSIONS'),
+            PermissionTier::SUPER_ADMIN_ONLY,
+            $at
+        );
+        $name = RoleName::fromString(Role::SUPER_ADMIN_NAME);
+        $role = Role::defineManaged(RoleId::generate(), $name, [$permission->getId()], $at);
+        $user = User::invite($target, EmailAddress::fromString('target@example.test'), $at);
+        $users = $this->createStub(UserRepository::class);
+        $users->method('getById')->willReturn($user);
+        $roles = $this->createStub(RoleRepository::class);
+        $roles->method('getByName')->willReturn($role);
+        $permissions = $this->createStub(PermissionRepository::class);
+        $permissions->method('getByName')->willReturn($permission);
+        $principal = new AuthenticatedUserPrincipal($actor, RefreshSessionId::generate(), 1, [
+            new PrincipalRole($role->getId(), $role->getName())
+        ], [new PrincipalPermission($permission->getId(), $permission->getName())]);
+        $access = new ProtectedAccountAccess(static fn(): AuthenticatedUserPrincipal => $principal);
+        $read = new SessionAdministration($access, $users, $roles, $permissions, 'READ_SESSIONS');
+        $read->assertCanManageSessions($actor, $target);
+
+        $denied = false;
+        try {
+            $read->assertCanManageSessions($target, $target);
+        } catch (SessionAdministrationAuthorizationException) {
+            $denied = true;
+        }
+
+        self::assertTrue($denied, 'The package actor must match the live bearer.');
+        $delete = new SessionAdministration($access, $users, $roles, $permissions, 'DELETE_SESSIONS');
+        $this->expectException(SessionAdministrationAuthorizationException::class);
+        $delete->assertCanManageSessions($actor, $target);
+    }
+
+    /**
+     * Builds a synthetic live principal with one declared permission
+     */
+    private function access(UserId $actor, RefreshSessionId $current, string $permission): ProtectedAccountAccess
+    {
+        $principal = new AuthenticatedUserPrincipal($actor, $current, 1, [], [
+            new PrincipalPermission(PermissionId::generate(), PermissionName::fromString($permission))
+        ]);
+
+        return new ProtectedAccountAccess(static fn(): AuthenticatedUserPrincipal => $principal);
+    }
+
+    /**
+     * Builds the action with real input and presentation but without storage
+     */
+    private function revoke(
+        UserId $actor,
+        RefreshSessionId $current,
+        string $permission,
+        RefreshSessionRepository $sessions,
+        CommandBus $commands
+    ): RevokeAccountSessionAction {
+        $clock = $this->createStub(Clock::class);
+        $storage = new DbalAccountAuthAttempts($this->createStub(Connection::class), $clock);
+        $attempts = new AccountAuthAttempts($storage, str_repeat('a', 64));
+
+        return new RevokeAccountSessionAction(
+            new AccountAuthInput($this->transport(), $attempts, $clock),
+            $this->access($actor, $current, $permission),
+            $sessions,
+            $commands,
+            $this->responder()
+        );
+    }
+
+    /**
+     * Builds a same-origin JSON request
+     */
+    private function delete(string $body): Request
+    {
+        return Request::create(self::ORIGIN, 'DELETE', server: [
+            'HTTP_ORIGIN' => self::ORIGIN, 'CONTENT_TYPE' => 'application/json'
+        ], content: $body);
+    }
+
+    /**
+     * Builds a synthetic usable session owned by the fixture identity
+     */
+    private function session(UserId $owner): RefreshSession
+    {
+        $at = new DateTimeImmutable();
+
+        return RefreshSession::start(
+            RefreshSessionId::generate(),
+            $owner,
+            RefreshCredential::fromString(str_repeat('a', 64)),
+            $at,
+            $at->modify('+1 hour'),
+            $at->modify('+2 hours'),
+            1,
+            false
+        );
+    }
+
+    /**
+     * Builds the exact-origin guard
+     */
+    private function transport(): CookieMutationAdmission
+    {
+        return new CookieMutationAdmission(self::ORIGIN, str_repeat('b', 64));
+    }
+
+    /**
+     * Builds the safe response mapper
+     */
+    private function responder(): SessionResponder
+    {
+        return new SessionResponder(new AccountCookies(), $this->createStub(Clock::class), new SafeHttpErrorPolicy());
+    }
+}

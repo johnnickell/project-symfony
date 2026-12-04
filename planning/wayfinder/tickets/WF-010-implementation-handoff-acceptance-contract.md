@@ -87,7 +87,7 @@ inventing a field or weakening enforcement.
 | Authentication and password | `GET /auth/csrf`, `GET /validations/{form_name}`, `GET /me`; `POST /auth/{login,activate,refresh,logout,password-reset,password-reset/complete,password/change}` | Call public `UserAuthentication`, `SessionLifecycle`, `PasswordManagement` and `RequestPasswordReset` as applicable. Keep reset request responses generic, require current principal for password change, keep activation/reset one-use and preserve the client credential-link contract. |
 | Invitations and Users | `POST /invitations`; status `GET`, retry/resend `POST`, email correction `PATCH` on the supplier's invitation paths; `GET /users` and detail; enable/disable/restore `POST`; role assignment/removal `PUT`/`DELETE` | Independent supplier-equivalent read/invite/manage/lifecycle/assignment permissions; distinct elevation admission; current target checks before trusted dispatch. No user delete UI/API in this slice. |
 | Sessions | `GET /me/sessions`, `DELETE /me/sessions/{sessionId}`, `GET /users/{userId}/sessions`, `DELETE /users/{userId}/sessions/{sessionId}` | Bind self-service to the authenticated owner and reject revoking the current session from that page. Keep `READ_OWN_SESSIONS`/`DELETE_OWN_SESSIONS` distinct from `READ_SESSIONS`/`DELETE_SESSIONS` and require an eligible admin target and bounded reason. |
-| Roles and Permissions | `GET /roles` and detail, `GET /roles/{roleId}/permissions`, `GET /permissions` and detail; custom create `POST`, rename `PATCH`, remove `DELETE`; grant/revoke `PUT`/`DELETE` on membership pair | Independent `READ_ROLES`/`READ_PERMISSIONS` and exact mutation permissions. Membership reads actual stored assignments, distinct from the available catalog. Enforce managed-role/tier fences, preserve displayed revision and map stale precondition separately from a later conflict. Apply ordered per-grant requests, not a new bulk endpoint; partial completion remains truthful and refetches authoritative membership. |
+| Roles and Permissions | `GET /roles` and detail, `GET /roles/{roleId}/permissions`, `GET /permissions` and detail; custom create `POST`, rename `PATCH`, remove `DELETE`; grant/revoke `PUT`/`DELETE` on membership pair | Independent `READ_ROLES`/`READ_PERMISSIONS` and exact mutation permissions. Membership reads actual stored assignments, distinct from the available catalog. Enforce managed-role/tier fences. For rename and removal, require the displayed revision and match Agent OS: stale displayed revision and later write conflict both return HTTP 409 with the safe `State conflict.` response. Reject stale writes without mutation; refetch authoritative state and require fresh confirmation, with no automatic retry. Apply ordered per-grant requests, not a new bulk endpoint; partial completion remains truthful and refetches authoritative membership. |
 
 Establish request-scoped human identity from a verified bearer credential matched to a live user/session and current
 permissions. Symfony owns authentication and explicit route/target admission before protected action work or dispatch;
@@ -107,8 +107,10 @@ Choose Symfony-owned Doctrine DBAL adapters, migrations and MySQL 8.4 per WF-002
 Persist exact identities, recovery authority and activation origin, refresh generations/digests, and Role incarnation and
 revision. Use transaction-duration locking or conditional writes where the package requires a fenced mutation. Enable
 admin session-revocation audit in the same transaction; preserve the exact trimmed reason in the restricted audit record,
-never the public event or self-service result. Use validated ID/Created sort and identity ties before paging, and totals
-for that same admitted query. Make bootstrap an idempotent, invitation-led CLI action, never public first-user setup.
+never the public event or self-service result. Users accept ID and Created ordering only. John approved Name in
+addition to ID and Created for Roles and Permissions only. Apply the allowed ordering before paging, break ties by
+ascending ID, and return totals for the same admitted query. Access Control search remains disabled. Make bootstrap
+an idempotent, invitation-led CLI action, never public first-user setup.
 
 Use Symfony Mailer with project-local Mailpit and package-owned recoverable invitation/reset delivery records. A bounded
 Symfony CLI worker reads committed due work and invokes the public recovery/delivery operations; retain package claim,
@@ -174,11 +176,10 @@ or separate application readiness claim follows from this integration.
 
 ### Coordination
 
-The selected implementation checkout is a future isolated Symfony worktree under the canonical checkout's
-`.runs/worktrees/`, on a feature branch from `develop`. Nothing is allocated during this planning update.
-The approved supplier and archive identity are recorded in [TASK-00009](../../tasks/00009-TASK.md#coordination).
-Verify the archive SHA-256 before installing, use the same bytes through public exports, and do not use the older
-preview archive. Start separately with `/skill:work TASK-00009`; do not push, publish, merge or deploy.
+The initial handoff proposed an isolated Symfony worktree. The maintainer later selected the main checkout.
+[TASK-00009](../../tasks/00009-TASK.md#coordination) records the branch and current approved supplier archive.
+Verify the archive SHA-256 before installing and use the same bytes through public exports. Do not push, publish,
+merge or deploy under this handoff.
 
 ## Resolution
 

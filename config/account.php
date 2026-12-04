@@ -1,0 +1,353 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Adapter\Account\AccountClock;
+use App\Adapter\Account\Console\BootstrapFirstAdminCommand;
+use App\Adapter\Account\Console\DeliverAccountCredentialsCommand;
+use App\Adapter\Account\Delivery\MailpitCredentialDelivery;
+use App\Adapter\Account\Delivery\RandomActivationCredentialGenerator;
+use App\Adapter\Account\Delivery\RandomPasswordResetCredentialGenerator;
+use App\Adapter\Account\Delivery\SodiumDeliveryCipher;
+use App\Adapter\Account\Http\AccountAdministrationCommit;
+use App\Adapter\Account\Http\AccountAuthAttempts;
+use App\Adapter\Account\Http\AccountAuthInput;
+use App\Adapter\Account\Http\AccountCatalogReferences;
+use App\Adapter\Account\Http\AccountCatalogResponder;
+use App\Adapter\Account\Http\AccountCookies;
+use App\Adapter\Account\Http\AccountSessionListResponder;
+use App\Adapter\Account\Http\AccountValidationAction;
+use App\Adapter\Account\Http\AccountValidationResponder;
+use App\Adapter\Account\Http\ActivateInvitationAction;
+use App\Adapter\Account\Http\BearerAuthenticationContext;
+use App\Adapter\Account\Http\ChangeCustomRoleAction;
+use App\Adapter\Account\Http\ChangePasswordAction;
+use App\Adapter\Account\Http\ChangeUserLifecycleAction;
+use App\Adapter\Account\Http\ChangeUserRoleAction;
+use App\Adapter\Account\Http\CompletePasswordResetAction;
+use App\Adapter\Account\Http\CookieMutationAdmission;
+use App\Adapter\Account\Http\CsrfBootstrapAction;
+use App\Adapter\Account\Http\CsrfBootstrapResponder;
+use App\Adapter\Account\Http\CurrentPrincipalAction;
+use App\Adapter\Account\Http\CurrentPrincipalResponder;
+use App\Adapter\Account\Http\InvitationIssuance;
+use App\Adapter\Account\Http\InvitationStatusResponder;
+use App\Adapter\Account\Http\IssueInvitationAction;
+use App\Adapter\Account\Http\IssueInvitationResponder;
+use App\Adapter\Account\Http\ListAccountCatalogAction;
+use App\Adapter\Account\Http\ListAccountSessionsAction;
+use App\Adapter\Account\Http\LoginAction;
+use App\Adapter\Account\Http\LogoutAction;
+use App\Adapter\Account\Http\NewPasswordPolicy;
+use App\Adapter\Account\Http\ProtectedAccountAccess;
+use App\Adapter\Account\Http\ReadAccountCatalogAction;
+use App\Adapter\Account\Http\ReadInvitationStatusAction;
+use App\Adapter\Account\Http\ReadRoleMembershipAction;
+use App\Adapter\Account\Http\RecoverInvitationAction;
+use App\Adapter\Account\Http\RefreshAction;
+use App\Adapter\Account\Http\RequestPasswordResetAction;
+use App\Adapter\Account\Http\RevokeAccountSessionAction;
+use App\Adapter\Account\Http\SessionAdministration;
+use App\Adapter\Account\Http\SessionResponder;
+use App\Adapter\Account\Http\UserAdministration;
+use App\Adapter\Account\Persistence\DbalAccountAuthAttempts;
+use App\Adapter\Account\Persistence\DbalActivationGrantRepository;
+use App\Adapter\Account\Persistence\DbalAuditEvidenceRepository;
+use App\Adapter\Account\Persistence\DbalFirstAdminProgress;
+use App\Adapter\Account\Persistence\DbalPasswordResetGrantRepository;
+use App\Adapter\Account\Persistence\DbalPermissionRepository;
+use App\Adapter\Account\Persistence\DbalRefreshSessionRepository;
+use App\Adapter\Account\Persistence\DbalRoleRepository;
+use App\Adapter\Account\Persistence\DbalUserRepository;
+use App\Adapter\Account\Persistence\GuardedAccountCommit;
+use App\Adapter\Account\RandomRefreshCredentialGenerator;
+use App\Application\Account\FirstAdmin;
+use App\Application\Account\FirstAdminProgress;
+use App\Application\Account\HumanAccountPolicy;
+use Fight\AccessControl\Application\AccessControl\ActivationGrant\CommandHandler\DeliverUserInvitationHandler;
+use Fight\AccessControl\Application\AccessControl\ActivationGrant\CommandHandler\ExpireInvitationDeliveryHandler;
+use Fight\AccessControl\Application\AccessControl\ActivationGrant\CommandHandler\ResendInvitationDeliveryHandler;
+use Fight\AccessControl\Application\AccessControl\ActivationGrant\CommandHandler\RetryInvitationDeliveryHandler;
+use Fight\AccessControl\Application\AccessControl\ActivationGrant\QueryHandler\FindInvitationDeliveryStatusHandler;
+use Fight\AccessControl\Application\AccessControl\ActivationGrant\Service\ActivationCredentialGenerator;
+use Fight\AccessControl\Application\AccessControl\ActivationGrant\Service\InvitationDeliveryCipher;
+use Fight\AccessControl\Application\AccessControl\Authorization\Service\AuthenticationContextProvider;
+use Fight\AccessControl\Application\AccessControl\Authorization\Service\AuthoritativePrincipalResolver;
+use Fight\AccessControl\Application\AccessControl\Authorization\Service\CurrentPrincipalProvider;
+use Fight\AccessControl\Application\AccessControl\CredentialDelivery\Service\CredentialDeliveryProvider;
+use Fight\AccessControl\Application\AccessControl\PasswordResetGrant\CommandHandler\DeliverPasswordResetHandler;
+use Fight\AccessControl\Application\AccessControl\PasswordResetGrant\CommandHandler\ExpirePasswordResetDeliveryHandler;
+use Fight\AccessControl\Application\AccessControl\PasswordResetGrant\CommandHandler\RequestPasswordResetHandler;
+use Fight\AccessControl\Application\AccessControl\PasswordResetGrant\Service\PasswordResetCredentialGenerator;
+use Fight\AccessControl\Application\AccessControl\PasswordResetGrant\Service\PasswordResetDeliveryCipher;
+use Fight\AccessControl\Application\AccessControl\PasswordResetGrant\Service\PasswordResetRevocationService;
+use Fight\AccessControl\Application\AccessControl\Permission\QueryHandler\GetPermissionByIdHandler;
+use Fight\AccessControl\Application\AccessControl\Permission\QueryHandler\ListPermissionsHandler;
+use Fight\AccessControl\Application\AccessControl\RefreshSession\CommandHandler\RevokeSessionHandler;
+use Fight\AccessControl\Application\AccessControl\RefreshSession\QueryHandler\ListActiveSessionsHandler;
+use Fight\AccessControl\Application\AccessControl\RefreshSession\Service\RefreshCredentialGenerator;
+use Fight\AccessControl\Application\AccessControl\RefreshSession\Service\SessionRevocationService;
+use Fight\AccessControl\Application\AccessControl\RefreshSession\SessionLifecycle;
+use Fight\AccessControl\Application\AccessControl\Role\CommandHandler\CreateCustomRoleHandler;
+use Fight\AccessControl\Application\AccessControl\Role\CommandHandler\GrantPermissionToCustomRoleHandler;
+use Fight\AccessControl\Application\AccessControl\Role\CommandHandler\RemoveCustomRoleHandler;
+use Fight\AccessControl\Application\AccessControl\Role\CommandHandler\RenameCustomRoleHandler;
+use Fight\AccessControl\Application\AccessControl\Role\CommandHandler\RevokePermissionFromCustomRoleHandler;
+use Fight\AccessControl\Application\AccessControl\Role\QueryHandler\GetRoleByIdHandler;
+use Fight\AccessControl\Application\AccessControl\Role\QueryHandler\ListRolesHandler;
+use Fight\AccessControl\Application\AccessControl\Timing\Service\Clock;
+use Fight\AccessControl\Application\AccessControl\User\Authentication\TokenIssuer;
+use Fight\AccessControl\Application\AccessControl\User\Authentication\UserAuthentication;
+use Fight\AccessControl\Application\AccessControl\User\CommandHandler\AssignRoleToUserHandler;
+use Fight\AccessControl\Application\AccessControl\User\CommandHandler\CorrectPendingInvitationHandler;
+use Fight\AccessControl\Application\AccessControl\User\CommandHandler\DisableUserHandler;
+use Fight\AccessControl\Application\AccessControl\User\CommandHandler\EnableUserHandler;
+use Fight\AccessControl\Application\AccessControl\User\CommandHandler\InvitePendingUserHandler;
+use Fight\AccessControl\Application\AccessControl\User\CommandHandler\RemoveRoleFromUserHandler;
+use Fight\AccessControl\Application\AccessControl\User\CommandHandler\RestoreUserHandler;
+use Fight\AccessControl\Application\AccessControl\User\PasswordManagement;
+use Fight\AccessControl\Application\AccessControl\User\QueryHandler\GetUserByIdHandler;
+use Fight\AccessControl\Application\AccessControl\User\QueryHandler\ListUsersHandler;
+use Fight\AccessControl\Application\AccessControl\User\Security\AuthenticationTokenPolicy;
+use Fight\AccessControl\Application\AccessControl\User\Service\LoginThrottle;
+use Fight\AccessControl\Domain\AccessControl\ActivationGrant\ActivationGrantRepository;
+use Fight\AccessControl\Domain\AccessControl\Audit\AuditEvidenceRepository;
+use Fight\AccessControl\Domain\AccessControl\Authorization\AuthenticatedUserPrincipal;
+use Fight\AccessControl\Domain\AccessControl\PasswordResetGrant\PasswordResetGrantRepository;
+use Fight\AccessControl\Domain\AccessControl\Permission\PermissionRepository;
+use Fight\AccessControl\Domain\AccessControl\RefreshSession\RefreshSessionRepository;
+use Fight\AccessControl\Domain\AccessControl\Role\RoleRepository;
+use Fight\AccessControl\Domain\AccessControl\User\PasswordHash;
+use Fight\AccessControl\Domain\AccessControl\User\UserRepository;
+use Fight\Common\Adapter\Auth\Security\JwtDecoder;
+use Fight\Common\Adapter\Auth\Security\JwtEncoder;
+use Fight\Common\Adapter\Auth\Security\PhpPasswordHasher;
+use Fight\Common\Adapter\Auth\Security\PhpPasswordValidator;
+use Fight\Common\Adapter\Http\Error\SafeHttpErrorPolicy;
+use Fight\Common\Adapter\Persistence\Doctrine\DbalTransactionalUnitOfWork;
+use Fight\Common\Application\Auth\Security\PasswordHasher;
+use Fight\Common\Application\Auth\Security\PasswordValidator;
+use Fight\Common\Application\Auth\Security\TokenDecoder;
+use Fight\Common\Application\Auth\Security\TokenEncoder;
+use Fight\Common\Application\Repository\TransactionalUnitOfWork;
+use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
+use Symfony\Component\Mailer\Transport;
+use Symfony\Component\Mailer\Transport\TransportInterface;
+
+use function Symfony\Component\DependencyInjection\Loader\Configurator\closure;
+use function Symfony\Component\DependencyInjection\Loader\Configurator\inline_service;
+use function Symfony\Component\DependencyInjection\Loader\Configurator\service;
+use function Symfony\Component\DependencyInjection\Loader\Configurator\service_closure;
+
+return static function (ContainerConfigurator $container): void {
+    $container->parameters()->set('env(ACCOUNT_CSRF_KEY_FILE)', '%kernel.project_dir%/var/account/csrf.key');
+    $services = $container->services();
+    $services->set(AccountCookies::class);
+    $services->set(CsrfBootstrapResponder::class);
+    $services->set(CsrfBootstrapAction::class)->autowire()->tag('controller.service_arguments');
+    $services->set(CookieMutationAdmission::class)->args([
+        '%env(APP_ORIGIN)%',
+        '%env(file:resolve:ACCOUNT_CSRF_KEY_FILE)%'
+    ]);
+
+    $container->parameters()->set('env(ACCOUNT_AUTH_KEY_FILE)', '%kernel.project_dir%/var/account/auth.key');
+    $container->parameters()->set('env(ACCOUNT_SIGNING_KEY_FILE)', '%kernel.project_dir%/var/account/access.key');
+    $services->set(DbalAccountAuthAttempts::class)->args([
+        service('doctrine.dbal.account_admission_connection'), service(Clock::class)
+    ]);
+    $services->set(AccountAuthAttempts::class)->args([
+        service(DbalAccountAuthAttempts::class), '%env(trim:file:resolve:ACCOUNT_AUTH_KEY_FILE)%'
+    ]);
+    $services->alias(LoginThrottle::class, AccountAuthAttempts::class);
+    $signingKey = '%env(trim:file:resolve:ACCOUNT_SIGNING_KEY_FILE)%';
+    $services->set(JwtEncoder::class)->args([$signingKey]);
+    $services->set(JwtDecoder::class)->args([$signingKey]);
+    $services->alias(TokenEncoder::class, JwtEncoder::class);
+    $services->alias(TokenDecoder::class, JwtDecoder::class);
+    $passwordOptions = ['memory_cost' => 19456, 'time_cost' => 2, 'threads' => 1];
+    $services->set(PhpPasswordHasher::class)->args([PASSWORD_ARGON2ID, $passwordOptions]);
+    $services->set(PhpPasswordValidator::class)->args([PASSWORD_ARGON2ID, $passwordOptions]);
+    $services->alias(PasswordHasher::class, PhpPasswordHasher::class);
+    $services->alias(PasswordValidator::class, PhpPasswordValidator::class);
+    // Generated from discarded random input and cost-matched to passwords set by this installation.
+    $services->set(PasswordHash::class)->factory([PasswordHash::class, 'fromString'])->args([
+        '$argon2id$v=19$m=19456,t=2,p=1$VTd5eDMwT0xaY0ZCbDlqRQ$r5UelWvXqtob7TNPJpxVCDITGCKMHfgH5d7RMYuCsSs'
+    ]);
+    $services->set(RandomRefreshCredentialGenerator::class);
+    $services->alias(RefreshCredentialGenerator::class, RandomRefreshCredentialGenerator::class);
+    $lifetimes = array_map(static fn (string $duration) => inline_service(DateInterval::class)->args([$duration]), [
+        'PT15M', 'P1D', 'P2D', 'P30D', 'P1Y', 'PT5S'
+    ]);
+    $services->set(AuthenticationTokenPolicy::class)->args($lifetimes);
+    $services->set(SafeHttpErrorPolicy::class)->args([true]);
+    $services->set(AccountValidationResponder::class);
+    $accountActions = [LoginAction::class, RefreshAction::class, LogoutAction::class, AccountValidationAction::class];
+    foreach ($accountActions as $action) {
+        $services->set($action)->autowire()->tag('controller.service_arguments');
+    }
+
+    $container->parameters()->set(
+        'env(ACCOUNT_PASSWORD_CORPUS)',
+        '%kernel.project_dir%/resources/passwords/common.sha256'
+    );
+    $services->set(NewPasswordPolicy::class)->args([
+        '%env(file:resolve:ACCOUNT_PASSWORD_CORPUS)%',
+        '03e2cbdce73b1aac0d667fd2ba18899141c3456b1f7c82be333f39d3e939cc04'
+    ]);
+    $passwordActions = [
+        ActivateInvitationAction::class, CompletePasswordResetAction::class, ChangePasswordAction::class
+    ];
+    foreach ($passwordActions as $action) {
+        $services->set($action)->autowire()->tag('controller.service_arguments')
+            ->arg('$policy', service_closure(NewPasswordPolicy::class));
+    }
+    $currentPrincipal = service_closure('project.account.current_principal');
+    $services->get(ChangePasswordAction::class)->arg('$principals', $currentPrincipal);
+    $services->set(ProtectedAccountAccess::class)->args([$currentPrincipal]);
+    $services->set(AccountSessionListResponder::class);
+    $services->set(InvitationStatusResponder::class);
+    $services->set(IssueInvitationResponder::class)->autowire();
+    $protectedActions = [
+        ListAccountSessionsAction::class, RevokeAccountSessionAction::class,
+        IssueInvitationAction::class, ReadInvitationStatusAction::class, RecoverInvitationAction::class,
+        ListAccountCatalogAction::class, ReadAccountCatalogAction::class, ReadRoleMembershipAction::class,
+        ChangeUserLifecycleAction::class, ChangeUserRoleAction::class, ChangeCustomRoleAction::class
+    ];
+    foreach ($protectedActions as $action) {
+        $services->set($action)->autowire()->tag('controller.service_arguments');
+    }
+    $sessionHandlers = [
+        ListActiveSessionsHandler::class => 'READ_SESSIONS', RevokeSessionHandler::class => 'DELETE_SESSIONS'
+    ];
+    foreach ($sessionHandlers as $handler => $permission) {
+        $services->set($handler)->autowire()->autoconfigure()->arg(
+            '$sessionAdministrationAuthorization',
+            inline_service(SessionAdministration::class)->args([
+                service(ProtectedAccountAccess::class), service(UserRepository::class), service(RoleRepository::class),
+                service(PermissionRepository::class), $permission
+            ])
+        );
+    }
+    $services->set(RequestPasswordResetAction::class)->autowire()->tag('controller.service_arguments')
+        ->arg('$monotonicNanoseconds', closure('hrtime'))
+        ->arg('$waitMicroseconds', closure('usleep'));
+
+    $services->set(CurrentPrincipalAction::class)->autowire()->tag('controller.service_arguments')
+        ->arg('$principals', $currentPrincipal);
+    $services->set('project.account.current_principal', AuthenticatedUserPrincipal::class)->share(false)
+        ->factory([service(CurrentPrincipalProvider::class), 'getCurrentPrincipal']);
+    // The released provider documents this collaborator at composition; never call the resolver directly.
+    $services->set(AuthoritativePrincipalResolver::class)->autowire();
+    $services->set(CurrentPrincipalProvider::class)->autowire()->share(false);
+    $services->alias(AuthenticationContextProvider::class, BearerAuthenticationContext::class);
+
+    $account = service('doctrine.dbal.account_connection');
+    $services->set(DbalTransactionalUnitOfWork::class)->args([$account]);
+    $services->alias(TransactionalUnitOfWork::class, DbalTransactionalUnitOfWork::class);
+    $services->set(GuardedAccountCommit::class)->autowire();
+    $services->set(InvitationIssuance::class)->autowire()->arg('$connection', $account);
+    $services->set(AccountAdministrationCommit::class)->autowire()->arg('$connection', $account);
+    $services->set(UserAdministration::class)->autowire()->arg('$connection', $account);
+    $guardedHandlers = [
+        InvitePendingUserHandler::class, AssignRoleToUserHandler::class, RemoveRoleFromUserHandler::class,
+        DisableUserHandler::class, EnableUserHandler::class, RestoreUserHandler::class,
+        CreateCustomRoleHandler::class, RenameCustomRoleHandler::class, RemoveCustomRoleHandler::class,
+        GrantPermissionToCustomRoleHandler::class, RevokePermissionFromCustomRoleHandler::class
+    ];
+    foreach ($guardedHandlers as $handler) {
+        $services->set($handler)->autowire()->autoconfigure()->arg('$unitOfWork', service(GuardedAccountCommit::class));
+    }
+    $services->set(DbalAuditEvidenceRepository::class)->args([$account]);
+    $services->alias(AuditEvidenceRepository::class, DbalAuditEvidenceRepository::class);
+    $services->set(DbalRefreshSessionRepository::class)->args([$account]);
+    $services->alias(RefreshSessionRepository::class, DbalRefreshSessionRepository::class);
+    $services->set(DbalPermissionRepository::class)->args([$account]);
+    $services->alias(PermissionRepository::class, DbalPermissionRepository::class);
+    $services->set(DbalRoleRepository::class)->args([$account, service(DbalPermissionRepository::class)]);
+    $services->alias(RoleRepository::class, DbalRoleRepository::class);
+    $services->set(DbalActivationGrantRepository::class)->args([$account]);
+    $services->alias(ActivationGrantRepository::class, DbalActivationGrantRepository::class);
+    $services->set(DbalPasswordResetGrantRepository::class)->args([$account]);
+    $services->alias(PasswordResetGrantRepository::class, DbalPasswordResetGrantRepository::class);
+    $services->set(PasswordResetRevocationService::class)->args([service(PasswordResetGrantRepository::class)]);
+    $services->set(DbalUserRepository::class)->args([
+        $account,
+        service(DbalRefreshSessionRepository::class),
+        service(RoleRepository::class),
+        service(PasswordResetRevocationService::class)
+    ]);
+    $services->alias(UserRepository::class, DbalUserRepository::class);
+
+    $services->set(DbalFirstAdminProgress::class)->args([$account, service(UserRepository::class)]);
+    $services->alias(FirstAdminProgress::class, DbalFirstAdminProgress::class);
+    $services->set(BootstrapFirstAdminCommand::class)->autoconfigure()->args([
+        service(FirstAdmin::class),
+        '%env(resolve:ACCOUNT_BOOTSTRAP_EMAIL_FILE)%'
+    ]);
+    $container->parameters()->set('env(ACCOUNT_BOOTSTRAP_EMAIL_FILE)', '%kernel.project_dir%/var/account/first-admin');
+
+    $container->parameters()->set('env(ACCOUNT_DELIVERY_KEY_FILE)', '%kernel.project_dir%/var/account/delivery.key');
+    $deliveryKey = '%env(trim:file:resolve:ACCOUNT_DELIVERY_KEY_FILE)%';
+    $services->set('project.account.invitation_cipher', SodiumDeliveryCipher::class)
+        ->args([$deliveryKey, 'activation']);
+    $services->alias(InvitationDeliveryCipher::class, 'project.account.invitation_cipher');
+    $services->set('project.account.reset_cipher', SodiumDeliveryCipher::class)->args([$deliveryKey, 'password_reset']);
+    $services->alias(PasswordResetDeliveryCipher::class, 'project.account.reset_cipher');
+
+    // Account capture cannot inherit an external application's mail transport or an environment DSN.
+    $services->set('project.account.capture_transport', TransportInterface::class)
+        ->share(false)
+        ->factory([Transport::class, 'fromDsn'])
+        ->args(['smtp://mailpit:1025?auto_tls=false']);
+    $services->set(MailpitCredentialDelivery::class)->args([
+        service_closure('project.account.capture_transport'),
+        service(ActivationGrantRepository::class),
+        service(PasswordResetGrantRepository::class),
+        '%env(APP_ORIGIN)%'
+    ]);
+    $services->alias(CredentialDeliveryProvider::class, MailpitCredentialDelivery::class);
+
+    $services->set(AccountClock::class);
+    $services->alias(Clock::class, AccountClock::class);
+    $services->set(RandomActivationCredentialGenerator::class);
+    $services->alias(ActivationCredentialGenerator::class, RandomActivationCredentialGenerator::class);
+    $services->set(RandomPasswordResetCredentialGenerator::class);
+    $services->alias(PasswordResetCredentialGenerator::class, RandomPasswordResetCredentialGenerator::class);
+
+    // The local worker consumes committed work; no synchronous delivery subscriber is registered.
+    foreach (
+        [
+        FirstAdmin::class,
+        HumanAccountPolicy::class,
+        AccountAuthInput::class,
+        AccountCatalogReferences::class,
+        AccountCatalogResponder::class,
+        BearerAuthenticationContext::class,
+        CurrentPrincipalResponder::class,
+        SessionResponder::class,
+        SessionLifecycle::class,
+        SessionRevocationService::class,
+        TokenIssuer::class,
+        UserAuthentication::class,
+        PasswordManagement::class,
+        GetUserByIdHandler::class,
+        ListUsersHandler::class,
+        GetRoleByIdHandler::class,
+        ListRolesHandler::class,
+        GetPermissionByIdHandler::class,
+        ListPermissionsHandler::class,
+        CorrectPendingInvitationHandler::class,
+        RequestPasswordResetHandler::class,
+        DeliverUserInvitationHandler::class,
+        DeliverPasswordResetHandler::class,
+        ExpireInvitationDeliveryHandler::class,
+        ExpirePasswordResetDeliveryHandler::class,
+        RetryInvitationDeliveryHandler::class,
+        ResendInvitationDeliveryHandler::class,
+        FindInvitationDeliveryStatusHandler::class,
+        DeliverAccountCredentialsCommand::class
+        ] as $service
+    ) {
+        $services->set($service)->autowire()->autoconfigure();
+    }
+};

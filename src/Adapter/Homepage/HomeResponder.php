@@ -27,7 +27,21 @@ final readonly class HomeResponder
         return new Response(
             $this->twig->render('home/index.html.twig', ['applicationName' => $applicationName]),
             Response::HTTP_OK,
-            ['Content-Type' => 'text/html; charset=UTF-8']
+            [
+                'Content-Type'            => 'text/html; charset=UTF-8',
+                'Content-Security-Policy' => implode('; ', [
+                    "default-src 'none'",
+                    "script-src 'self'",
+                    "style-src 'self'",
+                    "img-src 'self' data:",
+                    "connect-src 'self'",
+                    "base-uri 'none'",
+                    "form-action 'self'",
+                    "frame-ancestors 'none'"
+                ]),
+                'Referrer-Policy'         => 'no-referrer',
+                'X-Content-Type-Options'  => 'nosniff'
+            ]
         );
     }
 }

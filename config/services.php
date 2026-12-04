@@ -14,8 +14,9 @@ return static function (ContainerConfigurator $container): void {
     $services->defaults()->autowire()->autoconfigure();
     $services->load('App\\', '../src/')
         ->exclude([
+            '../src/Adapter/Account/',
             '../src/Adapter/DependencyInjection/',
-            '../src/Adapter/Kernel.php',
+            '../src/Adapter/Kernel.php'
         ]);
 
     $services->set(HomeAction::class)

@@ -15,7 +15,7 @@ Read [CONVENTIONS.md](../CONVENTIONS.md) and the actual TASK before execution.
 | 7 | [TASK-00007 — Align Homepage Presentation and Owned PHP Conventions](00007-TASK.md) | [T-00011 — Align Owned PHP and Homepage Presentation](../tickets/00011-TICKET.md) | done | — | https://github.com/johnnickell/project-symfony/pull/25 |
 | 8 | [TASK-00008 — Align Behavioral Evidence and Symfony Diagnostics](00008-TASK.md) | [T-00012 — Align Behavioral Tests and Framework Diagnostics](../tickets/00012-TICKET.md) | ready-for-human | [TASK-00007 — Align Homepage Presentation and Owned PHP Conventions](00007-TASK.md); execution authorization missing | — |
 | — | [TASK-00003 — Require Patched PHP Runtimes](00003-TASK.md) | — | done | — | https://github.com/johnnickell/project-symfony/pull/20 |
-| — | [TASK-00009 — Integrate the packed shared account frontend with Symfony](00009-TASK.md) | [TICKET-00014 — Run the shared account and administration UI against Symfony](../tickets/00014-TICKET.md) | ready-for-agent | — | — |
+| — | [TASK-00009 — Integrate the packed shared account frontend with Symfony](00009-TASK.md) | [TICKET-00014 — Run the shared account and administration UI against Symfony](../tickets/00014-TICKET.md) | ready-for-human | — | — |
 <!-- /planning:records -->
 
 TASK-00001 completed the bootstrap and [verified cutover](00001-TASK.md#cutover-and-closeout). General routing now

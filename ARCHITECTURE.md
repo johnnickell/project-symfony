@@ -46,18 +46,129 @@ container in Domain/Application code. Service-aware routers and compiler passes 
 Dispatch package and owned messages through configured bus pipelines, including nested orchestration; an empty
 filter list does not authorize direct handler calls. Registration is neither execution nor authorization.
 
-`public/index.php` explicitly wraps the bare Kernel with Fight Common's Symfony JSON middleware. Console and
-production boot checks use the bare Kernel. Keep test-only JSON routes and messaging fixtures out of production.
+`public/index.php` explicitly wraps the bare Kernel with `AccountWebKernel`. Outside `/api/v1/` it uses Fight
+Common's Symfony JSON middleware. Account Actions read their own bounded bodies only after transport admission;
+Common's eager decoder does not see account JSON. The web adapter emits the packed client's exact `Cache-Control: no-store` for those non-cacheable JSON responses; Symfony otherwise adds `private`. The adapter preserves the response cookies. Console and production boot checks use the bare Kernel. Keep test-only JSON routes and messaging fixtures out of production.
 Existing lazy messaging visibility is owned adapter behavior, not permission to expose every service.
 
 ## Transport and future integrations
 
 Use `handle()` on HTTP Actions and `respond()` on Responders under the [engineering standards](docs/engineering/STANDARDS.md#http).
 This supersedes the earlier invokable-Action preference while preserving the homepage route.
-The HTML homepage stays presentation-only: `Adapter\Homepage\HomeAction::handle()` passes the injected application
-name to `HomeResponder::respond()`, which renders Twig and owns the successful HTML status and headers. Neither
-class locates services or introduces an Application use case. Exact API envelopes, errors, OpenAPI, authentication,
-persistence and worker guarantees remain with their accepted local requirements and Wayfinder decisions.
+The HTML homepage and workspace routes are presentation-only. `Adapter\Homepage\HomeAction::handle()` passes the
+configured application name to `HomeResponder::respond()`. The responder renders a Twig shell and sets its content
+security and referrer headers. Neither class locates services or introduces an Application use case.
+
+The browser runs `/dist/bootstrap.js` first to remove private link material from the URL using the shared package's
+public readers, then loads the Symfony workspace from `/dist/app.js`. That entry owns navigation, branding and the
+landing page. The packed library owns the memory-only account session and shared screens and requests same-origin
+`/api/v1` JSON. Browser presentation checks never authorize server work. Exact API envelopes, errors, OpenAPI and worker guarantees remain with their accepted local requirements and
+Wayfinder decisions.
+
+The `dev` account API implements CSRF bootstrap, public credential form metadata, login, current principal, refresh,
+logout, activation, password reset request and completion, and password change.
+CSRF bootstrap checks the configured HTTPS authority, reuses a valid host-only nonce and returns a non-cacheable,
+short-lived proof. A proof is not authentication. Cookie mutations check exact Origin, Fetch Metadata when present,
+JSON and the nonce-bound proof before package work. A separate connection commits rolling peer and endpoint budgets
+before dispatch and commits the package login's canonical-email budget regardless of the account transaction outcome.
+It stores only keyed bucket identifiers and bounded timestamps. This is local admission, not production protection.
+
+The package owns authentication, access issuance, refresh rotation and logout. Symfony maps the access result to
+no-store JSON and refresh only to the scoped Secure/HttpOnly/SameSite=Strict cookie. A bounded refresh conflict
+changes neither cookie and is not retried. A terminal refresh or admitted logout ends browser cookie authority;
+an operational failure does not prove server revocation. On `/me`, Symfony verifies signed short-lived access claims
+from the request stack; the package provider is fresh on each call and resolves current User, session, Roles and
+Permissions. The Action then uses the configured query bus for the safe User view. No JWT role or permission claim
+is used. Symfony assembles the provider with the resolver named by the released package's composition guide;
+application code calls the public provider, not its resolver.
+
+Activation and reset use exact-origin, bounded JSON with the nonce proof and a purpose-specific link credential.
+The reset request charges endpoint, peer and pseudonymous email budgets together and dispatches through the configured
+command bus. It returns one acknowledgement without identifying an account or sending mail. Password change uses
+exact-origin JSON and the current bearer principal, not a cookie or a body target. All three password-setting paths
+check unmodified Unicode structure and the same pinned local corpus before package work. The package owns grant
+redemption, activation with an ordinary session, and atomic password replacement, session revocation and audit.
+Completed reset and change issue no token; reset clears a browser cookie only if it belongs to the target account.
+
+In `dev`, Symfony owns the named MySQL account connection.
+The released DBAL unit of work, the audit writer, and the refresh-session repository share that connection.
+The session repository fences replacement by locking its current revision and persists the digest index in the same
+transaction. The audit writer joins its caller's transaction without committing or rewriting package evidence;
+it has no HTTP read path. The optional
+Compose profile keeps MySQL and the fixed Symfony Mailer capture transport on an internal network with no host
+ports. The invitation and password reset cipher adapters seal recoverable material under the checkout key and separate
+purpose contexts. The HTTP adapters use host-only refresh and nonce cookies and exact-origin JSON mutation checks.
+The User adapter compares complete identity state under a row lock, protects
+canonical and reserved email in one unique index, and writes new sessions under that same User lock. Session
+owners must reference stored Users. Role and Permission mutations and User assignment writes share a single
+catalog lock row held until account transaction completion. Under MySQL READ COMMITTED, this lets a Role
+removal see committed assignments without taking User locks; assignment writes take the catalog lock before
+the User row. Permission tier changes use the same fence as grants. Role incarnations cannot be reused, even
+after removal. Reset issuance and delivery updates lock the User before the latest reset generation. User
+identity changes cancel reset authority and erase recoverable material in the same transaction. Reset history
+retains grant and delivery IDs, the digest and both issuing authority counters. Activation also locks the User
+before the latest grant. A savepoint couples predecessor revocation to successor insertion, so a successor
+collision leaves the predecessor unchanged. Each generation retains its origin even after delivery material is
+removed. Both grant repositories return only bounded work identities from due and expiry queries; they do not
+claim or send mail. They share the User, session and audit connection.
+
+The local Mailpit provider maps a package delivery invocation to a fragment-only invitation or reset link. It reads
+the User ID from that invocation's stored generation, not from the credential. The fixed SMTP transport has no
+external DSN. One stable Message-ID per purpose and generation lets the configured Mailpit ignore repeats while
+that message remains in the catcher; this is not exactly-once mail. The manual `dev` console worker reads only
+invitation and password-reset work from their repositories. It dispatches exact generation identities through the
+configured command bus. Package handlers commit the delivery claim, call Mailpit outside the transaction, then
+commit the outcome and its restricted audit evidence. Expiry and retries use the package state machine. The CLI
+reports dispatches, not delivery success; an interrupted run does not undo earlier commits. No synchronous mail
+subscriber or email-change binding is installed.
+
+First-administrator bootstrap is a separate, explicitly confirmed `dev` console operation. It commits the only
+allowed identity and message IDs in the same transaction as the human-only managed catalog and its audit. The
+catalog fence serializes competing claims. The package then commits the invitation and role assignment separately.
+Before moving on, Symfony checks the persisted User and the package's audit correlation for the exact grant and
+assignment. The reservation remains after success; it cannot be repurposed. There is no HTTP bootstrap, Agent
+binding or policy reconciler. The User write fence rejects the reserved identity's pending-to-active transition
+until bootstrap completion, so package activation cannot commit the consumed grant or first session before then.
+Protected session routes use independent permissions for self-service and cross-user reads and revocations.
+Administrative package handlers recheck live authority against the installed managed Role and Permission and
+an existing target. Session lists sort by creation then ID; they omit owner IDs and unavailable device metadata
+is shown as unknown. Only Logout ends the current session from its own browser. The package commits revocation
+and restricted audit together; successful API responses and the package success event contain no reason.
+
+Invitation status requires `READ_USERS`; recovery requires `MANAGE_USER_INVITATIONS`. Retry only acts on an
+eligible generation; resend or correction can replace that generation, not the account. A pending bootstrap
+reservation cannot be recovered through HTTP. Status comes from the package query, not a reported delivery
+guess; the worker acts separately. Protected invitation requests use independently committed 60-second rolling
+actor budgets, with an additional target budget for recovery.
+
+HTTP issuance checks `INVITE_USERS` and, separately for a confirmed elevated invitation, `ASSIGN_SUPER_ADMIN`.
+Its two bus dispatches each check fresh authority and the exact role and target inside the package transaction.
+The commits remain independent; post-commit notification failures do not undo them. A safe incomplete response
+reports only inspected state and never retries. A 201 additionally requires the intended membership, correlated
+package audit and the safe delivery view.
+
+The protected directory and catalogs use package queries and explicit safe views. Each catalog has its own
+read permission; Role membership requires both Role and Permission read rights. Paging and totals share one
+SQL statement and sort the full set before taking a page. User role labels resolve by exact ID and expose no
+permission data. The workspace supplies the packed User detail with its administration service and an outcome
+callback, so it can show the result of a confirmed change alongside refreshed state. User lifecycle and assignment
+Actions require exact permissions and confirmation before
+package work. In the package transaction the catalog, actor, session and target checks guard against changes
+in authority or eligibility. Disable protects the last active managed Super Admin; assignment requires an
+active other user, and changing to Super Admin needs separate permission and confirmation. The package owns
+the state change and its audit.
+
+Custom Role Actions recheck the exact mutation permission under the same catalog, actor and session fence.
+The released handlers own target eligibility, revision checks, membership changes and audit on that connection.
+Rename and removal map stale displayed revisions and later write conflicts to the same safe HTTP 409. Grant
+and revoke carry a single confirmed desired membership, not a bulk change; a no-op does not create a second
+mutation audit record. Acknowledgements do not carry authority snapshots. The workspace holds the packed Roles
+page's pending permission operation across authority refresh. With fresh read access in the same table visit,
+the pack reopens the panel and reads committed membership. A table query change discards the pending reread,
+not the server operation. The client does not retry the write. The private OpenAPI export uses methods and paths
+from the dev route collection, local wire descriptions and released AccessControl component schemas. The HTTP surface
+exposes only the allowlisted form metadata, not the document. Activation and reset forms describe the two password fields;
+link identifiers and credentials are supplied separately by the packed client and validated on the server.
 
 New schemas, mappings, repositories, migrations, records and presentation models belong here, but implementation
 requires an accepted, authorized TASK. Preserve legacy requirement authority under

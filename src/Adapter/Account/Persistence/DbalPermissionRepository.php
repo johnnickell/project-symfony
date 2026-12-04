@@ -1,0 +1,235 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Adapter\Account\Persistence;
+
+use DateTimeImmutable;
+use DateTimeZone;
+use Doctrine\DBAL\ArrayParameterType;
+use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
+use Fight\AccessControl\Domain\AccessControl\Permission\Permission;
+use Fight\AccessControl\Domain\AccessControl\Permission\PermissionId;
+use Fight\AccessControl\Domain\AccessControl\Permission\PermissionName;
+use Fight\AccessControl\Domain\AccessControl\Permission\PermissionRepository;
+use Fight\AccessControl\Domain\AccessControl\Permission\PermissionTier;
+use Fight\AccessControl\Domain\AccessControl\Role\Role;
+use Fight\Common\Domain\Repository\Pagination;
+use Fight\Common\Domain\Repository\ResultSet;
+use UnexpectedValueException;
+
+/**
+ * Class DbalPermissionRepository
+ *
+ * Stores authoritative Permissions; this account slice has no Agent or Feature reference writers.
+ */
+final readonly class DbalPermissionRepository implements PermissionRepository
+{
+    /**
+     * Constructs DbalPermissionRepository
+     */
+    public function __construct(private Connection $connection)
+    {
+    }
+
+    /**
+     * Serializes complete Permission state for persistence and snapshot comparison
+     *
+     * @return array{id: string, name: string, managed: int, tier: string, created_at: string, updated_at: string}
+     */
+    public static function state(Permission $permission): array
+    {
+        return [
+            'id'         => $permission->getId()->toString(),
+            'name'       => $permission->getName()->toString(),
+            'managed'    => (int) $permission->isManaged(),
+            'tier'       => $permission->getTier()->value,
+            'created_at' => DbalCatalog::timestamp($permission->getCreatedAt()),
+            'updated_at' => DbalCatalog::timestamp($permission->getUpdatedAt())
+        ];
+    }
+
+    /**
+     * @inheritDoc
+     */
+    public function add(Permission $permission): void
+    {
+        DbalCatalog::lock($this->connection);
+        $this->connection->insert('account_permission', self::state($permission));
+    }
+
+    /**
+     * @inheritDoc
+     */
+    public function getById(PermissionId $id): ?Permission
+    {
+        return $this->find('SELECT * FROM account_permission WHERE id = ?', $id->toString());
+    }
+
+    /**
+     * @inheritDoc
+     */
+    public function getByName(PermissionName $name): ?Permission
+    {
+        return $this->find('SELECT * FROM account_permission WHERE name = ?', $name->toString());
+    }
+
+    /**
+     * @inheritDoc
+     */
+    public function getByIds(array $ids): array
+    {
+        return array_map(self::hydrate(...), $this->connection->fetchAllAssociative(
+            'SELECT * FROM account_permission WHERE id IN (?) ORDER BY id',
+            [array_map(static fn(PermissionId $id): string => $id->toString(), $ids)],
+            [ArrayParameterType::STRING]
+        ));
+    }
+
+    /**
+     * @inheritDoc
+     */
+    public function getAll(Pagination $pagination): ResultSet
+    {
+        return DbalCatalog::page(
+            $this->connection,
+            'account_permission',
+            $pagination,
+            Permission::class,
+            self::hydrate(...)
+        );
+    }
+
+    /**
+     * @inheritDoc
+     */
+    public function getManaged(): array
+    {
+        return array_map(self::hydrate(...), $this->connection->fetchAllAssociative(
+            'SELECT * FROM account_permission WHERE managed = 1 ORDER BY id'
+        ));
+    }
+
+    /**
+     * @inheritDoc
+     */
+    public function hasFeatureReference(PermissionId $id): bool
+    {
+        return false;
+    }
+
+    /**
+     * @inheritDoc
+     */
+    public function replace(Permission $expected, Permission $replacement): bool
+    {
+        if (!$this->validateCurrent($expected)) {
+            return false;
+        }
+
+        $before = self::state($expected);
+        $after = self::state($replacement);
+        if ($before === $after) {
+            return true;
+        }
+
+        $mutable = array_flip(['name', 'tier', 'updated_at']);
+        if (
+            !$expected->isManaged() || array_diff_key($before, $mutable) !== array_diff_key($after, $mutable)
+            || ($before['name'] === $after['name'] && $before['tier'] === $after['tier'])
+            || ($expected->getTier() !== PermissionTier::SUPER_ADMIN_ONLY
+                && $replacement->getTier() === PermissionTier::SUPER_ADMIN_ONLY
+                && $this->hasRoleReference($expected->getId(), ordinaryOnly: true))
+        ) {
+            return false;
+        }
+
+        try {
+            $this->connection->update('account_permission', array_intersect_key($after, $mutable), [
+                'id' => $before['id']
+            ]);
+        } catch (UniqueConstraintViolationException) {
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * @inheritDoc
+     */
+    public function remove(Permission $permission): bool
+    {
+        if (!$this->validateCurrent($permission) || $this->hasRoleReference($permission->getId())) {
+            return false;
+        }
+
+        $this->connection->delete('account_permission', ['id' => $permission->getId()->toString()]);
+
+        return true;
+    }
+
+    /**
+     * Restores a definition through released factories and rejects unsupported persisted state
+     *
+     * @param array<string, mixed> $row
+     */
+    private static function hydrate(array $row): Permission
+    {
+        /** @var array{id: string, name: string, managed: int|numeric-string, tier: string, created_at: string,
+         *     updated_at: string} $row
+         */
+        $id = PermissionId::fromString($row['id']);
+        $name = PermissionName::fromString($row['name']);
+        $tier = PermissionTier::from($row['tier']);
+        $utc = new DateTimeZone('UTC');
+        $created = new DateTimeImmutable($row['created_at'], $utc);
+        $updated = new DateTimeImmutable($row['updated_at'], $utc);
+        if ((bool) $row['managed']) {
+            return Permission::defineManaged($id, $name, $tier, $created)->reconcileManaged($name, $tier, $updated);
+        }
+
+        if ($tier !== PermissionTier::ADMIN_SAFE || $created != $updated) {
+            throw new UnexpectedValueException('Stored custom Permission state is invalid.');
+        }
+
+        return Permission::define($id, $name, $created);
+    }
+
+    /**
+     * Validates the complete definition under the catalog fence
+     */
+    private function validateCurrent(Permission $expected): bool
+    {
+        DbalCatalog::lock($this->connection);
+        $current = $this->getById($expected->getId());
+
+        return $current !== null && self::state($current) === self::state($expected);
+    }
+
+    /**
+     * Checks for a Role reference under the catalog fence, excluding Super Admin only for promotion
+     */
+    private function hasRoleReference(PermissionId $id, bool $ordinaryOnly = false): bool
+    {
+        $sql = 'SELECT 1 FROM account_role WHERE JSON_CONTAINS(permission_ids, JSON_QUOTE(?))';
+        $params = [$id->toString()];
+        if ($ordinaryOnly) {
+            $sql .= ' AND NOT (managed = 1 AND name = ?)';
+            $params[] = Role::SUPER_ADMIN_NAME;
+        }
+
+        return $this->connection->fetchOne($sql.' LIMIT 1', $params) !== false;
+    }
+
+    /**
+     * Reads an optional Permission by a unique key
+     */
+    private function find(string $sql, string $key): ?Permission
+    {
+        $row = $this->connection->fetchAssociative($sql, [$key]);
+
+        return $row === false ? null : self::hydrate($row);
+    }
+}

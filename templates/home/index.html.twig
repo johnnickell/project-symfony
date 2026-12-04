@@ -4,11 +4,18 @@
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <title>{{ applicationName }}</title>
+        <link rel="icon" type="image/svg+xml" href="/dist/favicon.svg">
+        <script src="/dist/bootstrap.js"></script>
+        <link rel="stylesheet" href="/dist/app.css">
+        <script src="/dist/app.js" defer></script>
     </head>
     <body>
-        <main>
-            <h1>Hello, Fight Symfony Starter</h1>
-            <p>The Symfony full-stack foundation is running.</p>
-        </main>
+        <div id="account-app" data-brand="{{ applicationName }}">
+            <main>
+                <h1>Symfony account workspace</h1>
+                <p>Manage account and access in this starter.</p>
+                <noscript>Enable JavaScript to use the account workspace.</noscript>
+            </main>
+        </div>
     </body>
 </html>

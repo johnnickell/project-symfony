@@ -1,0 +1,21 @@
+{
+  "name": "fight-symfony-assets",
+  "private": true,
+  "type": "module",
+  "engines": { "node": "24.x" },
+  "scripts": {
+    "prebuild": "node verify-pack.mjs",
+    "build": "tsc --noEmit && esbuild app.tsx bootstrap.ts --bundle --jsx=automatic --minify --loader:.svg=file --public-path=/dist --outdir=../public/dist && cp ../vendor/johnnickell/fight-common/docs/assets/identity/favicon.svg ../public/dist/favicon.svg && cp ../vendor/johnnickell/fight-common/LICENSE ../public/dist/fight-identity-LICENSE.txt"
+  },
+  "dependencies": {
+    "@fight/react": "file:../var/cache/account-pack/fight-react-0.1.0.tgz",
+    "react": "19.3.0",
+    "react-dom": "19.3.0"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "esbuild": "0.28.2",
+    "typescript": "6.0.3"
+  }
+}

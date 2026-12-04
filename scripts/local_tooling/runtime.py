@@ -51,7 +51,8 @@ def compose(root, selector=None, main=False):
     args = ['docker', 'compose', '--project-directory', str(checkout), '--project-name', project,
             '--env-file', str(checkout / '.env') if not isolated and (checkout / '.env').is_file() else '/dev/null',
             '--file', str(checkout / 'compose.yaml')]
-    model = query([*args, 'config', '--format=json'], checkout, env)
+    # Include optional services in the ownership model without enabling them on startup.
+    model = query([*args, '--profile', '*', 'config', '--format=json'], checkout, env)
     require(not any(value.get('external') for group in ('volumes', 'networks')
                     for value in model.get(group, {}).values()), 'Shared external resources require a separate operator')
     services = {}

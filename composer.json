@@ -5,12 +5,14 @@
     "license": "MIT",
     "require": {
         "php": ">=8.5.12",
+        "ext-sodium": "*",
         "doctrine/doctrine-bundle": "^3.0",
+        "doctrine/doctrine-migrations-bundle": "^4.0",
         "doctrine/orm": "^3.6",
         "dragonmantank/cron-expression": "^3.0",
         "guzzlehttp/guzzle": "^7.10",
         "guzzlehttp/psr7": "^2.9",
-        "johnnickell/fight-access-control": "^0.8",
+        "johnnickell/fight-access-control": "^0.11",
         "johnnickell/fight-common": "^1.4",
         "lcobucci/jwt": "^5.6",
         "league/flysystem": "^3.0",
@@ -38,7 +40,8 @@
         "rector/rector": "^2.4",
         "slevomat/coding-standard": "^8.27",
         "squizlabs/php_codesniffer": "^4.0",
-        "symfony/yaml": "^8.1"
+        "symfony/yaml": "^8.1",
+        "zircote/swagger-php": "~6.11.0"
     },
     "autoload": {
         "psr-4": {
