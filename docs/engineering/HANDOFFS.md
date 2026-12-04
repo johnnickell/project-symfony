@@ -17,8 +17,7 @@ Provider `next`/`build` can be explicit-only skills. Local context supplies the 
 | Committed implementation awaiting acceptance | `/skill:review TASK-NNNNN` in an independent session |
 | Accepted behavior without sufficient QA/applicability | `/skill:qa TASK-NNNNN` independently |
 | Accepted work with satisfied QA | `/skill:land TASK-NNNNN` within publication authority |
-| Initial acceptance missing only explicitly required hosted proof | Authorized draft Land, then focused independent Review |
-| Accepted A with administrative B awaiting final delivery checks | Land verifies B and its bridge; no duplicate review merely for metadata |
+| Verified ready PR with TASK done and hosted checks pending | Land completes eligible cleanup and hands the PR to human review |
 | Unknown/stale subject, contradictory reports or unavailable prerequisite | Exact evidence owner and reconciliation/recovery action; no inferred pass or speculative repair |
 | Land complete | Human review/merge of the actual PR URL |
 

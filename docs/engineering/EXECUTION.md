@@ -26,8 +26,7 @@ repair. Update directly affected docs; use the installed writing-for-agents skil
 Do not import product policy or package source. Do not invent source edits for an evidence-only finding.
 
 An accepted implementation with applicable QA satisfied routes to [Land](LANDING.md), including mechanical base
-reconciliation. Missing explicitly required hosted proof may need authorized draft publication, then focused
-independent review; missing optional CI alone is not an implementation defect.
+reconciliation. Land reports hosted merge checks and completes eligible cleanup after ready publication.
 
 ## Verification and handoff
 

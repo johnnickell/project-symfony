@@ -21,9 +21,7 @@ fresh independent review; Land cannot repair implementation defects.
 
 Acceptance belongs to exact implementation candidate A. A later administrative B may contain only truthful
 completion/PR metadata and generated views, not requirements or implementation changes. Under this convention,
-acceptance of A and delivery of B remain distinct; B needs applicable final-head delivery proof before successful
-landing/cleanup. A pre-existing literal-final-head acceptance criterion cannot be silently reinterpreted: obtain
-its owner's amendment or retain pending status. Do not loop through status commits to manufacture acceptance.
+verify the exact published PR head and ready state for B. Hosted checks govern merge.
 
 Keep full acceptance, bridge and delivery evidence in canonical ignored reports and task runs; no new tracked
 acceptance narratives. Minimal authorized status changes obey current planning validation. Where evidence metadata is needed, use an
@@ -31,14 +29,6 @@ existing durable reference or an authorized HTTPS report location; never make a 
 an ignored local file. Terminal updates roll up eligible parents automatically. If required tracked evidence fields cannot be satisfied without prohibited
 new narratives or unavailable references, keep status pending and request the specific owner decision. This is
 not authorization to remove validators or migrate planning storage.
-
-## Required hosted evidence before acceptance
-
-When a current independent report confirms that only explicitly required hosted acceptance proof is missing,
-use authorized draft publication of that exact candidate. Preserve revise/Unverified and incomplete TASK state.
-Record actual run URL, event, source head/base, tested commit and job results. Distinguish merge-candidate from
-literal source-head evidence. Route returned evidence to focused independent Review, not an empty repair.
-Do not make a tracked PR-metadata commit merely to move a candidate still awaiting proof.
 
 ## Verify, publish and clean
 
@@ -50,8 +40,8 @@ final handoff resolve the live GitHub default against Symfony's `develop` policy
 the resolved provider's `.pi/skills/land/scripts/bind-target.py` with target `--root`, `--policy develop` and
 existing `--pr`/`--head`. Retain its observation and use the bound base throughout. Stale `origin/HEAD` is not
 authority; default/policy/PR conflicts require explicit owner disposition, not silent retargeting. Reuse the existing TASK PR; never create duplicates after
-an uncertain request. Required final-head checks cannot reuse A's run for B. Preserve draft status/resources
-while proof is missing. Publication receipt and PR body record delivery without another tracked evidence commit.
+an uncertain request. Mark the TASK `done`, refresh planning views and publish a non-draft PR. Mark an existing draft ready.
+Report hosted CI as observed and proceed immediately to guarded resource and worktree cleanup.
 
 Publish sanitized required captures only within publication authority using available, verified upload support.
 Inspect partial results before retrying, and confirm audience access. Local paths are not published PR evidence.
