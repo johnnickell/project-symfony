@@ -14,11 +14,11 @@ Read [CONVENTIONS.md](../CONVENTIONS.md) and the actual TASK before execution.
 | 6 | [TASK-00006 — Run One Reusable Local and Hosted Gate with Durable Unit Coverage](00006-TASK.md) | [T-00010 — Establish Reusable Local and Hosted Verification](../tickets/00010-TICKET.md) | done | [TASK-00005 — Prepare the Compose PHP Service for Reusable Verification](00005-TASK.md) | https://github.com/johnnickell/project-symfony/pull/23 |
 | 7 | [TASK-00007 — Align Homepage Presentation and Owned PHP Conventions](00007-TASK.md) | [T-00011 — Align Owned PHP and Homepage Presentation](../tickets/00011-TICKET.md) | done | — | https://github.com/johnnickell/project-symfony/pull/25 |
 | 8 | [TASK-00008 — Align Behavioral Evidence and Symfony Diagnostics](00008-TASK.md) | [T-00012 — Align Behavioral Tests and Framework Diagnostics](../tickets/00012-TICKET.md) | ready-for-human | [TASK-00007 — Align Homepage Presentation and Owned PHP Conventions](00007-TASK.md); execution authorization missing | — |
-| 10 | [TASK-00010 — Adopt Symfony Flex and safe local web diagnostics](00010-TASK.md) | [TICKET-00015 — Adopt standard Symfony setup and safe local web diagnostics](../tickets/00015-TICKET.md) | ready-for-human | —; execution authorization missing | — |
-| 11 | [TASK-00011 — Move the React workspace to client/](00011-TASK.md) | [TICKET-00015 — Adopt standard Symfony setup and safe local web diagnostics](../tickets/00015-TICKET.md) | ready-for-human | —; execution authorization missing | — |
+| 10 | [TASK-00010 — Adopt Symfony Flex and safe local web diagnostics](00010-TASK.md) | [TICKET-00015 — Adopt standard Symfony setup and safe local web diagnostics](../tickets/00015-TICKET.md) | ready-for-agent | —; execution authorization missing | — |
+| 11 | [TASK-00011 — Move the React workspace to client/](00011-TASK.md) | [TICKET-00015 — Adopt standard Symfony setup and safe local web diagnostics](../tickets/00015-TICKET.md) | ready-for-agent | —; execution authorization missing | — |
 | — | [TASK-00003 — Require Patched PHP Runtimes](00003-TASK.md) | — | done | — | https://github.com/johnnickell/project-symfony/pull/20 |
 | — | [TASK-00009 — Integrate the packed shared account frontend with Symfony](00009-TASK.md) | [TICKET-00014 — Run the shared account and administration UI against Symfony](../tickets/00014-TICKET.md) | done | — | https://github.com/johnnickell/project-symfony/pull/40 |
-| — | [TASK-00012 — Separate planning readiness from execution authorization](00012-TASK.md) | — | ready-for-human | —; execution authorization missing | — |
+| — | [TASK-00012 — Separate planning readiness from execution authorization](00012-TASK.md) | — | done | — | https://github.com/johnnickell/project-symfony/pull/42 |
 <!-- /planning:records -->
 
 TASK-00001 completed the bootstrap and [verified cutover](00001-TASK.md#cutover-and-closeout). General routing now
