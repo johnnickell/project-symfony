@@ -44,8 +44,7 @@ Give actionable findings stable IDs, severity (critical/high/medium/low), affect
 expected/observed behavior, evidence and correction. `accept` requires every applicable ID Pass, sufficient proof
 for every criterion and no blockers. Any Fail or required Unverified yields `revise`.
 
-If only explicitly required hosted acceptance proof is absent, preserve revise/Unverified and route to authorized
-draft publication, not speculative source repair. Independently reassess the evidence on return. A current QA
+Report pending merge checks in the handoff. A current QA
 FAIL cannot be ignored in favor of older acceptance. Assess [QA applicability](QA.md#applicability) after acceptance;
 non-UI behavior and executable instructions can require QA.
 
