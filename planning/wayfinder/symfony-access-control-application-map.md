@@ -9,10 +9,10 @@
 ## Destination
 
 Chart an implementation-ready, local-development Symfony starter consuming released Fight package contracts.
-Common v1.4.0 and AccessControl v0.8.0 are the installed baseline selected by the latest-stable upgrade request.
-AccessControl v0.4.0 remains the last full audit baseline; for TASK-00598, John approved auditing
-AccessControl v0.11.0 with Common v1.5.1. WF-001 must verify the complete released delta and schema findings
-before downstream application decisions proceed. The planned
+The installed AccessControl v0.11.0 / Common v1.5.1 pair is the approved audit target; v0.8.0 / v1.4.0 is a
+historical installation baseline. AccessControl v0.4.0 remains the last full audit baseline. WF-001 must finish
+verifying the released delta and settle the wider boundary classifications before dependent decisions proceed.
+The separately accepted TASK-00009 account slice is not gated on that closure. The planned
 application composes MySQL, Redis, Nginx, PHP-FPM, PHP-CLI workers, Cron scheduling, private Mercure SSE, every
 consumer-relevant AccessControl workflow, OpenAPI documentation, and an editable React SPA under `client/`
 compiled into `public/dist/`.
@@ -39,7 +39,8 @@ this routing clarification changes no WF decision or implementation gate.
 - Fight AccessControl v0.4.0 ships scan-only reusable schemas under `openapi/`, loaded through
   `openapi/bootstrap.php`; the earlier `resources/openapi/` assumption is superseded by release evidence.
   Symfony owns canonical paths, methods, operation IDs, wire semantics, authentication behavior, the realtime
-  event contract, and the complete document. The catalog mismatch recorded in WF-001 must be resolved.
+  event contract, and the complete document. The catalog mismatch recorded in WF-001 has released regression
+  evidence at v0.11.0.
 - Symfony generates one OpenAPI 3.1 document in one pass by scanning the installed package schema resources and its
   own Actions, DTOs, routes, security declarations, and project-specific components. It never merges two specs.
 - The handwritten client follows the public Fight CMS React/TypeScript/ESBuild/Sass structural baseline, becomes
@@ -58,9 +59,9 @@ this routing clarification changes no WF decision or implementation gate.
 - WF-001 preserves [v0.1.0 baseline evidence](research/WF-001-released-package-contract-audit-research.md) and now
   records the [v0.4.0 released-contract audit](research/WF-001-v0.4.0-contract-delta-research.md). John replaced the
   earlier v0.2.0 target with v0.4.0. Release availability and declared Common compatibility are verified, but the
-  invitation-status schema contradicts the released view and delivery catalog coverage has gaps. John's earlier
-  v0.5.0 correction plan is historical. The installed v0.8.0 baseline is not accepted audit evidence; the approved v0.11.0 target needs full
-  delta and schema/regression verification.
+  invitation-status schema contradicted the v0.4.0 view and its delivery catalog coverage had gaps. John's earlier
+  v0.5.0 correction plan is historical. The [v0.11.0 boundary audit](research/WF-001-v0.11.0-boundary-audit.md)
+  links exact-tag regression evidence, confirms the registered operation delta and verifies the dev account export.
   [WF-001](tickets/WF-001-released-package-contract-audit.md#upstream-resolution-plan-and-resume-condition) owns
   the resume conditions. Do not create duplicate upstream work.
 
@@ -68,8 +69,9 @@ this routing clarification changes no WF decision or implementation gate.
 
 1. **[Released Package Contract Audit](tickets/WF-001-released-package-contract-audit.md) is open.** The v0.4.0
    audit establishes release identity, published installable metadata, declared Common compatibility, schema
-   resources, and the public-contract delta. The v0.11.0 audit target is released; closure
-   still requires schema/regression verification and a full delta audit including Agent workflows.
+   resources, and the baseline public-contract delta. For v0.11.0, released schema regressions and the dev slice
+   export are recorded. Closure still requires the detailed contract comparison and acceptance of the wider
+   boundaries, including Agent, Feature and managed-policy workflows.
 2. **[Local Development Runtime Contract](tickets/WF-002-local-development-runtime-contract.md) is closed.**
    Accepted isolated HTTPS origins, service topology and image policy, explicit readiness, and data-preserving
    shutdown. Runtime implementation and qualification remain later work.
@@ -126,8 +128,8 @@ full contract delta before WF-003 or WF-004 can proceed. Installation does not s
 ## Frontier
 
 [WF-001 — Released Package Contract Audit](tickets/WF-001-released-package-contract-audit.md) is available for
-research against released v0.11.0 with Common v1.5.1. Resume release identity/compatibility checks, schema-fix and
-drift regression verification, and the full public-contract delta. It remains Open until that evidence is accepted.
+research against released v0.11.0 with Common v1.5.1. Finish the detailed public-contract delta and bring the
+proposed wider boundaries to the map owner. It remains Open until that evidence is accepted.
 No duplicate bug ticket or new remediation-choice decision is needed. Once WF-001 closes, the next human decision is
 [WF-003 — ADR HTTP and OpenAPI Contract](tickets/WF-003-adr-http-openapi-contract.md).
 

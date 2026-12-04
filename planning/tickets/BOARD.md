@@ -84,8 +84,9 @@ T-00004 retains its separate Fight Common 2.0 evidence gate. It is not a TASK or
 No unblocked grillable decision is established. The active
 [Symfony AccessControl Starter Application](../wayfinder/symfony-access-control-application-map.md) has an available
 research frontier: [WF-001 — Released Package Contract Audit](../wayfinder/tickets/WF-001-released-package-contract-audit.md).
-The installed v0.8.0 / Common v1.4.0 pair is the baseline. John approved auditing v0.11.0 / Common v1.5.1
-for TASK-00598; the full contract/schema/regression audit remains open. Do not infer fixed findings or application authority from installation, or create duplicate upstream bug work.
+Symfony now locks and has installed v0.11.0 / Common v1.5.1. The [boundary audit](../wayfinder/research/WF-001-v0.11.0-boundary-audit.md)
+records released schema regression evidence and the dev account export. The detailed release delta and wider
+boundary decision remain open. No duplicate upstream bug work or application implementation is authorized here.
 WF-002 is closed. WF-003 and dependent decisions remain blocked on the broader map.
 [TASK-00009](../tasks/00009-TASK.md) has its own approved scope and replacement archive. Full WF-001 closure
 is not required for this slice.
@@ -120,6 +121,9 @@ is not required for this slice.
 | Order | Record | Parent | Status | Blockers / gates | PR |
 | --- | --- | --- | --- | --- | --- |
 | 8 | [TASK-00008 — Align Behavioral Evidence and Symfony Diagnostics](../tasks/00008-TASK.md) | [T-00012 — Align Behavioral Tests and Framework Diagnostics](00012-TICKET.md) | ready-for-human | [TASK-00007 — Align Homepage Presentation and Owned PHP Conventions](../tasks/00007-TASK.md); execution authorization missing | — |
+| 10 | [TASK-00010 — Adopt Symfony Flex and safe local web diagnostics](../tasks/00010-TASK.md) | [TICKET-00015 — Adopt standard Symfony setup and safe local web diagnostics](00015-TICKET.md) | ready-for-human | —; execution authorization missing | — |
+| 11 | [TASK-00011 — Move the React workspace to client/](../tasks/00011-TASK.md) | [TICKET-00015 — Adopt standard Symfony setup and safe local web diagnostics](00015-TICKET.md) | ready-for-human | —; execution authorization missing | — |
+| — | [TASK-00012 — Separate planning readiness from execution authorization](../tasks/00012-TASK.md) | — | ready-for-human | —; execution authorization missing | — |
 <!-- /planning:human -->
 
 ## Needs Info

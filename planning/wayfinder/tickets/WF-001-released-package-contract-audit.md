@@ -33,10 +33,14 @@ future release contents.
 
 ## Resolution
 
-Open. John approved auditing released AccessControl v0.11.0 with Common v1.5.1 for TASK-00598 and including
-Symfony's dependency update in the eventual implementation scope. The currently installed and locked
-AccessControl v0.8.0 / Common v1.4.0 pair remains baseline evidence, not the audit target. No upgrade or
-implementation is authorized now. Schema/regression and full contract verification remain open. The [v0.4.0 delta audit](../research/WF-001-v0.4.0-contract-delta-research.md) verifies release identity,
+Open. John approved auditing released AccessControl v0.11.0 with Common v1.5.1 for TASK-00598. Symfony now
+locks and has installed that pair through the separately scoped TASK-00009; v0.8.0 / v1.4.0 is historical.
+The [current boundary audit](../research/WF-001-v0.11.0-boundary-audit.md) records the exact registered operation
+delta, summarizes the wider contract and proposed boundaries, and verifies OpenAPI composition for the existing
+`dev` account slice. F-01 and F-02 have exact-tag regression evidence. Remaining: compare the changed payload,
+event, error and port contracts at member level and obtain the map owner's decision on the wider boundaries.
+No package change or application implementation is authorized by this audit. The
+[v0.4.0 delta audit](../research/WF-001-v0.4.0-contract-delta-research.md) verifies release identity,
 published installable metadata, declared Common v1.2.0 compatibility, and shipped schema resources, but identifies
 a schema mismatch. John's subsequent upstream plan below supplies the disposition; released verification remains pending. The [v0.1.0 baseline audit](../research/WF-001-released-package-contract-audit-research.md) verifies public
 release identity and consumer contracts against Fight Common v1.2.0. AccessControl v0.1.0 lacks the required
@@ -96,8 +100,8 @@ security, or UI decisions from the announced Agent workflows.
 confirms the approved release identities and declared compatibility, samples the shipped schema and Symfony
 admission files, and verifies F-01/F-02 against exact-tag package regression evidence. The
 [v0.11.0 operation inventory](../research/WF-001-v0.11.0-operation-inventory.md) accounts for all 39 Command
-and 22 Query handlers and proposes their boundaries for TASK-00598. Full release-delta verification, acceptance
-of the classifications, and Symfony's own composition remain open. John approved a narrower dependency gate
+and 22 Query handlers and proposes their boundaries for TASK-00598. The [current boundary audit](../research/WF-001-v0.11.0-boundary-audit.md) verifies Symfony's existing dev
+OpenAPI export. Full release-delta verification and acceptance of the wider classifications remain open. John approved a narrower dependency gate
 for [TASK-00009](../../tasks/00009-TASK.md): reuse the release evidence and qualify only the contracts that slice
 uses. Full WF-001 closure is not required for that TASK; other Wayfinder dependencies remain unchanged.
 
