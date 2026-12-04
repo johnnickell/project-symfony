@@ -112,7 +112,8 @@ is not required for this slice.
 <!-- planning:waiting -->
 | Order | Record | Parent | Status | Blockers / gates | PR |
 | --- | --- | --- | --- | --- | --- |
-| — | None | — | — | — | — |
+| 10 | [TASK-00010 — Adopt Symfony Flex and safe local web diagnostics](../tasks/00010-TASK.md) | [TICKET-00015 — Adopt standard Symfony setup and safe local web diagnostics](00015-TICKET.md) | ready-for-agent | —; execution authorization missing | — |
+| 11 | [TASK-00011 — Move the React workspace to client/](../tasks/00011-TASK.md) | [TICKET-00015 — Adopt standard Symfony setup and safe local web diagnostics](00015-TICKET.md) | ready-for-agent | —; execution authorization missing | — |
 <!-- /planning:waiting -->
 
 ## Human Action
@@ -121,9 +122,7 @@ is not required for this slice.
 | Order | Record | Parent | Status | Blockers / gates | PR |
 | --- | --- | --- | --- | --- | --- |
 | 8 | [TASK-00008 — Align Behavioral Evidence and Symfony Diagnostics](../tasks/00008-TASK.md) | [T-00012 — Align Behavioral Tests and Framework Diagnostics](00012-TICKET.md) | ready-for-human | [TASK-00007 — Align Homepage Presentation and Owned PHP Conventions](../tasks/00007-TASK.md); execution authorization missing | — |
-| 10 | [TASK-00010 — Adopt Symfony Flex and safe local web diagnostics](../tasks/00010-TASK.md) | [TICKET-00015 — Adopt standard Symfony setup and safe local web diagnostics](00015-TICKET.md) | ready-for-human | —; execution authorization missing | — |
-| 11 | [TASK-00011 — Move the React workspace to client/](../tasks/00011-TASK.md) | [TICKET-00015 — Adopt standard Symfony setup and safe local web diagnostics](00015-TICKET.md) | ready-for-human | —; execution authorization missing | — |
-| — | [TASK-00012 — Separate planning readiness from execution authorization](../tasks/00012-TASK.md) | — | ready-for-human | —; execution authorization missing | — |
+| — | [TASK-00012 — Separate planning readiness from execution authorization](../tasks/00012-TASK.md) | — | ready-for-human | — | — |
 <!-- /planning:human -->
 
 ## Needs Info

@@ -167,15 +167,17 @@ unknown references, duplicate identities/numbers, or wrong parent types are acce
 | --- | --- |
 | `needs-triage` | Scope or ownership is not classified |
 | `needs-info` | Required evidence or a decision is missing |
-| `ready-for-agent` | Scope is decision-complete; execution only if authority, accepted parents, and prerequisites permit |
+| `ready-for-agent` | Scope is settled, even if execution has not been authorized |
 | `ready-for-human` | Human judgment, independent review, or an external action is next |
 | `in-progress` | Authorized implementation/revision or parent planning is underway |
 | `done` | Accepted outcome and required verification are complete |
 | `wontfix` | Explicitly closed without delivering the outcome |
 
-Blocking is derived, never a stored status. An unapproved parent, closed parent, unfinished requirement/TASK blocker,
-missing execution authority, or pending general cutover prevents TASK selection. Active implementation with those
-gates fails validation. Requirements themselves never enter the execution frontier.
+Blocking is derived, never a stored status. A TASK can be `ready-for-agent` with `authorized: no`; it appears
+under **Waiting**, not **Ready Frontier**. An unapproved parent, closed parent, unfinished requirement/TASK blocker,
+missing execution authority, or pending general cutover prevents TASK selection. The validator rejects `in-progress`
+TASKs with unresolved gates. Before starting work, explicitly select the checkout and obtain execution authorization.
+Requirements themselves never enter the execution frontier.
 
 TASK completion requires fresh local verification and independent Spec and Standards acceptance of its exact
 branch/base/head and relevant working-tree state under [Review](../docs/engineering/REVIEW.md). Canonical reports
