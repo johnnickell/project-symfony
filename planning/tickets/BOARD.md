@@ -84,9 +84,11 @@ T-00004 retains its separate Fight Common 2.0 evidence gate. It is not a TASK or
 No unblocked grillable decision is established. The active
 [Symfony AccessControl Starter Application](../wayfinder/symfony-access-control-application-map.md) has an available
 research frontier: [WF-001 — Released Package Contract Audit](../wayfinder/tickets/WF-001-released-package-contract-audit.md).
-The requested released v0.8.0 / Common v1.4.0 baseline is installed; the full contract/schema/regression audit remains
-open. Do not infer fixed findings or application authority from installation, or create duplicate upstream bug work.
-WF-002 is closed. WF-003 and dependent decisions remain blocked until WF-001 is accepted.
+The installed v0.8.0 / Common v1.4.0 pair is the baseline. John approved auditing v0.11.0 / Common v1.5.1
+for TASK-00598; the full contract/schema/regression audit remains open. Do not infer fixed findings or application authority from installation, or create duplicate upstream bug work.
+WF-002 is closed. WF-003 and dependent decisions remain blocked on the broader map.
+[TASK-00009](../tasks/00009-TASK.md) has its own approved scope and replacement archive. Full WF-001 closure
+is not required for this slice.
 
 ## Active Work
 
@@ -148,6 +150,7 @@ WF-002 is closed. WF-003 and dependent decisions remain blocked until WF-001 is 
 | 6 | [TASK-00006 — Run One Reusable Local and Hosted Gate with Durable Unit Coverage](../tasks/00006-TASK.md) | [T-00010 — Establish Reusable Local and Hosted Verification](00010-TICKET.md) | done | [TASK-00005 — Prepare the Compose PHP Service for Reusable Verification](../tasks/00005-TASK.md) | https://github.com/johnnickell/project-symfony/pull/23 |
 | 7 | [TASK-00007 — Align Homepage Presentation and Owned PHP Conventions](../tasks/00007-TASK.md) | [T-00011 — Align Owned PHP and Homepage Presentation](00011-TICKET.md) | done | — | https://github.com/johnnickell/project-symfony/pull/25 |
 | — | [TASK-00003 — Require Patched PHP Runtimes](../tasks/00003-TASK.md) | — | done | — | https://github.com/johnnickell/project-symfony/pull/20 |
+| — | [TASK-00009 — Integrate the packed shared account frontend with Symfony](../tasks/00009-TASK.md) | [TICKET-00014 — Run the shared account and administration UI against Symfony](00014-TICKET.md) | done | — | https://github.com/johnnickell/project-symfony/pull/40 |
 <!-- /planning:closed -->
 
 ## Legacy Work Awaiting Authority

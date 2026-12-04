@@ -31,6 +31,12 @@ final class HomeResponderTest extends TestCase
 
         self::assertSame(200, $response->getStatusCode());
         self::assertSame('text/html; charset=UTF-8', $response->headers->get('Content-Type'));
+        self::assertSame('no-referrer', $response->headers->get('Referrer-Policy'));
+        self::assertSame('nosniff', $response->headers->get('X-Content-Type-Options'));
+        self::assertStringContainsString(
+            "script-src 'self';",
+            (string) $response->headers->get('Content-Security-Policy')
+        );
         self::assertSame(
             '<title>Configured &lt;Starter&gt; &amp; &quot;Friends&quot;</title><h1>Fixed greeting</h1>',
             $response->getContent()

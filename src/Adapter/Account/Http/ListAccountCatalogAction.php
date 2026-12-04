@@ -1,0 +1,105 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Adapter\Account\Http;
+
+use Fight\AccessControl\Domain\AccessControl\Permission\Query\PermissionView;
+use Fight\AccessControl\Domain\AccessControl\Role\Query\RoleView;
+use Fight\AccessControl\Domain\AccessControl\User\Query\UserView;
+use Fight\Common\Application\Error\Exception\InvalidInput;
+use Fight\Common\Application\Messaging\Query\QueryBus;
+use Fight\Common\Domain\Repository\Pagination;
+use Fight\Common\Domain\Repository\ResultSet;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Request;
+use Throwable;
+
+/**
+ * Class ListAccountCatalogAction
+ *
+ * Reads a bounded page of the selected administrative catalog.
+ */
+final readonly class ListAccountCatalogAction
+{
+    /**
+     * Constructs ListAccountCatalogAction
+     */
+    public function __construct(
+        private CookieMutationAdmission $transport,
+        private ProtectedAccountAccess $access,
+        private QueryBus $queries,
+        private AccountCatalogReferences $references,
+        private AccountCatalogResponder $responder,
+        private SessionResponder $failures
+    ) {
+    }
+
+    /**
+     * Checks transport and permission before selecting the page
+     */
+    public function handle(Request $request, string $catalog): JsonResponse
+    {
+        try {
+            $selection = AccountCatalog::from($catalog);
+            $this->transport->assertRead($request, allowQuery: true);
+            $this->access->requirePermission($selection->permission());
+            $pagination = self::pagination($request->getRequestUri(), $selection);
+            /** @var ResultSet<UserView|RoleView|PermissionView> $page */
+            $page = $this->queries->fetch($selection->page($pagination));
+
+            return $this->responder->respond($page, $this->references->userRoles($page));
+        } catch (Throwable $throwable) {
+            return $this->failures->respond($throwable);
+        }
+    }
+
+    /**
+     * Maps only exact, unambiguous public query parameters into bounded SQL paging
+     */
+    private static function pagination(string $uri, AccountCatalog $catalog): Pagination
+    {
+        $query = explode('?', $uri, 2)[1] ?? '';
+        if (strlen($query) > 256) {
+            throw new InvalidInput();
+        }
+
+        $input = [];
+        foreach ($query === '' ? [] : explode('&', $query) as $part) {
+            [$label, $value] = array_pad(explode('=', $part, 2), 2, '');
+            $label = urldecode($label);
+            if (!in_array($label, ['page', 'per_page', 'sort', 'order'], true) || isset($input[$label])) {
+                throw new InvalidInput();
+            }
+
+            $input[$label] = urldecode($value);
+        }
+
+        $page = self::boundedNumber($input['page'] ?? '1', 1000);
+        $size = self::boundedNumber($input['per_page'] ?? '25', 100);
+        $sort = match ($input['sort'] ?? 'Created') {
+            'ID'      => 'id',
+            'Created' => 'created_at',
+            'Name'    => $catalog === AccountCatalog::USERS ? throw new InvalidInput() : 'name',
+            default   => throw new InvalidInput()
+        };
+        $order = $input['order'] ?? 'asc';
+        if ($order !== 'asc' && $order !== 'desc') {
+            throw new InvalidInput();
+        }
+
+        return Pagination::strict($page, $size, [$sort => $order]);
+    }
+
+    /**
+     * Checks positive decimal bounds before constructing Pagination
+     */
+    private static function boundedNumber(string $value, int $max): int
+    {
+        if (!ctype_digit($value) || (int) $value < 1 || (int) $value > $max) {
+            throw new InvalidInput();
+        }
+
+        return (int) $value;
+    }
+}
