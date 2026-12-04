@@ -8,5 +8,5 @@ or release status. See [the Roadmap](../ROADMAP.md) for strategy and planning de
 | --- | --- | --- | --- | --- | --- |
 | — | [EPIC-00001 — Align Symfony Engineering Standards and Delivery](00001-EPIC.md) | — | in-progress | — | — |
 | — | [EPIC-00002 — Remediate Symfony HttpFoundation CVE-2026-108082](00002-EPIC.md) | — | done | — | — |
-| — | [EPIC-00003 — Qualify Symfony as a consumer of the shared account frontend](00003-EPIC.md) | — | ready-for-agent | — | — |
+| — | [EPIC-00003 — Qualify Symfony as a consumer of the shared account frontend](00003-EPIC.md) | — | done | — | — |
 <!-- /planning:records -->

@@ -2,7 +2,7 @@
 id: TICKET-00014
 epic: EPIC-00003
 title: Run the shared account and administration UI against Symfony
-status: ready-for-agent
+status: done
 approved: yes
 blocked_by:
 ---
@@ -46,7 +46,7 @@ records the local contracts. This requirement does not itself authorize executio
 <!-- planning:children -->
 | Order | Record | Parent | Status | Blockers / gates | PR |
 | --- | --- | --- | --- | --- | --- |
-| — | [TASK-00009 — Integrate the packed shared account frontend with Symfony](../tasks/00009-TASK.md) | [TICKET-00014 — Run the shared account and administration UI against Symfony](00014-TICKET.md) | ready-for-human | — | — |
+| — | [TASK-00009 — Integrate the packed shared account frontend with Symfony](../tasks/00009-TASK.md) | [TICKET-00014 — Run the shared account and administration UI against Symfony](00014-TICKET.md) | done | — | https://github.com/johnnickell/project-symfony/pull/40 |
 <!-- /planning:children -->
 
 ## Progress and closeout
