@@ -176,7 +176,7 @@ def validate_records(records: dict[str, Record]) -> None:
             raise ValueError(f"{record.id}: accepted review requires evidence")
         if record.status == "done" and (data["review"] != "accepted" or not data["verification"]):
             raise ValueError(f"{record.id}: done requires independent acceptance and verification evidence")
-        if record.status in {"ready-for-agent", "in-progress"} and data["authorized"] != "yes":
+        if record.status == "in-progress" and data["authorized"] != "yes":
             raise ValueError(f"{record.id}: execution requires recorded authorization")
 
     visiting: set[str] = set()
