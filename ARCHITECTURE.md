@@ -130,14 +130,15 @@ assignment. The reservation remains after success; it cannot be repurposed. Ther
 binding or policy reconciler. The User write fence rejects the reserved identity's pending-to-active transition
 until bootstrap completion, so package activation cannot commit the consumed grant or first session before then.
 Protected session routes use independent permissions for self-service and cross-user reads and revocations.
-Administrative package handlers recheck live authority against the installed managed Role and Permission and
-an existing target. Session lists sort by creation then ID; they omit owner IDs and unavailable device metadata
+Revocation rechecks the actor under the catalog, User and current session locks inside the package transaction.
+The administrative package handler also checks the installed managed Role and Permission and an existing target. Session lists sort by creation then ID; they omit owner IDs and unavailable device metadata
 is shown as unknown. Only Logout ends the current session from its own browser. The package commits revocation
 and restricted audit together; successful API responses and the package success event contain no reason.
 
-Invitation status requires `READ_USERS`; recovery requires `MANAGE_USER_INVITATIONS`. Retry only acts on an
-eligible generation; resend or correction can replace that generation, not the account. A pending bootstrap
-reservation cannot be recovered through HTTP. Status comes from the package query, not a reported delivery
+Invitation status requires `READ_USERS`; recovery requires `MANAGE_USER_INVITATIONS`. The guarded package
+transaction rechecks the actor under the catalog, User and current session locks and fences the target User.
+Retry only acts on an eligible generation; resend or correction can replace that generation, not the account.
+A pending bootstrap reservation cannot be recovered through HTTP. Status comes from the package query, not a reported delivery
 guess; the worker acts separately. Protected invitation requests use independently committed 60-second rolling
 actor budgets, with an additional target budget for recovery.
 

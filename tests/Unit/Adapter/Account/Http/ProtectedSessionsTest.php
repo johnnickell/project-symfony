@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Adapter\Account\Http;
 
+use App\Adapter\Account\Http\AccountAdministrationCommit;
 use App\Adapter\Account\Http\AccountAuthAttempts;
 use App\Adapter\Account\Http\AccountAuthInput;
 use App\Adapter\Account\Http\AccountCookies;
@@ -16,6 +17,10 @@ use App\Adapter\Account\Http\RevokeAccountSessionAction;
 use App\Adapter\Account\Http\SessionAdministration;
 use App\Adapter\Account\Http\SessionResponder;
 use App\Adapter\Account\Persistence\DbalAccountAuthAttempts;
+use App\Adapter\Account\Persistence\DbalCatalog;
+use App\Adapter\Account\Persistence\GuardedAccountCommit;
+use ArrayObject;
+use Closure;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Fight\AccessControl\Application\AccessControl\Timing\Service\Clock;
@@ -47,6 +52,7 @@ use Fight\Common\Adapter\Http\Error\SafeHttpErrorPolicy;
 use Fight\Common\Application\Error\Exception\ResourceNotFound;
 use Fight\Common\Application\Messaging\Command\CommandBus;
 use Fight\Common\Application\Messaging\Query\QueryBus;
+use Fight\Common\Application\Repository\TransactionalUnitOfWork;
 use Fight\Common\Domain\Collection\ArrayList;
 use Fight\Common\Domain\Repository\ResultSet;
 use Fight\Common\Domain\Value\Internet\EmailAddress;
@@ -57,6 +63,7 @@ use Symfony\Component\HttpFoundation\Request;
 /**
  * Verifies protected session admission and the public session wire contract
  */
+#[CoversClass(AccountAdministrationCommit::class)]
 #[CoversClass(AccountAuthAttempts::class)]
 #[CoversClass(AccountAuthInput::class)]
 #[CoversClass(AccountCookies::class)]
@@ -64,6 +71,8 @@ use Symfony\Component\HttpFoundation\Request;
 #[CoversClass(CookieMutationAdmission::class)]
 #[CoversClass(CurrentSessionConflict::class)]
 #[CoversClass(DbalAccountAuthAttempts::class)]
+#[CoversClass(DbalCatalog::class)]
+#[CoversClass(GuardedAccountCommit::class)]
 #[CoversClass(ListAccountSessionsAction::class)]
 #[CoversClass(ProtectedAccountAccess::class)]
 #[CoversClass(RevokeAccountSessionAction::class)]
@@ -172,7 +181,7 @@ final class ProtectedSessionsTest extends TestCase
             static fn(RevokeSession $command): bool => $command->getActorId()->equals($actor)
                 && $command->getTargetSessionId()->equals($owned->getId()) && $command->getReason() === null
         ))->willThrowException(new ResourceNotFound('private'));
-        $action = $this->revoke($actor, $current, 'DELETE_OWN_SESSIONS', $sessions, $commands);
+        $action = $this->revoke($this->access($actor, $current, 'DELETE_OWN_SESSIONS'), $sessions, $commands);
         $response = $action->handle($this->delete('{}'), $current->toString());
         self::assertSame(409, $response->getStatusCode());
         self::assertSame(['status' => 'fail', 'data' => [
@@ -205,7 +214,7 @@ final class ProtectedSessionsTest extends TestCase
                 && $command->getTargetSessionId()->equals($session->getId())
                 && $command->getReason()?->toString() === 'Lost device'
         ));
-        $action = $this->revoke($actor, $current, 'DELETE_SESSIONS', $sessions, $commands);
+        $action = $this->revoke($this->access($actor, $current, 'DELETE_SESSIONS'), $sessions, $commands);
         foreach (['{}', '{"reason":"  "}', '{"reason":"token included"}'] as $body) {
             self::assertSame(400, $action->handle($this->delete($body), $id, $target->toString())->getStatusCode());
         }
@@ -218,6 +227,39 @@ final class ProtectedSessionsTest extends TestCase
         $response = $action->handle($this->delete($body), $id, $target->toString());
         self::assertSame(200, $response->getStatusCode());
         self::assertSame('{"status":"success","data":null}', $response->getContent());
+    }
+
+    /**
+     * Losing the acting session at the transaction boundary prevents self and administrative writes
+     */
+    public function testRevocationRequiresLiveActingSessionAtCommit(): void
+    {
+        foreach (['DELETE_OWN_SESSIONS', 'DELETE_SESSIONS'] as $permission) {
+            $actor = UserId::generate();
+            $owner = $permission === 'DELETE_SESSIONS' ? UserId::generate() : $actor;
+            $target = $this->session($owner);
+            $current = RefreshSessionId::generate();
+            $sessions = $this->createStub(RefreshSessionRepository::class);
+            $sessions->method('getById')->willReturn($target);
+            /** @var ArrayObject<string, bool> $state */
+            $state = new ArrayObject(['live' => true]);
+            $principal = new AuthenticatedUserPrincipal($actor, $current, 1, [], [
+                new PrincipalPermission(PermissionId::generate(), PermissionName::fromString($permission))
+            ]);
+            $access = new ProtectedAccountAccess(static fn(): AuthenticatedUserPrincipal =>
+                $state['live'] ? $principal : throw new PrincipalResolutionException());
+            $atCommit = static function () use ($state): void {
+                $state['live'] = false;
+            };
+            $writes = $this->createMock(CommandBus::class);
+            $writes->expects($this->never())->method('execute');
+            $action = $this->revoke($access, $sessions, $writes, $atCommit);
+            $self = $owner->equals($actor);
+            $request = $this->delete($self ? '{}' : '{"reason":"Lost device"}');
+            $result = $action->handle($request, $target->getId()->toString(), $self ? null : $owner->toString());
+            self::assertFalse($state['live'], 'The request reached the write boundary after initial admission.');
+            self::assertSame(401, $result->getStatusCode());
+        }
     }
 
     /**
@@ -276,24 +318,42 @@ final class ProtectedSessionsTest extends TestCase
     }
 
     /**
-     * Builds the action with real input and presentation but without storage
+     * Builds the action with real input, commit guard and presentation but without storage
+     *
+     * @phpstan-param (Closure(): void)|null $atCommit
      */
     private function revoke(
-        UserId $actor,
-        RefreshSessionId $current,
-        string $permission,
+        ProtectedAccountAccess $access,
         RefreshSessionRepository $sessions,
-        CommandBus $commands
+        CommandBus $commands,
+        ?Closure $atCommit = null
     ): RevokeAccountSessionAction {
         $clock = $this->createStub(Clock::class);
-        $storage = new DbalAccountAuthAttempts($this->createStub(Connection::class), $clock);
-        $attempts = new AccountAuthAttempts($storage, str_repeat('a', 64));
+        $db = $this->createStub(Connection::class);
+        $db->method('isTransactionActive')->willReturn(true);
+        $db->method('fetchOne')->willReturn('present');
+        $attempts = new AccountAuthAttempts(new DbalAccountAuthAttempts($db, $clock), str_repeat('a', 64));
+        $unit = $this->createStub(TransactionalUnitOfWork::class);
+        $unit->method('commitTransactional')->willReturnCallback(
+            static function (callable $operation) use ($atCommit): mixed {
+                $atCommit?->__invoke();
+
+                return $operation();
+            }
+        );
+        $guard = new GuardedAccountCommit($unit);
+        $dispatch = $this->createStub(CommandBus::class);
+        $dispatch->method('execute')->willReturnCallback(
+            static function (RevokeSession $command) use ($commands, $guard): void {
+                $guard->commitTransactional(static fn() => $commands->execute($command));
+            }
+        );
 
         return new RevokeAccountSessionAction(
             new AccountAuthInput($this->transport(), $attempts, $clock),
-            $this->access($actor, $current, $permission),
+            $access,
             $sessions,
-            $commands,
+            new AccountAdministrationCommit($db, $access, $guard, $dispatch),
             $this->responder()
         );
     }

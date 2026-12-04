@@ -14,7 +14,6 @@ use Fight\Common\Application\Error\Exception\InvalidInput;
 use Fight\Common\Application\Error\Exception\PermissionDenied;
 use Fight\Common\Application\Error\Exception\ResourceNotFound;
 use Fight\Common\Application\Error\Exception\StateConflict;
-use Fight\Common\Application\Messaging\Command\CommandBus;
 use SensitiveParameter;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -34,7 +33,7 @@ final readonly class RevokeAccountSessionAction
         private AccountAuthInput $input,
         private ProtectedAccountAccess $access,
         private RefreshSessionRepository $sessions,
-        private CommandBus $commands,
+        private AccountAdministrationCommit $commit,
         private SessionResponder $responder
     ) {
     }
@@ -48,7 +47,8 @@ final readonly class RevokeAccountSessionAction
         ?string $userId = null
     ): JsonResponse {
         try {
-            $principal = $this->access->requirePermission($userId === null ? 'DELETE_OWN_SESSIONS' : 'DELETE_SESSIONS');
+            $permission = $userId === null ? 'DELETE_OWN_SESSIONS' : 'DELETE_SESSIONS';
+            $principal = $this->access->requirePermission($permission);
             $actor = $principal->getUserId();
             $current = $principal->getRefreshSessionId();
             $id = RefreshSessionId::fromString(ProtectedAccountAccess::canonicalId($sessionId));
@@ -78,7 +78,7 @@ final readonly class RevokeAccountSessionAction
             }
 
             try {
-                $this->commands->execute(new RevokeSession($actor, $current, $id, $reason));
+                $this->commit->execute($principal, $permission, new RevokeSession($actor, $current, $id, $reason));
             } catch (ResourceNotFound | PermissionDenied) {
                 throw new StateConflict();
             }

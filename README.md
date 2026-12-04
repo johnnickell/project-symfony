@@ -99,9 +99,8 @@ Fight mark and favicon to `public/dist/`. The SVGs come unchanged from the insta
 [identity assets](https://github.com/johnnickell/fight-common/blob/v1.5.1/docs/identity.md) (MIT, copyright 2026
 John Nickell). The build includes its license as `public/dist/fight-identity-LICENSE.txt`. Open `/` on the
 running checkout to see the Symfony workspace. Twig serves the HTML and only same-origin scripts, styles and
-requests are allowed. Use this checkout's approved local HTTPS origin for account
-journeys; the loopback HTTP port is for credential-free smoke tests only. Before using credentials, verify that
-HTTPS serves this checkout’s Symfony shell and that `GET /api/v1/auth/csrf` succeeds without a certificate bypass.
+requests are allowed. Follow the [local account setup](docs/engineering/LOCAL_ACCOUNT.md) to create a checkout-owned
+HTTPS origin and check readiness before using credentials. The loopback HTTP port is for credential-free smoke tests only.
 
 Extend the workspace in `assets/app.tsx`. It owns the routes, URL options and permission-based link visibility.
 `assets/workspace-frame.tsx` presents open groups in a desktop rail and a keyboard-accessible drawer on narrow
@@ -112,40 +111,10 @@ policies. A separate host-owned table can enable `search` on its `TablePolicy` a
 
 ### Optional account storage for local development
 
-The local account backend uses a separate MySQL connection and a project-only Mailpit instance. Neither service
-publishes host ports. The `account` Compose profile is opt-in and does not run as part of the shell's normal boot.
-Provision once per checkout from the exact selected repository. Keep the password files with the database volume;
-never replace them to recover a failed startup. Use synthetic data only.
-
-```sh
-# First setup only, with both password files absent. No credentials are printed.
-(umask 077; set -C; mkdir -p var/account/admin &&
-  test ! -e var/account/admin/mysql-root && test ! -e var/account/mysql-app &&
-  openssl rand -hex 32 > var/account/admin/mysql-root &&
-  openssl rand -hex 32 > var/account/mysql-app)
-./bin/up     # For a linked checkout, use ./bin/up --worktree "$PWD".
-./bin/runtime docker compose --profile account up --detach --wait database mailpit
-./bin/console doctrine:migrations:migrate --no-interaction
-```
-
-The `dev` migration command targets the named `account` database, not the existing default connection. The
-migrations create restricted audit, User identity, refresh-session, Role/Permission catalog, password-reset and
-activation storage. Session credentials are represented only by one-way digests, including rotation history.
-Activation and reset grants retain their digests and keep recoverable delivery material encrypted until a terminal
-outcome or cancellation. Activation history also retains each generation's origin. There is no audit read route.
-Migrations refuse to guess the owners of existing sessions or the definitions behind
-pre-existing Role assignments.
-
-Mailpit captures local SMTP only. Its configured `--ignore-duplicate-ids` flag suppresses repeats of a delivery
-while its stable Message-ID is still in the catcher. The provider uses `APP_ORIGIN` for credential links; set it
-only to your verified checkout-owned HTTPS origin before using account journeys. Invitation and reset encryption
-use separate contexts and the checkout's private `var/account/delivery.key` (32 random bytes as 64 lowercase hex
-characters). Generate it once before using delivery, keep it alongside local data, and never print or replace it to
-retry. Once configured, run `./bin/console app:account:deliver --no-interaction` in `dev` to process one batch.
-It reads up to 25 expired and 25 due entries per kind (invitation or reset). The worker dispatches work, not new
-invitations. Its count reports dispatches, not successful deliveries. A temporary failure leaves the committed
-record and package retry schedule intact; another batch acts only on work eligible at that time. Check persisted
-status after an interrupted batch before retrying. This is a manual, local-only worker, not a scheduler.
+The opt-in `account` Compose profile runs checkout-owned MySQL and Mailpit without host ports. Use the
+[local account setup](docs/engineering/LOCAL_ACCOUNT.md) to provision secrets, migrate the named `account`
+database, start HTTPS, run the delivery worker, and inspect local captures. For persistence and delivery boundaries,
+see [Architecture](ARCHITECTURE.md#transport-and-future-integrations).
 
 ### Local account API
 
@@ -185,19 +154,8 @@ cannot be removed. A separate permission admits confirmed grants and revocations
 one permission at a time; only eligible permissions can be added. Read current membership after changes;
 these actions do not return a membership snapshot.
 
-Create three independent keys per checkout. Keep them private; do not print them.
-
-```sh
-(umask 077; set -C; mkdir -p var/account &&
-  test ! -e var/account/csrf.key && test ! -e var/account/auth.key && test ! -e var/account/access.key &&
-  openssl rand -hex 32 > var/account/csrf.key &&
-  openssl rand -hex 32 > var/account/auth.key &&
-  openssl rand -hex 32 > var/account/access.key)
-```
-
-If `csrf.key` already exists, keep it and provision only the missing independent files. `APP_ORIGIN` must be
-this checkout's exact verified HTTPS origin. Symfony rejects forwarded scheme/host headers on account requests;
-setting `APP_ORIGIN` alone does not make an HTTP proxy connection trustworthy. Protected routes verify the
+Symfony rejects forwarded scheme/host headers on account requests; setting `APP_ORIGIN` alone does not make
+an HTTP proxy connection trustworthy. Protected routes verify the
 signed access credential and read current session and permission state. Use Logout for the current session.
 Administrative revocation requires a short explanation without secrets or URLs. The audit record keeps the
 trimmed explanation; it is not returned by the API. Refresh and nonce cookies are host-only
@@ -213,12 +171,13 @@ bounded list, not a complete breach check. Documented setup does not authorize t
 
 ### Invite the first local administrator
 
-After migrating the local account database and creating its delivery key, write one synthetic email address to
+After completing [local account readiness](docs/engineering/LOCAL_ACCOUNT.md#check-readiness-before-using-any-credentials),
+write one synthetic email address to
 `var/account/first-admin` with mode `0600`. From this checkout run
 `./bin/console app:account:bootstrap --confirm --no-interaction` in `dev`. The CLI reserves that exact canonical
 address for this database, installs the scoped managed roles and permissions, and verifies the saved invitation,
 assignment and corresponding audit records. It never sets a password or sends the invitation itself. Run the
-separate delivery worker only when `APP_ORIGIN` identifies a verified checkout-owned HTTPS origin.
+[separate delivery worker](docs/engineering/LOCAL_ACCOUNT.md#deliver-and-read-captured-mail) with the verified origin.
 
 If bootstrap is interrupted, keep the same configured address and rerun the command to reconcile committed work.
 A different address or an unrelated existing account cannot take over the reservation. Bootstrap does not issue

@@ -15,7 +15,6 @@ use Fight\Common\Application\Error\Exception\PermissionDenied;
 use Fight\Common\Application\Error\Exception\ResourceNotFound;
 use Fight\Common\Application\Error\Exception\ServiceUnavailable;
 use Fight\Common\Application\Error\Exception\StateConflict;
-use Fight\Common\Application\Messaging\Command\CommandBus;
 use Fight\Common\Application\Messaging\Event\EventDispatchFailed;
 use Fight\Common\Domain\Exception\DomainException;
 use Fight\Common\Domain\Messaging\Command\Command;
@@ -32,6 +31,8 @@ use Throwable;
  */
 final readonly class RecoverInvitationAction
 {
+    private const string PERMISSION = 'MANAGE_USER_INVITATIONS';
+
     /**
      * Constructs RecoverInvitationAction
      */
@@ -42,7 +43,7 @@ final readonly class RecoverInvitationAction
         private AccountAuthAttempts $attempts,
         private UserRepository $users,
         private DbalFirstAdminProgress $bootstrap,
-        private CommandBus $commands,
+        private AccountAdministrationCommit $commit,
         private SessionResponder $responder
     ) {
     }
@@ -58,7 +59,7 @@ final readonly class RecoverInvitationAction
         string $operation
     ): JsonResponse {
         try {
-            $principal = $this->access->requirePermission('MANAGE_USER_INVITATIONS');
+            $principal = $this->access->requirePermission(self::PERMISSION);
             $actor = $principal->getUserId();
             $target = UserId::fromString(ProtectedAccountAccess::canonicalId($userId));
             $command = $this->command($request, $actor, $target, $operation);
@@ -68,7 +69,11 @@ final readonly class RecoverInvitationAction
 
             $this->attempts->checkInvitationRecovery($actor, $target, $operation);
             try {
-                $this->commands->execute($command);
+                $this->commit->execute($principal, self::PERMISSION, $command, function () use ($target): void {
+                    if (!$this->commit->lockUser($target) || $this->bootstrap->isPending($target)) {
+                        throw new PermissionDenied();
+                    }
+                });
             } catch (EventDispatchFailed) {
                 throw new ServiceUnavailable();
             } catch (ResourceNotFound) {

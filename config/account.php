@@ -228,6 +228,7 @@ return static function (ContainerConfigurator $container): void {
             ])
         );
     }
+    $services->get(RevokeSessionHandler::class)->arg('$unitOfWork', service(GuardedAccountCommit::class));
     $services->set(RequestPasswordResetAction::class)->autowire()->tag('controller.service_arguments')
         ->arg('$monotonicNanoseconds', closure('hrtime'))
         ->arg('$waitMicroseconds', closure('usleep'));
@@ -252,7 +253,9 @@ return static function (ContainerConfigurator $container): void {
         InvitePendingUserHandler::class, AssignRoleToUserHandler::class, RemoveRoleFromUserHandler::class,
         DisableUserHandler::class, EnableUserHandler::class, RestoreUserHandler::class,
         CreateCustomRoleHandler::class, RenameCustomRoleHandler::class, RemoveCustomRoleHandler::class,
-        GrantPermissionToCustomRoleHandler::class, RevokePermissionFromCustomRoleHandler::class
+        GrantPermissionToCustomRoleHandler::class, RevokePermissionFromCustomRoleHandler::class,
+        CorrectPendingInvitationHandler::class, RetryInvitationDeliveryHandler::class,
+        ResendInvitationDeliveryHandler::class
     ];
     foreach ($guardedHandlers as $handler) {
         $services->set($handler)->autowire()->autoconfigure()->arg('$unitOfWork', service(GuardedAccountCommit::class));
@@ -336,14 +339,11 @@ return static function (ContainerConfigurator $container): void {
         ListRolesHandler::class,
         GetPermissionByIdHandler::class,
         ListPermissionsHandler::class,
-        CorrectPendingInvitationHandler::class,
         RequestPasswordResetHandler::class,
         DeliverUserInvitationHandler::class,
         DeliverPasswordResetHandler::class,
         ExpireInvitationDeliveryHandler::class,
         ExpirePasswordResetDeliveryHandler::class,
-        RetryInvitationDeliveryHandler::class,
-        ResendInvitationDeliveryHandler::class,
         FindInvitationDeliveryStatusHandler::class,
         DeliverAccountCredentialsCommand::class
         ] as $service
