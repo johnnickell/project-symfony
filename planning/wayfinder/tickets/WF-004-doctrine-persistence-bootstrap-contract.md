@@ -40,8 +40,16 @@ concurrent fences, actual admission wiring, migrations, or live bootstrap.
 **Approved database layout:** After [TASK-00010](../../tasks/00010-TASK.md) and [TASK-00011](../../tasks/00011-TASK.md),
 configure `database/migrations/` for migration files, `database/seeds/` for explicit seed data, and `database/schema/`
 for Doctrine ORM XML mappings, not SQL snapshots. Preserve existing migration class names and applied history.
-Keep existing DBAL repositories; this does not require an ORM conversion. Seeds must not contain credentials or
-replace invitation-led first-admin bootstrap. This is follow-up scope, not a change to either TASK or execution authority.
+Seeds must not contain credentials or replace invitation-led first-admin bootstrap. This is follow-up scope,
+not a change to either TASK or execution authority.
+
+**Approved ORM direction:** John chose Doctrine ORM for Symfony-owned account persistence, including User, Role
+and Permission, with XML mappings and an `EntityManager`-backed implementation of `TransactionalUnitOfWork` that
+owns flush and commit. This supersedes the DBAL-first recommendation for future implementation, not the current
+slice. Keep repository ports and consume public package contracts without copying package types. Explicit DBAL
+operations may still enforce locking or conditional writes where needed, but coupled writes and audit must use
+the same actual connection and transaction as the EntityManager. Preserve exact-state conflict checks, reference
+fences, and honest handling of an uncertain commit. The layout move alone does not authorize a repository conversion.
 
 **Approved persistence and bootstrap baseline:** John accepted the [prototype recommendation](../research/WF-004-persistence-bootstrap-prototype.md#proposed-decision):
 one account transaction for coupled writes and audit; checks against exact stored state; operator-only managed

@@ -13,7 +13,7 @@ closeout does not resolve a Wayfinder decision or authorize application implemen
 
 | Map | Status | Frontier | Boundary |
 |---|---|---|---|
-| [Symfony AccessControl Starter Application](symfony-access-control-application-map.md) | Active | [WF-005 — Authentication and Account Security Contract](tickets/WF-005-authentication-account-security-contract.md), ready for a decision interview | WF-003 and WF-004 are closed. Use the accepted HTTP, persistence and first-admin contracts without treating them as runtime qualification. |
+| [Symfony AccessControl Starter Application](symfony-access-control-application-map.md) | Active | No open decision; [EPIC-00005](../epics/00005-EPIC.md) planning handoff complete | WF-001 through WF-010 are closed; all five requirements have approved TASK plans. The Board owns execution selection. |
 
 Use `_MAP_TEMPLATE.md` and `tickets/_WAYFINDER_TICKET_TEMPLATE.md` for new work. `research/` holds linked
 evidence, never a parallel decision record. Archive only through `../../bin/archive-planning` after a map is Closed,

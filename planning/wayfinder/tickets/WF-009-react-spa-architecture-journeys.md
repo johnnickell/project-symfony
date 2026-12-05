@@ -2,8 +2,8 @@
 
 **Labels:** `wayfinder:prototype`
 **Mode:** HITL
-**Status:** Open
-**Gate:** —
+**Status:** Closed
+**Gate:** Satisfied; John approved the existing shared package and editable Symfony shell.
 **Map:** [Symfony AccessControl Starter Application](../symfony-access-control-application-map.md)
 **Depends on:** WF-005, WF-008
 
@@ -115,4 +115,15 @@ an implementation handoff or authorizes execution.
 
 ## Resolution
 
-Open. Blocked by WF-005 and WF-008. The package delivery decision above is settled for TASK-00598 only.
+Closed. WF-005 and WF-008 are closed. [TASK-00009](../../tasks/00009-TASK.md) already delivered the packed React
+account UI in the Symfony-owned shell. The earlier prototype and source-copy requirements predate that delivery;
+the package decision above applies to that slice only. [TASK-00011](../../tasks/00011-TASK.md) separately covers the
+layout-only move to `client/`, preserving the pack and `public/dist/` output.
+
+**Accepted:** John approved using the existing UI and its accepted evidence instead of prototyping the same
+journeys. The packed shared UI plus editable host shell is the wider starter baseline. This supersedes the earlier
+prototype, immutable source-copy and copy-manifest requirements unless a downstream adopter has a concrete need. Keep the existing
+typed client and the private Symfony OpenAPI contract; do not add client generation merely to duplicate it. The
+approved fetch-based Mercure stream is future integration work, not evidence that the current UI has realtime
+updates. Verify reconnect, authorized refetch and representative journeys against the real web entrypoint when
+that work is authorized. This decision does not change TASK-00011 or authorize frontend work.
