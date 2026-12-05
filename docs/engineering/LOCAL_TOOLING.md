@@ -149,7 +149,9 @@ Local development builds set native `BUILDX_NO_DEFAULT_ATTESTATIONS=1` for the b
 
 Use `./bin/runtime docker ps` to list all selected-checkout containers and their published ports, including plain-run tool previews. `docker compose ps` lists Compose services only.
 
-Symfony generates ignored `config/reference.php` on container compilation. The local gate treats this exact file as a verified output artifact alongside coverage; authored configuration remains an input.
+Symfony's debug web and test kernels can both overwrite the ignored `config/reference.php` configuration aid.
+It is neither a build input nor a verified output. The gate still fingerprints authored configuration and
+verifies the Unit coverage output.
 
 ## Automatic local domain registration
 

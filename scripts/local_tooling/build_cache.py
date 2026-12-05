@@ -47,6 +47,9 @@ def source(root, config):
             return True
         if relative.as_posix() in config.get('outputs', []):
             return True
+        # Debug web and test kernels overwrite this untracked configuration aid.
+        if relative.as_posix() == 'config/reference.php':
+            return True
         if path.name in ('.DS_Store', '__pycache__'):
             return True
         if relative.as_posix() in ('client/node_modules/.cache', 'client/node_modules/.vite-temp'):
