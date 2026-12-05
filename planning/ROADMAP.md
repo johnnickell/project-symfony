@@ -63,10 +63,10 @@ visible while the [Work Board](tickets/BOARD.md) owns execution and the immediat
 
 EPIC-00001's requirement/TASK decomposition is complete. T-00011 is complete through TASK-00007, which is
 independently accepted with applicable QA passed and published for human review/merge as
-[PR #25](https://github.com/johnnickell/project-symfony/pull/25). T-00012 has accepted TASK-00008, which still
-needs execution authority and checkout selection. Use `/skill:next` for Board-based selection. No additional
-decomposition or parent-closeout decision is pending for this epic; its implementation remains unfinished and the
-separate AccessControl [Wayfinder handoff](wayfinder/symfony-access-control-application-map.md#implementation-handoff)
+[PR #25](https://github.com/johnnickell/project-symfony/pull/25). T-00012 has accepted TASK-00008. The
+[Board's current action](tickets/BOARD.md#now) gives the Build command; checkout selection belongs to Build setup.
+No additional decomposition or parent-closeout decision is pending for this epic; implementation remains unfinished.
+The separate AccessControl [Wayfinder handoff](wayfinder/symfony-access-control-application-map.md#implementation-handoff)
 has been approved and recorded as [EPIC-00005 — Complete the local Symfony AccessControl starter](epics/00005-EPIC.md).
 Its five requirements have approved TASK plans. Decomposition is complete; use `/skill:next` for Board-based
 selection. This is not an execution grant.
