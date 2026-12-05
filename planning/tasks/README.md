@@ -26,7 +26,7 @@ Read [CONVENTIONS.md](../CONVENTIONS.md) and the actual TASK before execution.
 | 21 | [TASK-00021 — Publish approved account events and refresh authorized views](00021-TASK.md) | [TICKET-00020 — Refresh account views through private Mercure events](../tickets/00020-TICKET.md) | ready-for-agent | [TASK-00020 — Qualify private Mercure subscriptions before publishing account data](00020-TASK.md); execution authorization missing; unfinished TASK-00020; unfinished TICKET-00016 | — |
 | — | [TASK-00003 — Require Patched PHP Runtimes](00003-TASK.md) | — | done | — | https://github.com/johnnickell/project-symfony/pull/20 |
 | — | [TASK-00009 — Integrate the packed shared account frontend with Symfony](00009-TASK.md) | [TICKET-00014 — Run the shared account and administration UI against Symfony](../tickets/00014-TICKET.md) | done | — | https://github.com/johnnickell/project-symfony/pull/40 |
-| — | [TASK-00012 — Separate planning readiness from execution authorization](00012-TASK.md) | — | ready-for-human | — | — |
+| — | [TASK-00012 — Separate planning readiness from execution authorization](00012-TASK.md) | — | done | — | https://github.com/johnnickell/project-symfony/pull/44 |
 | — | [TASK-00013 — Isolate task worktrees from main Docker containers](00013-TASK.md) | — | ready-for-agent | —; execution authorization missing | — |
 | — | [TASK-00022 — Open checkout-local mail from the sidebar over Fight ingress](00022-TASK.md) | — | ready-for-agent | —; execution authorization missing | — |
 <!-- /planning:records -->
