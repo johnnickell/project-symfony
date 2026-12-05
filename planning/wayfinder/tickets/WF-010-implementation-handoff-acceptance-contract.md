@@ -2,8 +2,8 @@
 
 **Labels:** `wayfinder:grilling`
 **Mode:** HITL
-**Status:** Open
-**Gate:** Human approval of the handoff
+**Status:** Closed
+**Gate:** Satisfied; John approved the broader handoff scope, order and acceptance evidence.
 **Map:** [Symfony AccessControl Starter Application](../symfony-access-control-application-map.md)
 **Depends on:** WF-002, WF-003, WF-004, WF-005, WF-006, WF-007, WF-008, WF-009
 
@@ -26,11 +26,12 @@ and independently verifiable local-development starter rather than a collection 
   workers, schedules, failures, realtime subscriptions, SPA development, troubleshooting, and safe cleanup.
 - Define security acceptance for tokens, cookies, origin/CSRF, authorization, enumeration, throttling, secrets,
   audit, queue replay, Mercure subscriptions, and dependency boundaries.
-- Require one valid checked-in OpenAPI document and rendered local Swagger UI, normalized downstream parity input,
-  generated-client compilation, unauthorized-operation and private-subscription rejection, JWT rotation/reuse,
-  invitation-led bootstrap, queue retry/outbox, scheduler overlap, and failure-recovery journeys.
-- Require the immutable Symfony client source reference and copy manifest used by Laravel, Slim, CodeIgniter, and Yii,
-  while keeping their backend implementations and local generated bindings independently owned.
+- Require the private Symfony OpenAPI export and focused checks against actual web responses under WF-003. Do
+  not require a tracked spec, Swagger UI, or generated client without a concrete consumer need. Verify JWT and
+  refresh behavior, unauthorized-operation and private-subscription rejection, invitation-led bootstrap, scheduled
+  recovery, overlap and failure recovery under the accepted WF-005 through WF-008 contracts.
+- Require the shared frontend package and editable Symfony shell under WF-009, not a source copy or manifest.
+  Downstream starters own their backend and framework integration.
 - Define the repository-owned `./bin/build` acceptance role while keeping release, publication, deployment, and
   production-readiness qualification separate.
 
@@ -183,5 +184,44 @@ merge or deploy under this handoff.
 
 ## Resolution
 
-Open for the broader starter, with existing decision dependencies and approval gates unchanged. The narrow
-TASK-00009 dependency decision above does not close this handoff or unblock unrelated work.
+Closed. John approved the broader local-starter handoff, including the scope, sequence and evidence below.
+Preserve the delivered TASK-00009 scope and distinguish existing evidence from new implementation checks.
+The approved destination is [Complete the local Symfony AccessControl starter](../symfony-access-control-application-map.md#implementation-handoff).
+[EPIC-00005](../../epics/00005-EPIC.md) records the approved destination and complete requirement split. TASK planning
+is next. This decision authorizes no implementation and does not unblock unrelated work.
+
+### Accepted handoff scope and order
+
+John approved one follow-up EPIC for completing the **local starter**, not rebuilding the delivered account slice or
+certifying production deployment. Keep the existing Flex/diagnostics and `client/` move in their current records;
+the handoff does not authorize them or absorb them into the new EPIC. Proposed sequence for requirement planning:
+
+| Slice | Outcome and evidence that matters |
+| --- | --- |
+| Local foundation and database layout | Reuse authorized foundation work. Move the migration files after TASK-00010 and TASK-00011 without breaking migration identity; configure the approved seeds and XML paths. Qualify checkout-owned HTTPS, isolated storage, and the services each slice actually needs. Redis may support optional cache pools; do not reintroduce Redis wake-ups for credential delivery. |
+| ORM persistence and first-admin continuity | Use the EntityManager-backed unit of work and XML mappings under WF-004. Preserve coupled audit, exact-state writes and durable bootstrap progress. Verify isolated migration, write rollback and competing-writer outcomes, and resume the same invitation across independent commits. |
+| API firewall and account compatibility | Use the existing 36 operations, the WF-005 Symfony firewall and WF-006 adapter permission checks. Prove the real web entrypoint preserves packed client responses, bearer/no-bearer admission, refresh rotation, and target denials. Use the private OpenAPI export and check it against actual responses. No new account routes or UI rebuild. |
+| Scheduled delivery and private realtime | Qualify the database-backed minute scan, overlap and restart recovery. Add only the approved domain events, fetch stream and `rtt` contract. Prove current topic admission, reconnect/refetch and hub closure at token expiry before publishing payloads. No credential realtime, Agent endpoints, or general-purpose event feed. |
+
+Separate independently reviewable work in the later TICKET/TASK phases; this is not a dependency graph or execution
+plan. Reuse qualifying evidence instead of repeating full delivery checks. Keep package contracts, the shared React UI,
+and existing wrapper/build authority. Use one end-to-end clean-clone demonstration for the assembled starter, not a
+new certification lane.
+
+### Required acceptance evidence
+
+- Each implementation TASK uses the normal `./bin/build` gate and preserves exact Unit-only coverage of owned
+  production statements, existing hosted checks, and independent Review and applicable QA. Add focused integration
+  or behavior checks for changed risks, not another suite or duplicated qualification. Record failures, warnings,
+  limitations and unavailable checks; missing required evidence is not a pass.
+- The assembled starter gets one clean-clone demonstration using repository wrappers: prepare the checkout and
+  locked dependencies, migrate the named database, start required local services, bootstrap a synthetic first
+  administrator, build and run representative browser journeys, then stop and restart without losing stored state.
+  Use a second isolated worktree for the accepted concurrent-isolation check, not a second full certification run.
+- Require focused evidence on real boundaries: migration history and interrupted bootstrap, two-connection writes
+  and rollback, actual HTTPS/firewall/refresh behavior and the private OpenAPI export, scheduler overlap and
+  restart, and Mercure topic admission and closure at token expiry before enabling publication. Use synthetic
+  local identities and mail; never include credentials or raw private payloads in evidence.
+- Update the operator documentation for setup, keys, bootstrap, workers, failures, realtime and safe cleanup; let
+  the owner walk the local setup and recovery flow. This is local acceptance only, not production readiness,
+  release or deployment. Do not add a tracked generated spec, Swagger UI, or another frontend prototype.

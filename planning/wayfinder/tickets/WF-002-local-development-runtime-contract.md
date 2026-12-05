@@ -51,10 +51,14 @@ WF-003 through WF-008 retain HTTP, persistence, security, authorization, and del
 | `worker` | PHP 8.5 CLI Messenger consumption | No host port; instance-unique consumer identity, graceful shutdown |
 | `scheduler` | Cron-triggered bounded scheduling tick; work dispatched for worker consumption | UTC, no host port; exact due-work and overlap contract belongs to WF-007 |
 | `database` | MySQL 8.4 application and audit persistence | Internal 3306 only; project-scoped named volume |
-| `redis` | Redis streams, locks, and bounded transient coordination | Internal 6379 only; project-scoped volume with AOF; never source of account authority |
+| `redis` | Redis streams, locks, bounded transient coordination, and optional Symfony cache pools when needed | Internal 6379 only; project-scoped volume with AOF; never source of account authority |
 | `mercure` | Private invalidation subscriptions and authenticated publisher endpoint | Internal endpoint; browser subscriptions through `server`; anonymous access/debugger disabled |
 | `assets` | Node LTS install/build/watch using locked npm dependencies and ESBuild | Writes `public/dist/`; no separate browser-facing dev origin |
 | `mailpit` | Local-only SMTP capture for acceptance and operator inspection | Internal SMTP; mailbox UI proxied under the same dev-only gate as other diagnostics |
+
+Redis is available to downstream cache consumers; do not enable it for every cache by default. Cache entries must
+be disposable and must not be used as current account authority. Cache use does not change WF-007's database-backed
+credential scans or add Redis wake-ups for invitation or reset delivery.
 
 ### Image selection and pinning
 

@@ -14,6 +14,7 @@ merged/integrated and request no merge or historical requery. Planning and unrel
 | — | [EPIC-00002 — Remediate Symfony HttpFoundation CVE-2026-108082](epics/00002-EPIC.md) | — | done | — | — |
 | — | [EPIC-00003 — Qualify Symfony as a consumer of the shared account frontend](epics/00003-EPIC.md) | — | done | — | — |
 | — | [EPIC-00004 — Adopt Symfony Flex and local web diagnostics](epics/00004-EPIC.md) | — | in-progress | — | — |
+| — | [EPIC-00005 — Complete the local Symfony AccessControl starter](epics/00005-EPIC.md) | — | ready-for-agent | — | — |
 <!-- /planning:epics -->
 
 [PRD-00002](specs/00002-PRD.md) remains the continuing legacy authority: the lean Fight Common 1.2 gate is adopted,
@@ -65,7 +66,10 @@ independently accepted with applicable QA passed and published for human review/
 [PR #25](https://github.com/johnnickell/project-symfony/pull/25). T-00012 has accepted TASK-00008, which still
 needs execution authority and checkout selection. Use `/skill:next` for Board-based selection. No additional
 decomposition or parent-closeout decision is pending for this epic; its implementation remains unfinished and the
-separate AccessControl Wayfinder handoff remains open.
+separate AccessControl [Wayfinder handoff](wayfinder/symfony-access-control-application-map.md#implementation-handoff)
+has been approved and recorded as [EPIC-00005 — Complete the local Symfony AccessControl starter](epics/00005-EPIC.md).
+Its five requirements have approved TASK plans. Decomposition is complete; use `/skill:next` for Board-based
+selection. This is not an execution grant.
 
 <!-- planning:frontier -->
 None.
