@@ -2,7 +2,7 @@
 id: TICKET-00015
 epic: EPIC-00004
 title: Adopt standard Symfony setup and safe local web diagnostics
-status: ready-for-agent
+status: done
 approved: yes
 blocked_by:
 ---
@@ -75,11 +75,10 @@ implementation work. Requirement approval grants neither execution nor publicati
 | Order | Record | Parent | Status | Blockers / gates | PR |
 | --- | --- | --- | --- | --- | --- |
 | 10 | [TASK-00010 — Adopt Symfony Flex and safe local web diagnostics](../tasks/00010-TASK.md) | [TICKET-00015 — Adopt standard Symfony setup and safe local web diagnostics](00015-TICKET.md) | done | — | https://github.com/johnnickell/project-symfony/pull/49 |
-| 11 | [TASK-00011 — Move the React workspace to client/](../tasks/00011-TASK.md) | [TICKET-00015 — Adopt standard Symfony setup and safe local web diagnostics](00015-TICKET.md) | ready-for-human | — | — |
+| 11 | [TASK-00011 — Move the React workspace to client/](../tasks/00011-TASK.md) | [TICKET-00015 — Adopt standard Symfony setup and safe local web diagnostics](00015-TICKET.md) | done | — | https://github.com/johnnickell/project-symfony/pull/52 |
 <!-- /planning:children -->
 
 ## Progress and closeout
 
 John approved the complete two-TASK split: [TASK-00010](../tasks/00010-TASK.md) for Flex and local diagnostics,
-then [TASK-00011](../tasks/00011-TASK.md) for the independent `client/` move. TASK-00010 is complete; see
-TASK-00011 for the move's current status.
+then [TASK-00011](../tasks/00011-TASK.md) for the independent `client/` move. Both TASKs are complete.
