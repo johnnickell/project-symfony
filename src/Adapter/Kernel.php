@@ -98,6 +98,7 @@ final class Kernel extends BaseKernel
         $container->addCompilerPass(new TemplateHelperCompilerPass());
 
         if ($this->environment === 'dev') {
+            // Remove tags before FrameworkBundle's ProfilerPass registers the collectors.
             $container->addCompilerPass(new class implements CompilerPassInterface {
                 /**
                  * Keeps local profiling on the homepage and limits it to timing and memory
@@ -115,7 +116,7 @@ final class Kernel extends BaseKernel
                         }
                     }
                 }
-            });
+            }, PassConfig::TYPE_BEFORE_OPTIMIZATION, 10);
         }
     }
 }

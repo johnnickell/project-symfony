@@ -27,6 +27,7 @@ use App\Adapter\Account\Http\RequestPasswordResetAction;
 use App\Adapter\Account\Http\RevokeAccountSessionAction;
 use App\Adapter\Account\Http\RoleMutation;
 use App\Adapter\Homepage\HomeAction;
+use App\Adapter\Homepage\HomeProfilerPanelAction;
 
 return static function (RoutingConfigurator $routes): void {
     $routes->add('homepage', '/')
@@ -56,7 +57,7 @@ return static function (RoutingConfigurator $routes): void {
             ->controller('web_profiler.controller.profiler::fontAction');
         $profiler->add('_profiler_search_results', '/{token}/search/results')
             ->controller('web_profiler.controller.profiler::searchResultsAction');
-        $profiler->add('_profiler', '/{token}')->controller('web_profiler.controller.profiler::panelAction');
+        $profiler->add('_profiler', '/{token}')->controller(HomeProfilerPanelAction::class.'::handle');
 
         $routes->add('account_csrf', '/api/v1/auth/csrf')
             ->controller(CsrfBootstrapAction::class.'::handle')
