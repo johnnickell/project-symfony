@@ -8,7 +8,7 @@ use Symfony\Bundle\FrameworkBundle\Console\Application;
 require_once dirname(__DIR__).'/vendor/autoload_runtime.php';
 
 return static function (array $context): Application {
-    if ($context['APP_ENV'] === 'dev') {
+    if ($context['APP_ENV'] === 'local') {
         // Only the checkout's account readiness procedure writes this binding.
         $path = dirname(__DIR__).'/var/account/verified-origin';
         $origin = is_file($path) && !is_link($path) ? @file_get_contents($path, length: 256) : false;
