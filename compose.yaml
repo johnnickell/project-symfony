@@ -29,7 +29,7 @@ services:
     restart: unless-stopped
     tty: true
     volumes:
-      - ./:/app
+      - ./public:/app/public:ro
       - ./etc/docker/nginx/conf.d/:/etc/nginx/conf.d/
     networks:
       - app-network
