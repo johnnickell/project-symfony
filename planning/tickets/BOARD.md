@@ -108,7 +108,6 @@ approved scope.
 <!-- planning:waiting -->
 | Order | Record | Parent | Status | Blockers / gates | PR |
 | --- | --- | --- | --- | --- | --- |
-| 11 | [TASK-00011 — Move the React workspace to client/](../tasks/00011-TASK.md) | [TICKET-00015 — Adopt standard Symfony setup and safe local web diagnostics](00015-TICKET.md) | ready-for-agent | —; execution authorization missing | — |
 | 14 | [TASK-00014 — Move the database layout without replaying migrations](../tasks/00014-TASK.md) | [TICKET-00016 — Prepare the isolated local runtime and database layout](00016-TICKET.md) | ready-for-agent | —; execution authorization missing; unfinished TICKET-00015 | — |
 | 15 | [TASK-00015 — Start two isolated HTTPS checkouts with private services](../tasks/00015-TASK.md) | [TICKET-00016 — Prepare the isolated local runtime and database layout](00016-TICKET.md) | ready-for-agent | —; execution authorization missing; unfinished TICKET-00015 | — |
 | 16 | [TASK-00016 — Move account persistence to Doctrine ORM without weakening writes](../tasks/00016-TASK.md) | [TICKET-00017 — Preserve account data and first-admin setup with Doctrine ORM](00017-TICKET.md) | ready-for-agent | —; execution authorization missing; unfinished TICKET-00016 | — |
@@ -126,7 +125,7 @@ approved scope.
 <!-- planning:human -->
 | Order | Record | Parent | Status | Blockers / gates | PR |
 | --- | --- | --- | --- | --- | --- |
-| — | None | — | — | — | — |
+| 11 | [TASK-00011 — Move the React workspace to client/](../tasks/00011-TASK.md) | [TICKET-00015 — Adopt standard Symfony setup and safe local web diagnostics](00015-TICKET.md) | ready-for-human | — | — |
 <!-- /planning:human -->
 
 ## Needs Info

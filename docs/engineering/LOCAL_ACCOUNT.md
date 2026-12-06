@@ -2,7 +2,8 @@
 
 Use this procedure for synthetic accounts only. It does not enroll a domain, change shared ingress or trust, or
 publish MySQL or Mailpit. HTTP and shared previews are not account origins. Start in the selected checkout with
-Bash, Docker, an existing trusted local `mkcert` CA, and the [approved frontend built](../../README.md#build-the-account-frontend-locally).
+Bash, Docker, and an existing trusted local `mkcert` CA. [Build the frontend from `client/`](../../README.md#build-the-account-frontend-locally)
+before continuing.
 On a new machine, arrange trust separately before continuing; do not run `mkcert -install` as part of these steps.
 
 ## Prepare the account services

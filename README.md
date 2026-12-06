@@ -128,8 +128,7 @@ Use Node.js 24 and install the locked Composer dependencies with `./bin/prepare`
 unmodified archive at `var/cache/account-pack/fight-react-0.1.0.tgz`, then run from the Symfony checkout:
 
 ```sh
-node assets/verify-pack.mjs
-(cd assets && npm ci --cache ../var/cache/npm && npm run build)
+(cd client && node verify-pack.mjs && npm ci --cache ../var/cache/npm && npm run build)
 ```
 
 The asset build verifies the archive again, checks public TypeScript exports and writes JavaScript, CSS and the
@@ -140,10 +139,10 @@ running checkout to see the Symfony workspace. Twig serves the HTML and only sam
 requests are allowed. Follow the [local account setup](docs/engineering/LOCAL_ACCOUNT.md) to create a checkout-owned
 HTTPS origin and check readiness before using credentials. The loopback HTTP port is for credential-free smoke tests only.
 
-Extend the workspace in `assets/app.tsx`. It owns the routes, URL options and permission-based link visibility.
-`assets/workspace-frame.tsx` presents open groups in a desktop rail and a keyboard-accessible drawer on narrow
+Extend the workspace in [`client/app.tsx`](client/app.tsx). It owns the routes, URL options and permission-based link visibility.
+`client/workspace-frame.tsx` presents open groups in a desktop rail and a keyboard-accessible drawer on narrow
 screens. Sign-in, activation and reset use the simpler shared layout. The frame uses public shared controls;
-`assets/brand.css` owns Symfony’s layout and palette. Users, Roles and Permissions use the pack's no-search table
+`client/brand.css` owns Symfony’s layout and palette. Users, Roles and Permissions use the pack's no-search table
 policies. A separate host-owned table can enable `search` on its `TablePolicy` and use `useTableLocation` and
 `TableSearch` with a host query that filters before paging. Never put credentials in URL options.
 

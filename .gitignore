@@ -1,7 +1,7 @@
 /.idea/
 .DS_Store
 /vendor/
-/assets/node_modules/
+/client/node_modules/
 /public/dist/
 /var/
 /.runs/
