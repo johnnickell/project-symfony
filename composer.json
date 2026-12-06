@@ -18,7 +18,9 @@
         "league/flysystem": "^3.0",
         "symfony/console": "^8.1",
         "symfony/doctrine-bridge": "^8.1",
+        "symfony/dotenv": "^8.1",
         "symfony/filesystem": "^8.1",
+        "symfony/flex": "^2.10",
         "symfony/framework-bundle": "^8.1",
         "symfony/http-client": "^8.1",
         "symfony/http-foundation": "^8.1.9",
@@ -40,6 +42,7 @@
         "rector/rector": "^2.4",
         "slevomat/coding-standard": "^8.27",
         "squizlabs/php_codesniffer": "^4.0",
+        "symfony/web-profiler-bundle": "^8.1",
         "symfony/yaml": "^8.1",
         "zircote/swagger-php": "~6.11.0"
     },
@@ -65,6 +68,7 @@
         ],
         "allow-plugins": {
             "dealerdirect/phpcodesniffer-composer-installer": false,
+            "symfony/flex": true,
             "symfony/runtime": true
         },
         "sort-packages": true

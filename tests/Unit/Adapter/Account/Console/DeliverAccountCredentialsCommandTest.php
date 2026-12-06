@@ -36,6 +36,47 @@ use Symfony\Component\Console\Tester\CommandTester;
 #[CoversClass(DeliverAccountCredentialsCommand::class)]
 final class DeliverAccountCredentialsCommandTest extends TestCase
 {
+    private const string ORIGIN = 'https://worker.localhost:18483';
+
+    /**
+     * Rejects an unverified origin before looking up work
+     */
+    #[DataProvider('unverifiedOrigins')]
+    public function testUnverifiedOriginStopsBeforeDiscovery(?string $origin, ?string $verified): void
+    {
+        $invitations = $this->createMock(ActivationGrantRepository::class);
+        $invitations->expects($this->never())->method('findExpired');
+        $invitations->expects($this->never())->method('findDue');
+        $bus = $this->createMock(CommandBus::class);
+        $bus->expects($this->never())->method('execute');
+        $tester = new CommandTester(new DeliverAccountCredentialsCommand(
+            $invitations,
+            $this->createStub(PasswordResetGrantRepository::class),
+            $bus,
+            $this->createStub(Clock::class),
+            $origin,
+            $verified
+        ));
+
+        self::assertSame(1, $tester->execute([]));
+        self::assertStringContainsString('Check local account readiness.', $tester->getDisplay());
+    }
+
+    /**
+     * Supplies absent, mismatched and malformed origins
+     *
+     * @return iterable<array{?string, ?string}>
+     */
+    public static function unverifiedOrigins(): iterable
+    {
+        yield 'missing origin' => [null, self::ORIGIN];
+        yield 'no verified listener' => [self::ORIGIN, null];
+        yield 'different listener' => ['https://peer.localhost:18483', self::ORIGIN];
+        yield 'invalid binding' => ['http://worker.localhost:18483', 'http://worker.localhost:18483'];
+        yield 'privileged port' => ['https://worker.localhost:1000', 'https://worker.localhost:1000'];
+        yield 'invalid port' => ['https://worker.localhost:65536', 'https://worker.localhost:65536'];
+    }
+
     /**
      * Tests that one batch expires and attempts each family without claiming successful delivery
      */
@@ -71,7 +112,14 @@ final class DeliverAccountCredentialsCommandTest extends TestCase
                 $commands[] = $command;
             }
         );
-        $tester = new CommandTester(new DeliverAccountCredentialsCommand($invitations, $resets, $bus, $clock));
+        $tester = new CommandTester(new DeliverAccountCredentialsCommand(
+            $invitations,
+            $resets,
+            $bus,
+            $clock,
+            self::ORIGIN,
+            self::ORIGIN
+        ));
 
         self::assertSame(0, $tester->execute([]));
         [$expiry, $delivery, $reset, $resetDelivery] = $commands;
@@ -129,7 +177,9 @@ final class DeliverAccountCredentialsCommandTest extends TestCase
             $invitations,
             $this->createStub(PasswordResetGrantRepository::class),
             $bus,
-            $clock
+            $clock,
+            self::ORIGIN,
+            self::ORIGIN
         ));
 
         self::assertSame(1, $tester->execute([]));
@@ -168,7 +218,14 @@ final class DeliverAccountCredentialsCommandTest extends TestCase
         $clock->method('now')->willReturn($at);
         $bus = $this->createMock(CommandBus::class);
         $bus->expects($this->once())->method('execute')->willThrowException(new RuntimeException('private diagnostic'));
-        $tester = new CommandTester(new DeliverAccountCredentialsCommand($invitations, $resets, $bus, $clock));
+        $tester = new CommandTester(new DeliverAccountCredentialsCommand(
+            $invitations,
+            $resets,
+            $bus,
+            $clock,
+            self::ORIGIN,
+            self::ORIGIN
+        ));
 
         self::assertSame(1, $tester->execute([], ['verbosity' => 256]));
         self::assertStringContainsString('Check persisted status', $tester->getDisplay());

@@ -13,10 +13,6 @@ services:
       interval: 2s
       timeout: 2s
       retries: 15
-    environment:
-      APP_ENV: dev
-      APP_DEBUG: "1"
-      APP_SECRET: dev-only-secret
     volumes:
       - ./:/app
       - ./etc/docker/fpm/local.ini:/usr/local/etc/php/conf.d/local.ini

@@ -39,7 +39,9 @@ final class DeliverAccountCredentialsCommand extends Command
         private readonly ActivationGrantRepository $invitations,
         private readonly PasswordResetGrantRepository $resets,
         private readonly CommandBus $commands,
-        private readonly Clock $clock
+        private readonly Clock $clock,
+        private readonly ?string $origin,
+        private readonly ?string $verifiedOrigin
     ) {
         parent::__construct();
     }
@@ -49,6 +51,17 @@ final class DeliverAccountCredentialsCommand extends Command
      */
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
+        $format = '~\Ahttps://[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.localhost:([1-9][0-9]{3,4})\z~';
+        if (
+            $this->origin === null || $this->origin !== $this->verifiedOrigin
+            || preg_match($format, $this->origin, $parts) !== 1
+            || (int) $parts[1] < 1024 || (int) $parts[1] > 65535
+        ) {
+            $output->writeln('Account delivery needs the verified HTTPS origin. Check local account readiness.');
+
+            return Command::FAILURE;
+        }
+
         try {
             $at = $this->clock->now();
             $actor = SystemId::generate();

@@ -7,6 +7,14 @@ On a new machine, arrange trust separately before continuing; do not run `mkcert
 
 ## Prepare the account services
 
+Copy the [secret-free Symfony defaults](../../README.md#environment-and-local-diagnostics) before starting. The
+Compose initializer and health check use MySQL database `symfony_account` and user `symfony_app`; Symfony uses the
+same name and user at the private service host `database`. No Compose- or dotenv-based host, name or user overrides
+are supported for this profile. MySQL reads `/run/secrets/account_database_password` from the checkout's
+`var/account/mysql-app`; Doctrine uses that same file in `/app/var/account/`. Leave `ACCOUNT_DATABASE_PASSWORD_FILE`
+unset in this profile. The root password file `var/account/admin/mysql-root` is only for MySQL initialization;
+Symfony never reads it. Nothing in dotenv initializes, renames, resets or migrates an existing volume.
+
 On first setup only, create the MySQL files as a pair. If one exists or there is an existing database volume, stop
 and reconcile the original credentials; never generate replacements for that volume. Generate only missing account
 keys. Keep these files private and with this checkout's data.
@@ -109,11 +117,20 @@ mismatch; never use an insecure TLS flag, a host override in the browser, or the
 ## Deliver and read captured mail
 
 [Bootstrap](../../README.md#invite-the-first-local-administrator) or create synthetic work only after readiness.
-The browser's FastCGI origin does not apply to the CLI. Run a single bounded batch with that exact origin:
+After readiness succeeds, record the already-checked origin in this checkout. Inspect the listener's checkout label,
+loopback port and TLS config before recording it. Create the file once; when replacing a listener, remove the old
+binding explicitly, rerun all readiness checks, then record the new binding. Do not copy it between checkouts.
 
 ```sh
-./bin/exec env APP_ENV=dev APP_ORIGIN="$origin" php scripts/console.php app:account:deliver --no-interaction
+(umask 077; set -C; printf '%s\n' "$origin" > var/account/verified-origin)
+./bin/console app:account:deliver --no-interaction
 ```
+
+The console uses that binding without re-entering the address. Do not set `APP_ORIGIN` in dotenv: if an explicit
+runtime value is present it must match the binding exactly. Missing, invalid or different origins stop the worker
+before it looks up or dispatches work. The receipt records readiness, not ongoing listener health; rerun the
+readiness checks before delivery if the listener, checkout or configuration has changed. No HTTP or shared preview
+fallback is used.
 
 A batch dispatches at most 25 expired and 25 due entries per kind, not new invitations. Counts do not confirm
 capture; after interruption reconcile status rather than blindly replaying. Mailpit captures only on the private

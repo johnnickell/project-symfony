@@ -5,10 +5,16 @@ declare(strict_types=1);
 use App\Adapter\Kernel;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 
-require dirname(__DIR__).'/vendor/autoload.php';
+require_once dirname(__DIR__).'/vendor/autoload_runtime.php';
 
-$environment = $_SERVER['APP_ENV'] ?? $_ENV['APP_ENV'] ?? 'dev';
-$debug = (bool) ($_SERVER['APP_DEBUG'] ?? $_ENV['APP_DEBUG'] ?? $environment !== 'prod');
+return static function (array $context): Application {
+    if ($context['APP_ENV'] === 'dev') {
+        // Only the checkout's account readiness procedure writes this binding.
+        $path = dirname(__DIR__).'/var/account/verified-origin';
+        $origin = is_file($path) && !is_link($path) ? @file_get_contents($path, length: 256) : false;
+        $_SERVER['APP_VERIFIED_ACCOUNT_ORIGIN'] = $origin === false ? '' : rtrim($origin, "\n");
+        $_SERVER['APP_ORIGIN'] ??= $_ENV['APP_ORIGIN'] ?? $_SERVER['APP_VERIFIED_ACCOUNT_ORIGIN'];
+    }
 
-$application = new Application(new Kernel($environment, $debug));
-$application->run();
+    return new Application(new Kernel($context['APP_ENV'], (bool) $context['APP_DEBUG']));
+};

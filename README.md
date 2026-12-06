@@ -9,14 +9,18 @@ Packagist publication, template enablement, or create-project distribution.
 
 ## Local development
 
+Run these commands from the root of the checkout you want to prepare (main or a registered worktree).
+
 ```sh
+if [ ! -e .env ]; then cp -n .env.example .env; fi
 ./bin/prepare                      # Explicit startup, locked install and readiness checks
 ./bin/phpunit --testsuite Unit     # Focused iteration, not the complete gate
 ./bin/build
 ```
 
-The application is available at http://127.0.0.1:18083/ while the Compose stack is running. `./bin/build` is the
-noninteractive completion gate used by GitHub Actions. `planning/CONVENTIONS.md` defines the planning structure,
+While Compose is running, the main checkout defaults to http://127.0.0.1:18083/. Worktree ports are assigned
+on loopback at startup; run `./bin/runtime docker compose ps` from the worktree to find its actual HTTP port.
+`./bin/build` is the noninteractive completion gate used by GitHub Actions. `planning/CONVENTIONS.md` defines the planning structure,
 `planning/README.md` names the local planning authority, while `planning/tickets/BOARD.md` gives the current
 human decision and TASK execution order. New work follows EPIC → TICKET → TASK; preserved legacy records retain
 their original authority. The planning lifecycle is active; a future replacement for tracked planning is not
@@ -27,13 +31,37 @@ implemented. Read [Architecture](ARCHITECTURE.md), [Foundation](planning/FOUNDAT
 Prerequisites: Docker with Compose v2 (`up --wait` support), Bash, host Python 3.9+ and Git; no host PHP or Composer.
 On native Linux, first select your non-root `APP_UID`/`APP_GID` as described in
 [Build guidance](docs/engineering/BUILD.md#preparation-and-isolation) so container writes match the checkout owner.
-`./bin/prepare` is explicit and noninteractive: it runs `./bin/up`, installs the existing Composer lock, then runs
-`./bin/doctor` to check actual CLI/FPM, extensions, Xdebug coverage mode and Composer platform requirements.
-No dependency update or runtime fallback is performed. `./bin/up` pulls the pinned PHP build base, builds the two
-services and recreates them in the background, waiting for FPM process health. Use `./bin/up --logs` to follow logs,
-`./bin/doctor` to inspect an already-prepared service without installing anything, and `./bin/down` to stop only the
-selected stack, preserving volumes. All preparation steps propagate failure. See
-[Build guidance](docs/engineering/BUILD.md#preparation-and-isolation) for worktrees, resources and diagnosis.
+`./bin/prepare` explicitly selects its own checkout with `./bin/up --worktree "$PWD"` before installing the
+Composer lock and running `./bin/doctor` to check CLI/FPM, extensions, Xdebug coverage mode and platform requirements.
+No dependency update or runtime fallback is performed. Use `./bin/runtime docker compose logs --follow` to follow
+this checkout’s logs, or `./bin/doctor` to check its prepared service without installing anything. Bare `./bin/up`
+and `./bin/down` always target main. Main down preserves named volumes; `./bin/down --worktree "$PWD"` from a
+registered worktree deletes that worktree’s disposable named volumes, including its account database volume if
+present. See [local tooling](docs/engineering/LOCAL_TOOLING.md#select-the-checkout) for checkout selection.
+
+### Environment and local diagnostics
+
+Both the web entrypoint and the bare Symfony Console use Symfony Runtime and Dotenv. If `.env` is missing,
+copy `.env.example` as above and retry; the example is not loaded automatically. Keep `.env` and optional
+`.env.local` checkout-local and secret-free. For example, set `APP_NAME="My Local Starter"` in `.env.local` to
+choose a local name. `APP_ENV` defaults to `dev`; `APP_DEBUG` defaults to on outside `prod`.
+
+Symfony uses process or server settings first, then dotenv values. It starts with `.env` and overlays
+`.env.local` (not in `test`), then `.env.<environment>` and `.env.<environment>.local` when present. The
+Compose wrappers do not inject these files into PHP's environment. Compose separately gives host-shell values
+priority for interpolation (`APP_UID`, `APP_GID`, `HTTP_PORT`); in the main checkout it also reads `.env`, but
+not `.env.local`. Isolated worktrees use no Compose env file and get their own dynamic loopback HTTP port.
+The [account setup](docs/engineering/LOCAL_ACCOUNT.md#prepare-the-account-services) describes MySQL's fixed
+name, user, service host and password-file wiring. Keep account passwords and keys under `var/account/`, never
+in either dotenv file. Symfony does not need a framework secret for startup; if an integration needs
+`APP_SECRET`, supply it securely through the runtime environment, not in dotenv.
+
+Open `/` in local debug `dev` and follow the Web Debug Toolbar link to the profiler. The dev-only integration
+keeps timing and memory for the homepage, not request/response details, logs, SQL, commands, API traffic or the
+other workspace routes. `prod` has neither the toolbar nor the profiler routes. Use the normal local runtime
+for diagnostics, not a public listener. Flex records official recipe versions in `symfony.lock`; the starter
+keeps its existing PHP configuration, wrappers, API boundary and private MySQL/Mailpit rather than using
+recipe-generated bootstrap, Compose database or mail settings.
 
 ### PHP security rebuild
 
@@ -43,17 +71,27 @@ This fixes CVE-2026-109618 and CVE-2026-109619. The separate
 `session.upload_progress.enabled=0`, is loaded from INI before request parsing; it is not a claim that 8.5.12
 fixes every session-related issue. The FPM image includes this INI and Compose mounts the checkout's copy.
 
-Before rebuilding, inspect `docker compose config` and `docker compose ps -a`: verify the project name, source
-mounts, images and port 18083 belong to this checkout. In a worktree, set a unique `COMPOSE_PROJECT_NAME` and
-use that same value for every wrapper, including shutdown. Set a free `HTTP_PORT` (default 18083) for concurrent
-preparation. The wrappers refuse foreign project mounts, unknown network ownership and occupied HTTP ports before
-startup mutation. Do not bypass that refusal or stop another checkout's services. This is minimal preparation
-isolation, not the full WF-002 topology.
+From the intended checkout root, use `./bin/runtime docker compose config` and `./bin/runtime docker compose ps -a`
+to verify the project and source mounts before rebuilding. The wrapper selects the project; do not set
+`COMPOSE_PROJECT_NAME` to choose it. `HTTP_PORT` applies to main only; worktree ports are assigned dynamically.
+If ownership checks refuse startup, do not bypass them or stop another checkout’s services.
+
+For main, run from the main checkout:
 
 ```sh
-# With the intended checkout/project selected and its HTTP port free:
-./bin/down                         # Stops only that project; does not remove volumes
-./bin/up                           # Pulls pinned bases, builds, recreates all FPM workers
+./bin/up
+```
+
+For a registered worktree, run from that worktree:
+
+```sh
+./bin/up --worktree "$PWD"
+```
+
+`up` pulls the pinned bases, builds the images and recreates changed services. It does not require `down` first.
+After `up` succeeds, continue from the same checkout:
+
+```sh
 ./bin/exec php -v
 ./bin/exec php-fpm -i | grep -E 'PHP Version|session.upload_progress.enabled'
 ./bin/composer install --no-interaction --prefer-dist --no-progress
@@ -62,7 +100,7 @@ isolation, not the full WF-002 topology.
 ```
 
 Require actual FPM/CLI PHP 8.5.12 and `session.upload_progress.enabled => Off => Off` in the FPM output;
-inspect `docker compose images` for the running image identity. A container restart alone does not adopt a new
+inspect `./bin/runtime docker compose images` for the running image identity. A container restart alone does not adopt a new
 image. Do not serve requests using an old container while preparing its replacement. Unavailable pinned bases
 must fail preparation: restore registry access rather than removing the digest, skipping the rebuild or falling
 back to cached floating tags. Composer requires PHP >=8.5.12 and simulates 8.5.12 for dependency resolution;

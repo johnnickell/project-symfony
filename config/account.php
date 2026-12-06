@@ -344,10 +344,12 @@ return static function (ContainerConfigurator $container): void {
         DeliverPasswordResetHandler::class,
         ExpireInvitationDeliveryHandler::class,
         ExpirePasswordResetDeliveryHandler::class,
-        FindInvitationDeliveryStatusHandler::class,
-        DeliverAccountCredentialsCommand::class
+        FindInvitationDeliveryStatusHandler::class
         ] as $service
     ) {
         $services->set($service)->autowire()->autoconfigure();
     }
+    $services->set(DeliverAccountCredentialsCommand::class)->autowire()->autoconfigure()
+        ->arg('$origin', '%env(default::APP_ORIGIN)%')
+        ->arg('$verifiedOrigin', '%env(default::APP_VERIFIED_ACCOUNT_ORIGIN)%');
 };
