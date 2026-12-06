@@ -108,14 +108,16 @@ coverage contract. The historical completion records remain unchanged.
 Run the gate's boot diagnostic by itself in the prepared PHP service:
 
 ```sh
-./bin/exec env APP_ENV=test APP_DEBUG=0 php scripts/console.php debug:container --parameter=kernel.environment --format=json --no-interaction --no-ansi
+./bin/exec php scripts/check-test-kernel.php
 ```
 
-Expect exit `0` and `"kernel.environment": "test"`. Set the environment inside the service: its normal defaults
-are `dev` with debug on. Symfony's console boots the bare application Kernel and reads the named container
-parameter. The gate prints the result and stops on a nonzero command exit, unreadable output or a missing or
-wrong value. Read the Symfony error first; if the value is wrong, check console environment selection. This
-is not a `dev` or `prod` smoke test, a forced cache rebuild, or a web request.
+Expect exit `0` and `Non-debug Symfony test kernel booted: kernel.environment=test`. The diagnostic constructs
+and boots the bare Kernel with `test` and debug off, regardless of the service's `APP_ENV` and `APP_DEBUG`
+defaults. It reads the parameter from that Kernel's running container, not the separate inspection builder
+used by `debug:container`. The gate prints the diagnostic's output and stops on a nonzero exit. A boot or
+parameter lookup error reports the exception type; a wrong value reports the expected setting without dumping
+the container. Inspect the `test` configuration and cached container when troubleshooting. This is not a `dev`
+or `prod` smoke test, a forced cache rebuild, or a web request.
 
 This replaces only `KernelBootTest`'s successful boot and environment assertion for the non-debug `test`
 Kernel. It does not supersede the existing Unit-only coverage or the behavioral journeys retained under

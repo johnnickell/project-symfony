@@ -21,9 +21,9 @@ John approved this requirement area under [EPIC-00001](../epics/00001-EPIC.md) a
 single-TASK decomposition as [TASK-00008 — Align Behavioral Evidence and Symfony Diagnostics](../tasks/00008-TASK.md).
 This is a requirement TICKET, not an executable TASK or permission for bulk test deletion. `ready-for-agent`
 records decision-complete scope, not execution authority. [T-00010](00010-TICKET.md) is complete;
-[T-00011](00011-TICKET.md) established aligned presentation through completed TASK-00007. TASK-00008 is
-ready for planning handoff; the [Board](BOARD.md#now) gives the Build command. Execution authorization and
-checkout selection belong to Build setup, not planning.
+[T-00011](00011-TICKET.md) established aligned presentation through completed TASK-00007. Build has already
+selected the checkout and authorized implementation. See the [TASK record](../tasks/00008-TASK.md) for current
+status; the next step is independent review, not a new Build invocation.
 
 ## Scope
 
@@ -106,8 +106,7 @@ validators or test tooling. Composer dependencies and production package APIs re
 
 ## Completion Notes
 
-John accepted TASK-00008 as the complete implementation decomposition: contract-based test/fixture disposition,
-directly verified diagnostic equivalents for any wiring-only replacement, canonical-gate integration and retained
-behavior/coverage evidence. Its record exists; no tests have been retired, diagnostics installed, implementation
-started or acceptance claimed. T-00011/TASK-00007 is complete. EPIC-00001 decomposition is complete, not its
-implementation.
+At the decomposition checkpoint, John accepted TASK-00008 as the complete implementation scope: contract-based
+test/fixture disposition, directly verified diagnostic equivalents for any wiring-only replacement, canonical-gate
+integration and retained behavior/coverage evidence. That checkpoint created the TASK record; it did not start or
+accept implementation. T-00011/TASK-00007 is complete. EPIC-00001 decomposition is complete, not its implementation.
