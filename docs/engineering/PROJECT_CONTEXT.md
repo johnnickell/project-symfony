@@ -45,15 +45,17 @@ silent reuse of a different delivery's reports or repair allowance.
 
 ## Pi and workflow availability
 
-Use the already installed provider skills and harness. No repository-local `.pi/` tree or Jev enrollment is needed
-for ordinary native tools. Confirm capabilities from supplied metadata/settings; `next` and `build` are explicitly
+Use the installed provider skills and harness without copying them into this repository.
+Confirm capabilities from supplied metadata/settings; `next` and `build` are explicitly
 invoked skills and may intentionally be absent from automatic model selection. Skill installation does not grant
 execution, publication or release authority.
 
-Use native Pi for `/skill:next`, `/skill:build` and role selection. The legacy RPC `fight-terminal` client refuses
-`/skill:*` selectors; follow its native-session selection/resume procedure rather than bypassing that refusal.
-The optional deterministic script policy does not support ordinary unrestricted Build dispatch. Never disable an
-executor/policy to make a workflow run. Jev discovery is optional and is not shell or filesystem isolation.
+Select the workflow in native Pi.
+Check `fight_workflow_status` or `/fight-workflow` for the selected skill, effect, TASK, mode and bound checkout.
+Build requires the same TASK in default mode. When the checkout is unbound, pass the chosen registered checkout.
+For a selected Build TASK, use the installed provider’s `fight_build_stage` for each fresh role, including
+repairs and cleanup-only Land. If it is unavailable, report the missing capability and hold that stage.
+Keep the operator’s selected tool policy. If it prevents dispatch, report the conflict.
 
 `./bin/build` runs the local gate only. Explicit `/skill:build TASK-NNNNN` delegates Engineer → independent
 Review → applicable QA → Land under its documented authority, including non-force publication, but never merge,
@@ -62,6 +64,6 @@ publication requirements before dispatch. The default shared five-cycle repair b
 repairs together; resumes preserve consumed cycles, model pins, history and uncertain effects.
 
 Qualify the installed CLI, required hooks, models and tools before dispatch. Record versions as evidence, not Pi
-version equality gates. Full process restart may be needed after harness source changes; do not reinstall,
-reenroll or reset accounting as a compatibility shortcut. Native files/shell remain subject to actual user/OS
+version equality gates. Full process restart may be needed after harness source changes; do not reinstall or
+reset accounting as a compatibility shortcut. Native files/shell remain subject to actual user/OS
 permissions; workflow roles are responsibilities, not a sandbox.
