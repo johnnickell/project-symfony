@@ -10,7 +10,7 @@ merged/integrated and request no merge or historical requery. Planning and unrel
 <!-- planning:epics -->
 | Order | Record | Parent | Status | Blockers / gates | PR |
 | --- | --- | --- | --- | --- | --- |
-| — | [EPIC-00001 — Align Symfony Engineering Standards and Delivery](epics/00001-EPIC.md) | — | in-progress | — | — |
+| — | [EPIC-00001 — Align Symfony Engineering Standards and Delivery](epics/00001-EPIC.md) | — | done | — | — |
 | — | [EPIC-00002 — Remediate Symfony HttpFoundation CVE-2026-108082](epics/00002-EPIC.md) | — | done | — | — |
 | — | [EPIC-00003 — Qualify Symfony as a consumer of the shared account frontend](epics/00003-EPIC.md) | — | done | — | — |
 | — | [EPIC-00004 — Adopt Symfony Flex and local web diagnostics](epics/00004-EPIC.md) | — | in-progress | — | — |
@@ -49,8 +49,7 @@ and EPIC-00001's unfinished alignment planning, with no deployment authority imp
    T-00011 is complete: TASK-00007 is independently accepted with applicable QA passed and is published for
    human review/merge as [PR #25](https://github.com/johnnickell/project-symfony/pull/25).
    John also accepted [TASK-00008](tasks/00008-TASK.md)
-   as [T-00012](tickets/00012-TICKET.md)'s complete decomposition, without execution authority.
-   EPIC-00001 implementation remains unfinished.
+   as [T-00012](tickets/00012-TICKET.md)'s complete decomposition, without execution authority at that checkpoint.
 2. Follow the retained requirement dependencies for gate/coverage and existing presentation/testing alignment.
    Preserve exact Unit coverage and separate local/hosted evidence. This is unversioned foundation work, not
    release authority or the complete AccessControl starter handoff.
@@ -61,11 +60,10 @@ and EPIC-00001's unfinished alignment planning, with no deployment authority imp
 These are decomposition/closeout decisions, not executable TASKs. Parent requirements and real blockers remain
 visible while the [Work Board](tickets/BOARD.md) owns execution and the immediate human decision.
 
-EPIC-00001's requirement/TASK decomposition is complete. T-00011 is complete through TASK-00007, which is
-independently accepted with applicable QA passed and published for human review/merge as
-[PR #25](https://github.com/johnnickell/project-symfony/pull/25). T-00012 has accepted TASK-00008. The
-[Board](tickets/BOARD.md) shows current TASK status; checkout selection belongs to Build setup.
-No additional decomposition or parent-closeout decision is pending for this epic; implementation remains unfinished.
+No decomposition or parent-closeout decision remains for [EPIC-00001](epics/00001-EPIC.md).
+T-00011 is complete through TASK-00007, which was independently accepted with applicable QA passed and published
+for human review/merge as [PR #25](https://github.com/johnnickell/project-symfony/pull/25). The
+[Board](tickets/BOARD.md) shows current TASK status.
 The separate AccessControl [Wayfinder handoff](wayfinder/symfony-access-control-application-map.md#implementation-handoff)
 has been approved and recorded as [EPIC-00005 — Complete the local Symfony AccessControl starter](epics/00005-EPIC.md).
 Its five requirements have approved TASK plans. Decomposition is complete; use `/skill:next` for Board-based
@@ -82,4 +80,4 @@ The governed Symfony Starter Foundation is complete: T-00001 and T-00002 have su
 Three-level planning adoption is complete under [T-00008](tickets/00008-TICKET.md#explicit-closeout-review):
 TASK-00001 has independent acceptance, PR #14's implementation is merged, and the authorized lifecycle cutover is
 recorded. [T-00009](tickets/00009-TICKET.md) is also complete through [TASK-00002](tasks/00002-TASK.md).
-EPIC-00001 remains in progress for T-00011 and T-00012; this is not a release.
+[EPIC-00001](epics/00001-EPIC.md) is complete. This is not a release.
