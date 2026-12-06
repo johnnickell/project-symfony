@@ -7,13 +7,12 @@ and implementation, independent acceptance, QA, publication and merge separate.
 ## Routing
 
 [Lightweight routing](../../planning/CONVENTIONS.md#lightweight-work-routing) owns `next`: validate once without
-writes, read the Board/Wayfinder inventory/current handoffs, return all active TASKs or the first eligible ready
-TASK, and stop. Use capability metadata to confirm command availability; do not load every receiving workflow.
+writes, read the Board/Wayfinder inventory/current handoffs, return the TASK or human decision selected by the local routing rule, and stop. Use capability metadata to confirm command availability; do not load every receiving workflow.
 Provider `next`/`build` can be explicit-only skills. Local context supplies the historical Board path.
 
 | Evidence-backed state | Next owner/action |
 | --- | --- |
-| Authorized unimplemented work or confirmed repair | `/skill:build TASK-NNNNN`, preserving prior ledger/cycles; explicit implementation-only request uses Work |
+| Approved unstarted work selected by the routing rule, ongoing work or confirmed repair | `/skill:build TASK-NNNNN`, preserving prior ledger/cycles; explicit implementation-only request uses Work |
 | Committed implementation awaiting acceptance | `/skill:review TASK-NNNNN` in an independent session |
 | Accepted behavior without sufficient QA/applicability | `/skill:qa TASK-NNNNN` independently |
 | Accepted work with satisfied QA | `/skill:land TASK-NNNNN` within publication authority |
@@ -30,7 +29,8 @@ Use actual local IDs, including preserved `T-` requirements; never substitute a 
 
 [Planning conventions](../../planning/CONVENTIONS.md#readiness-completion-and-review) own status meanings, derived
 blocking, legacy authority and automatic parent completion. Scope approval alone is not execution authority.
-`ready-for-human` may mean authorization is missing or independent review is next; inspect its actual handoff.
+Use `ready-for-human` for an outstanding human decision or independent review. A settled TASK awaiting only
+its normal Build invocation stays `ready-for-agent`.
 Do not add a separate parent-closeout gate when terminal children already satisfy automatic completion.
 
 Canonical base `.runs/reviews/<TASK-ID>/review.md` and `.runs/qa/<TASK-ID>/qa.md` own independent current verdicts.
