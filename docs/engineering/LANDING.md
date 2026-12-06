@@ -37,8 +37,9 @@ before committing/publishing. Refresh views only for authorized metadata changes
 Use the local [PR template](../../.github/pull_request_template.md) and verify title `TASK-NNNNN — <TASK title>`,
 the bound target base, correct head branch and exact remote OID. Before reconciliation, pre-publication and
 final handoff resolve the live GitHub default against Symfony's `develop` policy and existing subject PR using
-the resolved provider's `.pi/skills/land/scripts/bind-target.py` with target `--root`, `--policy develop` and
-existing `--pr`/`--head`. Retain its observation and use the bound base throughout. Stale `origin/HEAD` is not
+the resolved provider's `bin/bind-land-target`. Pass the selected checkout as `--root` and Symfony's integration
+branch as `--policy develop`. When the subject PR exists, also pass its exact URL as `--pr` and its branch as
+`--head`. Retain the JSON observation and use the bound base throughout. Stale `origin/HEAD` is not
 authority; default/policy/PR conflicts require explicit owner disposition, not silent retargeting. Reuse the existing TASK PR; never create duplicates after
 an uncertain request. Mark the TASK `done`, refresh planning views and publish a non-draft PR. Mark an existing draft ready.
 Report hosted CI as observed and proceed immediately to guarded resource and worktree cleanup.
