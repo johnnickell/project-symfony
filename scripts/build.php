@@ -8,17 +8,31 @@ putenv('APP_SECRET=build-only-secret');
 /**
  * Runs a command without hiding its output or exit status
  */
-function runBuildCommand(array $command): void
+function runBuildCommand(array $command, bool $captureOutput = false): string
 {
-    $process = proc_open($command, [STDIN, STDOUT, STDERR], $pipes);
+    $process = proc_open($command, [STDIN, $captureOutput ? ['pipe', 'w'] : STDOUT, STDERR], $pipes);
     if (!is_resource($process)) {
         throw new RuntimeException('Unable to start ' . $command[0], 1);
+    }
+
+    $output = '';
+    if ($captureOutput) {
+        $output = stream_get_contents($pipes[1]);
+        fclose($pipes[1]);
+        if ($output !== false) {
+            fwrite(STDOUT, $output);
+        }
     }
 
     $exit = proc_close($process);
     if ($exit !== 0) {
         throw new RuntimeException('Command failed: ' . implode(' ', $command), $exit > 0 ? $exit : 1);
     }
+    if ($output === false) {
+        throw new RuntimeException('Unable to read command output: ' . implode(' ', $command));
+    }
+
+    return $output;
 }
 
 /**
@@ -59,6 +73,15 @@ runBuildPhase('PHP syntax', static function (): void {
     sort($files, SORT_STRING);
     foreach ($files as $file) {
         runBuildCommand([PHP_BINARY, '-l', $file]);
+    }
+});
+runBuildPhase('Symfony test kernel boot', static function (): void {
+    $output = runBuildCommand([
+        'env', 'APP_ENV=test', 'APP_DEBUG=0', PHP_BINARY, 'scripts/console.php',
+        'debug:container', '--parameter=kernel.environment', '--format=json', '--no-interaction', '--no-ansi',
+    ], captureOutput: true);
+    if ((json_decode($output, true, flags: JSON_THROW_ON_ERROR)['kernel.environment'] ?? null) !== 'test') {
+        throw new RuntimeException('Expected kernel.environment=test from the bare Symfony kernel');
     }
 });
 runBuildPhase('PHPCS', static function (): void {

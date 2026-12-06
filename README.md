@@ -191,9 +191,9 @@ Ordinary `./bin/down` in the primary checkout preserves the account volume; dele
 Fight Common and Fight AccessControl use released `^1.4` and `^0.11` Composer constraints, respectively.
 Installing AccessControl does not itself expose its capabilities as application endpoints. After explicit preparation,
 `./bin/build` validates planning on the host, then runs named, fail-fast PHP phases in Compose `api`: runtime/locked
-dependency readiness, strict Composer validation and platform requirements, PHP syntax, the installed `FightCommon`
-PHPCS standard, PHPStan, both Deptrac checks, Rector dry-run, exact Unit coverage, and Integration and Functional
-journeys. Each suite runs once; Unit evidence remains at `var/reports/coverage/unit/clover.xml` after the gate.
+dependency readiness, strict Composer validation and platform requirements, PHP syntax, a bare Symfony test-kernel
+boot diagnostic, the installed `FightCommon` PHPCS standard, PHPStan, both Deptrac checks, Rector dry-run, exact
+Unit coverage, and Integration and Functional journeys. Each suite runs once; Unit evidence remains at `var/reports/coverage/unit/clover.xml` after the gate.
 Hosted CI explicitly prepares and uses this same gate against the source head, not a parallel pipeline.
 
 The Symfony adapter boundary lives under `src/Adapter/`. `public/index.php` wraps `App\Adapter\Kernel` with
