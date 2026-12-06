@@ -10,6 +10,7 @@ Packagist publication, template enablement, or create-project distribution.
 ## Local development
 
 ```sh
+if [ ! -e .env ]; then cp -n .env.example .env; fi
 ./bin/prepare                      # Explicit startup, locked install and readiness checks
 ./bin/phpunit --testsuite Unit     # Focused iteration, not the complete gate
 ./bin/build
@@ -34,6 +35,30 @@ services and recreates them in the background, waiting for FPM process health. U
 `./bin/doctor` to inspect an already-prepared service without installing anything, and `./bin/down` to stop only the
 selected stack, preserving volumes. All preparation steps propagate failure. See
 [Build guidance](docs/engineering/BUILD.md#preparation-and-isolation) for worktrees, resources and diagnosis.
+
+### Environment and local diagnostics
+
+Both the web entrypoint and the bare Symfony Console use Symfony Runtime and Dotenv. If `.env` is missing,
+copy `.env.example` as above and retry; the example is not loaded automatically. Keep `.env` and optional
+`.env.local` checkout-local and secret-free. For example, set `APP_NAME=My Local Starter` in `.env.local` to
+choose a local name. `APP_ENV` defaults to `dev`; `APP_DEBUG` defaults to on outside `prod`.
+
+Symfony uses process or server settings first, then dotenv values. It starts with `.env` and overlays
+`.env.local` (not in `test`), then `.env.<environment>` and `.env.<environment>.local` when present. The
+Compose wrappers do not inject these files into PHP's environment. Compose separately gives host-shell values
+priority for interpolation (`APP_UID`, `APP_GID`, `HTTP_PORT`); in the main checkout it also reads `.env`, but
+not `.env.local`. Isolated worktrees use no Compose env file and get their own dynamic loopback HTTP port.
+The [account setup](docs/engineering/LOCAL_ACCOUNT.md#prepare-the-account-services) describes MySQL's fixed
+name, user, service host and password-file wiring. Keep account passwords and keys under `var/account/`, never
+in either dotenv file. Symfony does not need a framework secret for startup; if an integration needs
+`APP_SECRET`, supply it securely through the runtime environment, not in dotenv.
+
+Open `/` in local debug `dev` and follow the Web Debug Toolbar link to the profiler. The dev-only integration
+keeps timing and memory for the homepage, not request/response details, logs, SQL, commands, API traffic or the
+other workspace routes. `prod` has neither the toolbar nor the profiler routes. Use the normal local runtime
+for diagnostics, not a public listener. Flex records official recipe versions in `symfony.lock`; the starter
+keeps its existing PHP configuration, wrappers, API boundary and private MySQL/Mailpit rather than using
+recipe-generated bootstrap, Compose database or mail settings.
 
 ### PHP security rebuild
 

@@ -26,6 +26,7 @@ jobs:
           printf 'APP_UID=%s\nAPP_GID=%s\n' "$APP_UID" "$APP_GID" >> "$GITHUB_ENV"
           id
           stat -c '%u:%g %a %n' .
+          cp -n .env.example .env
           ./bin/prepare
       - name: Canonical gate
         run: ./bin/build

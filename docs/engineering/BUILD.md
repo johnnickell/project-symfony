@@ -8,6 +8,7 @@ iteration; they do not replace it. A successful gate is not independent Review, 
 Use repository-owned wrappers, not host PHP/Composer or a sibling vendor directory:
 
 ```sh
+if [ ! -e .env ]; then cp -n .env.example .env; fi
 ./bin/prepare
 ./bin/doctor                       # Readiness only; no install or rebuild
 ./bin/phpunit --testsuite Unit --coverage-clover var/reports/coverage/unit/clover.xml

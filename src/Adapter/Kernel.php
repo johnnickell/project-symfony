@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Adapter;
 
 use App\Adapter\DependencyInjection\LazyMessagingServiceVisibilityCompilerPass;
+use App\Adapter\Homepage\HomeProfilerRequestMatcher;
 use Fight\Common\Adapter\ServiceContainer\Symfony\CommandFilterCompilerPass;
 use Fight\Common\Adapter\ServiceContainer\Symfony\CommandHandlerCompilerPass;
 use Fight\Common\Adapter\ServiceContainer\Symfony\EventSubscriberCompilerPass;
@@ -17,9 +18,11 @@ use Fight\Common\Application\Messaging\Event\EventSubscriber;
 use Fight\Common\Application\Messaging\Query\QueryFilter;
 use Fight\Common\Application\Messaging\Query\QueryHandler;
 use Fight\Common\Application\Templating\TemplateHelper;
+use Symfony\Component\DependencyInjection\Compiler\CompilerPassInterface;
 use Symfony\Component\DependencyInjection\Compiler\PassConfig;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
+use Symfony\Component\DependencyInjection\Reference;
 use Symfony\Component\HttpKernel\Kernel as BaseKernel;
 
 /**
@@ -93,5 +96,26 @@ final class Kernel extends BaseKernel
         $container->addCompilerPass(new QueryFilterCompilerPass());
         $container->addCompilerPass(new QueryHandlerCompilerPass());
         $container->addCompilerPass(new TemplateHelperCompilerPass());
+
+        if ($this->environment === 'dev') {
+            $container->addCompilerPass(new class implements CompilerPassInterface {
+                /**
+                 * Keeps local profiling on the homepage and limits it to timing and memory
+                 */
+                public function process(ContainerBuilder $container): void
+                {
+                    $container->register(HomeProfilerRequestMatcher::class, HomeProfilerRequestMatcher::class);
+                    $container->getDefinition('profiler_listener')
+                        ->replaceArgument(2, new Reference(HomeProfilerRequestMatcher::class));
+                    $container->removeDefinition('console_profiler_listener');
+                    foreach (array_keys($container->findTaggedServiceIds('data_collector')) as $id) {
+                        if (!in_array($id, ['data_collector.time', 'data_collector.memory'], true)) {
+                            $container->getDefinition($id)->clearTag('data_collector')
+                                ->clearTag('kernel.event_subscriber')->clearTag('kernel.event_listener');
+                        }
+                    }
+                }
+            });
+        }
     }
 }
