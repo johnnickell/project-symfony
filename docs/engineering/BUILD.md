@@ -90,17 +90,48 @@ fail-fast phases with inherited tool output:
 1. Prepared runtime and locked dependencies (the same capability inspection used by doctor).
 2. Strict, noninteractive Composer validation, then actual platform requirements.
 3. PHP syntax for `config/`, `public/`, `scripts/` and `src/`.
-4. Installed Fight Common PHPCS, PHPStan without progress, Deptrac with fail-on-uncovered/report-uncovered/
+4. Symfony test kernel boot, using the direct diagnostic below.
+5. Installed Fight Common PHPCS, PHPStan without progress, Deptrac with fail-on-uncovered/report-uncovered/
    report-skipped, then Deptrac unassigned without cache.
-5. Rector dry-run for `src/` and `tests/`, without progress.
-6. Unit once, generating a fresh distinct Clover artifact; exact Unit coverage validation.
-7. Integration once, then Functional once, both without coverage so they cannot overwrite Unit evidence.
+6. Rector dry-run for `src/` and `tests/`, without progress.
+7. Unit once, generating a fresh distinct Clover artifact; exact Unit coverage validation.
+8. Integration once, then Functional once, both without coverage so they cannot overwrite Unit evidence.
 
 All three suites retain `--fail-on-skipped --fail-on-notice --fail-on-warning`. No focused wrapper is called to
 add a second suite pass. Caches live in `var/cache/<tool>`; reports live in `var/reports/`. The gate performs no
 image build/pull, dependency installation/update or implicit preparation. T-00010 replaces only T-00007's
 per-build ephemeral-image/install mechanics and shared Clover overwrite behavior, not its checks or stronger
 coverage contract. The historical completion records remain unchanged.
+
+## Symfony boot diagnostic and retained contracts
+
+Run the gate's boot diagnostic by itself in the prepared PHP service:
+
+```sh
+./bin/exec php scripts/check-test-kernel.php
+```
+
+Expect exit `0` and `Non-debug Symfony test kernel booted: kernel.environment=test`. The diagnostic constructs
+and boots the bare Kernel with `test` and debug off, regardless of the service's `APP_ENV` and `APP_DEBUG`
+defaults. It reads the parameter from that Kernel's running container, not the separate inspection builder
+used by `debug:container`. The gate prints the diagnostic's output and stops on a nonzero exit. A boot or
+parameter lookup error reports the exception type; a wrong value reports the expected setting without dumping
+the container. Inspect the `test` configuration and cached container when troubleshooting. This is not a `dev`
+or `prod` smoke test, a forced cache rebuild, or a web request.
+
+This replaces only `KernelBootTest`'s successful boot and environment assertion for the non-debug `test`
+Kernel. It does not supersede the existing Unit-only coverage or the behavioral journeys retained under
+[T-00003](../../planning/tickets/00003-TICKET.md) and [T-00007](../../planning/tickets/00007-TICKET.md):
+
+- **Unit:** Keep owned adapter behavior here, including configured homepage presentation and rendering failures,
+  and the compiler pass that makes only the intended lazy messaging services public. The account adapter units
+  protect their existing mapping, admission, storage and delivery contracts without starting account services.
+- **Integration:** Keep the debug `test` Kernel journeys that exercise real synchronous command/query filters and
+  handlers, event subscribers, serialized in-memory command/event dispatch, and template helper registration
+  against the configured engine. Successful boot alone proves none of these outcomes.
+- **Functional:** Keep homepage routing and escaped HTML, direct account-shell entry, and the real web factory's
+  JSON decoding and JSend response through the test-only POST route. The bare console Kernel does not use
+  that front-controller middleware. These in-process requests do not prove a browser or FPM journey.
 
 ## Coverage evidence
 

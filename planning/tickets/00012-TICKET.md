@@ -2,7 +2,7 @@
 id: T-00012
 epic: EPIC-00001
 title: Align Behavioral Tests and Framework Diagnostics
-status: ready-for-agent
+status: done
 blocked_by: T-00010,T-00011
 approved: yes
 ---
@@ -19,11 +19,10 @@ behavior or exact Unit coverage.
 
 John approved this requirement area under [EPIC-00001](../epics/00001-EPIC.md) and accepted its complete
 single-TASK decomposition as [TASK-00008 — Align Behavioral Evidence and Symfony Diagnostics](../tasks/00008-TASK.md).
-This is a requirement TICKET, not an executable TASK or permission for bulk test deletion. `ready-for-agent`
-records decision-complete scope, not execution authority. [T-00010](00010-TICKET.md) is complete;
-[T-00011](00011-TICKET.md) established aligned presentation through completed TASK-00007. TASK-00008 is
-ready for planning handoff; the [Board](BOARD.md#now) gives the Build command. Execution authorization and
-checkout selection belong to Build setup, not planning.
+This is a requirement TICKET, not an executable TASK or permission for bulk test deletion.
+[T-00010](00010-TICKET.md) is complete; [T-00011](00011-TICKET.md) established aligned presentation through
+completed TASK-00007. A later Build invocation selected the checkout and authorized implementation.
+See the [TASK record](../tasks/00008-TASK.md) for completion status and verification.
 
 ## Scope
 
@@ -101,13 +100,12 @@ validators or test tooling. Composer dependencies and production package APIs re
 <!-- planning:children -->
 | Order | Record | Parent | Status | Blockers / gates | PR |
 | --- | --- | --- | --- | --- | --- |
-| 8 | [TASK-00008 — Align Behavioral Evidence and Symfony Diagnostics](../tasks/00008-TASK.md) | [T-00012 — Align Behavioral Tests and Framework Diagnostics](00012-TICKET.md) | ready-for-agent | [TASK-00007 — Align Homepage Presentation and Owned PHP Conventions](../tasks/00007-TASK.md); execution authorization missing | — |
+| 8 | [TASK-00008 — Align Behavioral Evidence and Symfony Diagnostics](../tasks/00008-TASK.md) | [T-00012 — Align Behavioral Tests and Framework Diagnostics](00012-TICKET.md) | done | [TASK-00007 — Align Homepage Presentation and Owned PHP Conventions](../tasks/00007-TASK.md) | https://github.com/johnnickell/project-symfony/pull/46 |
 <!-- /planning:children -->
 
 ## Completion Notes
 
-John accepted TASK-00008 as the complete implementation decomposition: contract-based test/fixture disposition,
-directly verified diagnostic equivalents for any wiring-only replacement, canonical-gate integration and retained
-behavior/coverage evidence. Its record exists; no tests have been retired, diagnostics installed, implementation
-started or acceptance claimed. T-00011/TASK-00007 is complete. EPIC-00001 decomposition is complete, not its
-implementation.
+At the decomposition checkpoint, John accepted TASK-00008 as the complete implementation scope: contract-based
+test/fixture disposition, directly verified diagnostic equivalents for any wiring-only replacement, canonical-gate
+integration and retained behavior/coverage evidence. That checkpoint created the TASK record; it did not start or
+accept implementation. T-00011/TASK-00007 was already complete at that checkpoint.

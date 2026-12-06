@@ -91,6 +91,8 @@ Do not add product tests of tools, wrappers, planning, CI, configuration, static
 migrations or test infrastructure. Validate these directly with owning commands; never seed invalid source to
 prove a tool catches it. Existing tests need individual contract-based disposition and verified equivalent
 replacement before removal. Owned compiler-pass visibility behavior is not automatically disposable wiring.
+See [retained contracts and the Symfony boot diagnostic](BUILD.md#symfony-boot-diagnostic-and-retained-contracts)
+for the current split between behavior suites and direct wiring evidence.
 
 **Exact 100% Unit-only owned-production statement coverage remains mandatory.** Report covered/total statements,
 driver, metadata, exclusions, warnings and actual gaps. The current source denominator is `src/` excluding only

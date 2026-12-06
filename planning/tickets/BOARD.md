@@ -24,8 +24,7 @@ Do not start a second TASK because its ID sorts earlier.
 
 ## Now
 
-**Next: `/skill:build TASK-00008`** — [Align Behavioral Evidence and Symfony Diagnostics](../tasks/00008-TASK.md).
-The scope is approved and TASK-00007 is complete. Run Build to give the go-ahead and choose the checkout during setup.
+No additional TASK is selected. See the generated sections below for current TASK status.
 
 Current delivery reconciliation (2026-10-26): PRs #15, #19, #20, #21, #22, #23 and #25 are verified MERGED into
 `develop` and integrated in base `89bc37b067efb3743bc4220adbfb5e99b6839615`. No merge action remains for these
@@ -60,10 +59,8 @@ accepted with applicable QA passed and published for human review/merge as
 [PR #25](https://github.com/johnnickell/project-symfony/pull/25).
 John also accepted [T-00012](00012-TICKET.md)'s complete single-TASK decomposition:
 [TASK-00008 — Align Behavioral Evidence and Symfony Diagnostics](../tasks/00008-TASK.md).
-TASK-00008 has not started; use the current command under **Now** to start Build setup.
-EPIC-00001's requirement/TASK decomposition is complete. Use `/skill:next` for Board-based selection, not more
-decomposition of these requirements. This does not complete the epic's implementation or the separate AccessControl
-Wayfinder handoff.
+That decomposition approval did not grant execution authority.
+That completed EPIC-00001's decomposition, not its implementation or the separate AccessControl Wayfinder handoff.
 
 John approved the standalone PHP security-repair scope and creation of
 [TASK-00003 — Require Patched PHP Runtimes](../tasks/00003-TASK.md). The selected isolated worktree is
@@ -111,7 +108,6 @@ approved scope.
 <!-- planning:waiting -->
 | Order | Record | Parent | Status | Blockers / gates | PR |
 | --- | --- | --- | --- | --- | --- |
-| 8 | [TASK-00008 — Align Behavioral Evidence and Symfony Diagnostics](../tasks/00008-TASK.md) | [T-00012 — Align Behavioral Tests and Framework Diagnostics](00012-TICKET.md) | ready-for-agent | [TASK-00007 — Align Homepage Presentation and Owned PHP Conventions](../tasks/00007-TASK.md); execution authorization missing | — |
 | 10 | [TASK-00010 — Adopt Symfony Flex and safe local web diagnostics](../tasks/00010-TASK.md) | [TICKET-00015 — Adopt standard Symfony setup and safe local web diagnostics](00015-TICKET.md) | ready-for-agent | —; execution authorization missing | — |
 | 11 | [TASK-00011 — Move the React workspace to client/](../tasks/00011-TASK.md) | [TICKET-00015 — Adopt standard Symfony setup and safe local web diagnostics](00015-TICKET.md) | ready-for-agent | —; execution authorization missing | — |
 | 14 | [TASK-00014 — Move the database layout without replaying migrations](../tasks/00014-TASK.md) | [TICKET-00016 — Prepare the isolated local runtime and database layout](00016-TICKET.md) | ready-for-agent | —; execution authorization missing; unfinished TICKET-00015 | — |
@@ -161,6 +157,7 @@ approved scope.
 | 5 | [TASK-00005 — Prepare the Compose PHP Service for Reusable Verification](../tasks/00005-TASK.md) | [T-00010 — Establish Reusable Local and Hosted Verification](00010-TICKET.md) | done | — | https://github.com/johnnickell/project-symfony/pull/22 |
 | 6 | [TASK-00006 — Run One Reusable Local and Hosted Gate with Durable Unit Coverage](../tasks/00006-TASK.md) | [T-00010 — Establish Reusable Local and Hosted Verification](00010-TICKET.md) | done | [TASK-00005 — Prepare the Compose PHP Service for Reusable Verification](../tasks/00005-TASK.md) | https://github.com/johnnickell/project-symfony/pull/23 |
 | 7 | [TASK-00007 — Align Homepage Presentation and Owned PHP Conventions](../tasks/00007-TASK.md) | [T-00011 — Align Owned PHP and Homepage Presentation](00011-TICKET.md) | done | — | https://github.com/johnnickell/project-symfony/pull/25 |
+| 8 | [TASK-00008 — Align Behavioral Evidence and Symfony Diagnostics](../tasks/00008-TASK.md) | [T-00012 — Align Behavioral Tests and Framework Diagnostics](00012-TICKET.md) | done | [TASK-00007 — Align Homepage Presentation and Owned PHP Conventions](../tasks/00007-TASK.md) | https://github.com/johnnickell/project-symfony/pull/46 |
 | — | [TASK-00003 — Require Patched PHP Runtimes](../tasks/00003-TASK.md) | — | done | — | https://github.com/johnnickell/project-symfony/pull/20 |
 | — | [TASK-00009 — Integrate the packed shared account frontend with Symfony](../tasks/00009-TASK.md) | [TICKET-00014 — Run the shared account and administration UI against Symfony](00014-TICKET.md) | done | — | https://github.com/johnnickell/project-symfony/pull/40 |
 | — | [TASK-00012 — Separate planning readiness from execution authorization](../tasks/00012-TASK.md) | — | done | — | https://github.com/johnnickell/project-symfony/pull/44 |
