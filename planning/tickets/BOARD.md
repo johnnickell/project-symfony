@@ -19,7 +19,7 @@ Active lifecycle: approved, authorized TASKs form the execution frontier.
 
 Return the human decision under **Now** and the current **Active Work** TASK; if none is active, return the first
 eligible TASK under **Ready Frontier**. If neither section has work, follow the
-[Build recommendation rule](../CONVENTIONS.md#lightweight-work-routing) for the decision under **Now**.
+[Build recommendation rule](../CONVENTIONS.md#lightweight-work-routing) using **Now** and ordered **Waiting** rows.
 Do not start a second TASK because its ID sorts earlier.
 
 ## Now

@@ -26,7 +26,8 @@ execution authority.
 ## Scope
 
 - In scope: owned boundaries, package assumptions, documentation, and precise supersession.
-- Out of scope: unrelated behavior and separately authorized effects.
+- Out of scope: name the excluded action and its object, such as releasing the starter package. An explicit
+  Build includes a ready PR after independent acceptance. Record a local-only limit when the maintainer sets one.
 
 ## Use cases and contracts
 

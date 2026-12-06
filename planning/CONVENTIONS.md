@@ -9,16 +9,15 @@ still apply when the selected workflow is invoked.
 1. Run the documented read-only planning validator once when available. Failure stops selection with the
    actual error and planning-owner handoff; do not refresh views. Without a validator, disclose that limitation
    and check selected record metadata against the authored Board; do not claim generated freshness.
-2. Read only the Board's current human decision, active work, and (if no active work) first ready entry.
-   Use local section names and authoritative order. Return all active TASKs, not a new winner. Inspect selected
-   TASK metadata and its current handoff, plus blocker metadata only as needed. If neither section has work,
-   and **Now** names one approved, unstarted TASK whose prerequisites are complete and whose only remaining
-   setup is the operator's go-ahead and checkout choice, lead with `Next: /skill:build TASK-NNNNN` using its
-   actual ID. This recommends a human action; it does not move the TASK into the executable queue. The
-   operator's explicit Build invocation is the go-ahead. Build resolves the checkout during setup; execution
-   still requires recording the authorization and checkout and checking prerequisites before work starts.
-   Do not ask for a separate go-ahead or checkout in the routing reply. If scope, prerequisites, or the Board's
-   choice are unclear, name the missing input instead of guessing. Never infer acceptance from `done`.
+2. Read the current decision under **Now**. Return all **Active Work** TASKs, otherwise the first **Ready
+   Frontier** row in Board order. When both sections are empty, honor an explicit priority or hold in **Now**.
+   Otherwise read **Waiting** in Board order and recommend the first approved, unstarted `ready-for-agent` TASK
+   whose sole gate is `execution authorization missing`. Check its scope and prerequisites against the record.
+   A neutral or empty **Now** needs no separate nomination. For an eligible choice, lead with
+   `Next: /skill:build TASK-NNNNN` using the actual ID. If a named choice is blocked, or no TASK qualifies,
+   report the specific dependency or decision. The recommendation leaves the Board and authorization untouched.
+   Invoking Build gives the go-ahead. Build resolves the checkout, records authorization and verifies prerequisites
+   before work starts.
 3. Read the Wayfinder index's map-status/frontier inventory. Closed or decision-complete maps need no historical
    reread. For active/open maps, read only current frontier and decision/dependency status or explicit external
    prerequisite evidence needed for availability. Unknown state or an absent frontier needs its owner's input.
@@ -185,7 +184,7 @@ judgment, independent review, or external action is still needed beyond the norm
 
 Blocking is derived, never a stored status. A TASK can be `ready-for-agent` with `authorized: no`; it appears
 under **Waiting**, not **Ready Frontier**. An unapproved parent, closed parent, unfinished requirement/TASK blocker,
-missing execution authority, or pending general cutover prevents TASK selection. The validator rejects `in-progress`
+missing execution authority, or pending general cutover prevents execution. The validator rejects `in-progress`
 TASKs with unresolved gates. Before starting work, explicitly select the checkout and obtain execution authorization.
 Requirements themselves never enter the execution frontier.
 
@@ -212,7 +211,7 @@ now projects TASK execution, not requirement priority. Do not create a competing
 
 For an unqualified "What's next?", return the authored **Now** human decision and the current **Active Work** TASK;
 if none is active, return the first eligible TASK in **Ready Frontier**. If none is eligible, say so and apply the
-[Build recommendation rule](#lightweight-work-routing) to the current decision under **Now**. Do not start a
+[Build recommendation rule](#lightweight-work-routing) using **Now** and ordered **Waiting** rows. Do not start a
 second TASK merely because its order/ID sorts earlier. Waiting, human, information, triage, and closed sections
 are generated from TASK metadata. A separate legacy section keeps T-00004 visible without turning it into a TASK.
 

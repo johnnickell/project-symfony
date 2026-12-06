@@ -6,6 +6,7 @@ For “What's next?”, `next`, or an unqualified `/ask-matt`, go straight to th
 [Board](planning/tickets/BOARD.md), before general orientation. Follow
 [lightweight routing](planning/CONVENTIONS.md#lightweight-work-routing): run the read-only planning validator once,
 read the current human decision and all active TASKs, otherwise the first executable ready TASK in Board order.
+When both queues are empty, apply the linked routing rule to Waiting.
 Use the [Wayfinder inventory](planning/wayfinder/README.md) and current planning handoffs; do not infer completed
 decomposition from closed maps or child counts. Recommend and stop. Historical publication checkpoints do not
 create current merge actions or recurring post-merge planning work. Full execution guidance loads only when invoked.

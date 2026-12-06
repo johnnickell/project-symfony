@@ -10,8 +10,8 @@ For `next`, “What's next?” or an unqualified `/ask-matt`, read the routing e
 [lightweight routing](../../planning/CONVENTIONS.md#lightweight-work-routing). The sole Board remains
 [planning/tickets/BOARD.md](../../planning/tickets/BOARD.md), not the provider's `planning/tasks/BOARD.md`.
 Use local section names, status vocabulary, Wayfinder inventory and current handoffs. Apply the local Build
-recommendation rule to **Now** when the executable queue is empty; that recommendation is not permission to
-start work. Do not load full execution context merely to recommend.
+recommendation rule to **Now** and **Waiting** when the executable queue is empty. Build records the operator's
+selection during setup. Do not load full execution context merely to recommend.
 
 ## Execution and substantive planning context
 
