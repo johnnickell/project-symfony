@@ -40,7 +40,7 @@ selected stack, preserving volumes. All preparation steps propagate failure. See
 
 Both the web entrypoint and the bare Symfony Console use Symfony Runtime and Dotenv. If `.env` is missing,
 copy `.env.example` as above and retry; the example is not loaded automatically. Keep `.env` and optional
-`.env.local` checkout-local and secret-free. For example, set `APP_NAME=My Local Starter` in `.env.local` to
+`.env.local` checkout-local and secret-free. For example, set `APP_NAME="My Local Starter"` in `.env.local` to
 choose a local name. `APP_ENV` defaults to `dev`; `APP_DEBUG` defaults to on outside `prod`.
 
 Symfony uses process or server settings first, then dotenv values. It starts with `.env` and overlays
