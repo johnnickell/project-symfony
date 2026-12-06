@@ -117,8 +117,12 @@ def guard(root, checkout, project):
         if labels.get('com.docker.compose.project') != project:
             continue
         require(labels.get('io.fight.checkout') == str(checkout), 'Unknown/foreign project container; retain it')
-        require(all(Path(m['Source']).resolve() == checkout for m in container['Mounts']
-                    if m['Type'] == 'bind' and m['Destination'] == '/app'), 'Project container mounts another checkout')
+        source_mounts = {'/app': checkout, '/app/public': checkout / 'public'}
+        for mount in container['Mounts']:
+            target = mount['Destination']
+            if mount['Type'] == 'bind' and target in source_mounts:
+                require(Path(mount['Source']).resolve() == source_mounts[target],
+                        'Project container mounts another checkout')
         owned.add(container['Id'])
     for kind in ('volumes', 'networks'):
         for resource in native_ids(root, kind, project):
