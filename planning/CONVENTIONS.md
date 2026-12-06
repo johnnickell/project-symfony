@@ -11,8 +11,14 @@ still apply when the selected workflow is invoked.
    and check selected record metadata against the authored Board; do not claim generated freshness.
 2. Read only the Board's current human decision, active work, and (if no active work) first ready entry.
    Use local section names and authoritative order. Return all active TASKs, not a new winner. Inspect selected
-   TASK metadata and its current handoff, plus blocker metadata only as needed. An unresolved contradiction
-   is a named input gap, not permission to audit every record or infer acceptance from `done`.
+   TASK metadata and its current handoff, plus blocker metadata only as needed. If neither section has work,
+   and **Now** names one approved, unstarted TASK whose prerequisites are complete and whose only remaining
+   setup is the operator's go-ahead and checkout choice, lead with `Next: /skill:build TASK-NNNNN` using its
+   actual ID. This recommends a human action; it does not move the TASK into the executable queue. The
+   operator's explicit Build invocation is the go-ahead. Build resolves the checkout during setup; execution
+   still requires recording the authorization and checkout and checking prerequisites before work starts.
+   Do not ask for a separate go-ahead or checkout in the routing reply. If scope, prerequisites, or the Board's
+   choice are unclear, name the missing input instead of guessing. Never infer acceptance from `done`.
 3. Read the Wayfinder index's map-status/frontier inventory. Closed or decision-complete maps need no historical
    reread. For active/open maps, read only current frontier and decision/dependency status or explicit external
    prerequisite evidence needed for availability. Unknown state or an absent frontier needs its owner's input.
@@ -173,6 +179,10 @@ unknown references, duplicate identities/numbers, or wrong parent types are acce
 | `done` | Accepted outcome and required verification are complete |
 | `wontfix` | Explicitly closed without delivering the outcome |
 
+When planning settles a TASK's scope, record it as `ready-for-agent`. Do not require an execution checkout or
+worktree to finish planning; choose it during Work or Build setup. Use `ready-for-human` only when a human
+judgment, independent review, or external action is still needed beyond the normal start command.
+
 Blocking is derived, never a stored status. A TASK can be `ready-for-agent` with `authorized: no`; it appears
 under **Waiting**, not **Ready Frontier**. An unapproved parent, closed parent, unfinished requirement/TASK blocker,
 missing execution authority, or pending general cutover prevents TASK selection. The validator rejects `in-progress`
@@ -201,8 +211,9 @@ hosted success, PR publication, merge, release, or deployment.
 now projects TASK execution, not requirement priority. Do not create a competing `tasks/BOARD.md`.
 
 For an unqualified "What's next?", return the authored **Now** human decision and the current **Active Work** TASK;
-if none is active, return the first eligible TASK in **Ready Frontier**. If none is eligible, say so. Do not start
-a second TASK merely because its order/ID sorts earlier. Waiting, human, information, triage, and closed sections
+if none is active, return the first eligible TASK in **Ready Frontier**. If none is eligible, say so and apply the
+[Build recommendation rule](#lightweight-work-routing) to the current decision under **Now**. Do not start a
+second TASK merely because its order/ID sorts earlier. Waiting, human, information, triage, and closed sections
 are generated from TASK metadata. A separate legacy section keeps T-00004 visible without turning it into a TASK.
 
 Generated `<!-- planning:NAME -->` / `<!-- /planning:NAME -->` sections include Board rows, live and archive indexes,

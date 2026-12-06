@@ -4,8 +4,7 @@
     "./bin/.build-full"
   ],
   "outputs": [
-    "var/reports/coverage/unit",
-    "config/reference.php"
+    "var/reports/coverage/unit"
   ],
   "directories": [
     "var/cache"

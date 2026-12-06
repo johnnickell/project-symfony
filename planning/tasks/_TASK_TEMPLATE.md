@@ -20,6 +20,8 @@ verification:
 Describe one independently reviewable outcome, normally one PR. Link the accepted requirement and EPIC; only
 small standalone bugs/chores may omit the parent. Follow [CONVENTIONS.md](../CONVENTIONS.md). Before verified cutover,
 only TASK-00001 may execute under the explicit bootstrap exception; template availability is not authority.
+When scope is accepted, set `status: ready-for-agent` without choosing an implementation checkout or granting
+execution authority.
 
 ## Scope
 
@@ -52,8 +54,9 @@ tooling tests or invalid fixtures. Record actual counts, warnings, limitations, 
 
 ## Coordination
 
-Name dependencies, selected checkout/worktree, feature branch/base, and explicit execution authority. Keep SUBTASK
-coordination under ignored `.runs/tasks/<TASK-ID>/runs/<run-id>/`; the TASK retains the complete outcome.
+Name dependencies during planning. Record the selected checkout/worktree, feature branch/base, and explicit
+execution authority during Work or Build setup, before implementation. Keep SUBTASK coordination under ignored
+`.runs/tasks/<TASK-ID>/runs/<run-id>/`; the TASK retains the complete outcome.
 
 ## Completion notes
 
