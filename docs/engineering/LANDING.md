@@ -24,9 +24,11 @@ completion/PR metadata and generated views, not requirements or implementation c
 verify the exact published PR head and ready state for B. Hosted checks govern merge.
 
 Keep full acceptance, bridge and delivery evidence in canonical ignored reports and task runs; no new tracked
-acceptance narratives. Minimal authorized status changes obey current planning validation. Where evidence metadata is needed, use an
-existing durable reference or an authorized HTTPS report location; never make a clean clone depend on a link to
-an ignored local file. Terminal updates roll up eligible parents automatically. If required tracked evidence fields cannot be satisfied without prohibited
+acceptance narratives. Follow the [TASK evidence conventions](../../planning/CONVENTIONS.md)
+for tracked metadata. Once the subject PR exists, its body or a stable comment can serve as `review_evidence`
+when it accurately identifies the canonical independent verdict, the reviewed commit, and any reconciliation
+to the delivered head. Verify the published text against the canonical report before recording its URL.
+Use the PR's verification results or the exact successful build run for `verification`. Terminal updates roll up eligible parents automatically. If required tracked evidence fields cannot be satisfied without prohibited
 new narratives or unavailable references, keep status pending and request the specific owner decision. This is
 not authorization to remove validators or migrate planning storage.
 
