@@ -34,7 +34,8 @@ def selected(root, selector=None, main=False, removed=False):
 def compose(root, selector=None, main=False):
     safe, checkout, project, entry, isolated = selected(root, selector, main)
     require(checkout.is_dir(), 'Selected source is absent')
-    guard(safe, checkout, project)
+    containers = guard(safe, checkout, project)
+    require_owned_images(safe, checkout, project, containers)
     for relative in ('vendor', 'var', 'client/node_modules', 'public/dist'):
         base = checkout / relative
         require(not base.is_symlink() and (not base.exists() or base.is_dir()), 'Mutable tree must belong to this checkout: ' + relative)
@@ -69,6 +70,7 @@ def compose(root, selector=None, main=False):
         settings = {'labels': {'io.fight.checkout': str(checkout)}}
         if value.get('build'):
             settings['image'] = project + '-' + name
+            settings['build'] = {'labels': {'io.fight.checkout': str(checkout)}}
         mounts = []
         for mount in value.get('volumes', []):
             if mount['type'] == 'bind':
@@ -154,11 +156,52 @@ def guard(root, checkout, project):
                 require(not any(c['Id'] not in owned and any(n.get('NetworkID') == value['Id']
                         for n in c['NetworkSettings']['Networks'].values()) for c in containers),
                         'Network has a foreign/stopped consumer')
+    return containers
 
 
-def image_tags(root, project):
-    expected = {project + '-' + role + ':latest' for role in configuration(root).get('images', [])}
-    return expected & set(text(['docker', 'image', 'ls', '--format', '{{.Repository}}:{{.Tag}}'], root).splitlines())
+def project_images(root, project=None):
+    roles = configuration(root).get('images', [])
+    tags = {}
+    for tag in text(['docker', 'image', 'ls', '--format', '{{.Repository}}:{{.Tag}}'], root).splitlines():
+        name, _, role = tag.removesuffix(':latest').rpartition('-')
+        if role in roles and tag.endswith(':latest') and (project is None or name == project):
+            tags[tag] = name
+    if not tags:
+        return []
+    images = query(['docker', 'image', 'inspect', *tags], root)
+    require(len(images) == len(tags) and all(tag in (image.get('RepoTags') or []) for tag, image in zip(tags, images)),
+            'Docker image tags changed during inspection; retain them')
+    return [(tag, name, image) for (tag, name), image in zip(tags.items(), images)]
+
+
+def image_owners(image, project, containers):
+    labels = image['Config'].get('Labels') or {}
+    if labels.get('com.docker.compose.project') != project:
+        return set()
+    if labels.get('io.fight.checkout'):
+        return {labels['io.fight.checkout']}
+    # Legacy builds can be traced while a same-project container still uses the exact image.
+    owners = set()
+    for container in containers:
+        native = container['Config'].get('Labels') or {}
+        if container['Image'] != image['Id'] or native.get('com.docker.compose.project') != project:
+            continue
+        if native.get('io.fight.checkout'):
+            owners.add(native['io.fight.checkout'])
+        else:
+            for mount in container['Mounts']:
+                if mount['Type'] == 'bind' and mount['Destination'] in ('/app', '/app/public'):
+                    source = Path(mount['Source']).resolve()
+                    owners.add(str(source if mount['Destination'] == '/app' else source.parent))
+    return owners
+
+
+def require_owned_images(root, checkout, project, containers=()):
+    images = project_images(root, project)
+    for tag, _, image in images:
+        require(image_owners(image, project, containers) == {str(checkout)},
+                'Unknown/foreign project image; retain it: ' + tag)
+    return images
 
 
 def require_runtime_retired(safe, checkout, project):
@@ -175,8 +218,17 @@ def require_runtime_retired(safe, checkout, project):
                 require(json.loads(locator.read_text())['path'] != str(checkout),
                         'Alternate runtime project ' + state.name + ' still belongs to this checkout; '
                         'inspect it and explicitly retire it with that COMPOSE_PROJECT_NAME before finish')
-    require(not native_ids(safe, 'volumes', project) and not image_tags(safe, project),
-            'Runtime storage or images remain; inspect and explicitly retire the named worktree before finish')
+    require(not native_ids(safe, 'volumes', project),
+            'Runtime storage remains; inspect and explicitly retire the named worktree before finish')
+    containers = container_inventory(safe)
+    for tag, name, image in project_images(safe):
+        labels = image['Config'].get('Labels') or {}
+        require(name != project and labels.get('io.fight.checkout') != str(checkout),
+                'Checkout runtime image remains; explicitly retire its project before finish: ' + tag)
+        if labels.get('com.docker.compose.project') == name:
+            owners = image_owners(image, name, containers)
+            require(owners and str(checkout) not in owners,
+                    'Alternate runtime image ownership unresolved or still belongs to this checkout; retain source: ' + tag)
     # A missing locator is not proof of absence; Docker retains ownership on stopped storage too.
     label = 'label=io.fight.checkout=' + str(checkout)
     for resource in (('ps', '-a'), ('network', 'ls'), ('volume', 'ls')):
@@ -198,11 +250,12 @@ def down(root, selector=None, discard=False):
     guard(safe, checkout, project)
     if discard:
         require(isolated, 'Main volumes are not disposable through worktree retirement')
+        require_owned_images(safe, checkout, project)
         print('Explicit retirement: deleting named volumes for ' + project + ' at ' + str(checkout), flush=True)
     # A source-free model uses native project labels for orphan discovery. No secrets or live source needed.
     if not state.exists() and not any(native_ids(safe, kind, project)
-                                      for kind in ('containers', 'networks', 'volumes')) and not (isolated and image_tags(root, project)):
-        print('Runtime already absent; shared images and caches retained', flush=True)
+                                      for kind in ('containers', 'networks', 'volumes')) and not project_images(safe, project):
+        print('No runtime resources for project ' + project + '; shared images and caches retained', flush=True)
         return
     state.mkdir(parents=True, exist_ok=True)
     require(state.resolve() == state, 'Runtime configuration alias refused')
@@ -232,9 +285,11 @@ def down(root, selector=None, discard=False):
         if kind != 'volumes' or discard:
             require(not native_ids(safe, kind, project), 'Remaining project resources: ' + kind)
     if discard:
-        for tag in sorted(image_tags(root, project)):
+        for tag, _, image in require_owned_images(safe, checkout, project):
+            current = query(['docker', 'image', 'inspect', tag], safe)[0]
+            require(current['Id'] == image['Id'], 'Docker image tag changed; retain it: ' + tag)
             run(['docker', 'image', 'rm', tag], safe)
-        require(not image_tags(root, project), 'Remaining task image tags')
+        require(not project_images(safe, project), 'Remaining task image tags')
         # The common source guard owns the default locator only. Clear an alternate
         # locator only after explicit, ownership-checked disposal of its runtime.
         if project != identity(safe, checkout) and locator.is_file():
@@ -347,7 +402,8 @@ def main(root):
         print(json.dumps({'checkout': str(checkout), 'project': project,
             'resources': {kind: native_ids(safe, kind, project) for kind in ('containers', 'networks', 'volumes')}}))
     else:
-        return subprocess.run([*command, *argv[1:]], cwd=checkout, env=env).returncode
+        os.chdir(checkout)
+        os.execvpe(command[0], [*command, *argv[1:]], env)
     return 0
 
 

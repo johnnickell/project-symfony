@@ -85,11 +85,17 @@ explicitly retire its Docker volumes and image tags using the supported worktree
 ```
 
 This deletes the selected worktree's MySQL, Redis, hub and mail volumes. It does not delete keys, source or
-shared images. Never use it for ordinary shutdown. Native ownership checks remain active. For an explicitly
-named project, set its exact `COMPOSE_PROJECT_NAME` when invoking `down --volumes`. Successful explicit
-retirement clears that alternate project's generated locator and config; ordinary down does not. The default
-locator remains until source retirement. Unset `COMPOSE_PROJECT_NAME` before `bin/runtime finish`. Finish holds
-source while any alternate locator, checkout-owned Docker resource, or default storage or image tag remains.
+shared images. Never use it for ordinary shutdown. Native ownership checks remain active and image tags must
+carry the selected checkout's build label. For older images without that label, run `up --build-only` while the
+checkout's own containers still use the exact images to rebuild the tags with ownership. If ownership cannot
+be established, stop and inspect; a locator or matching name alone is not proof. Do not run overlapping builds
+and retirement for the same project.
+
+For an explicitly named project, set its exact `COMPOSE_PROJECT_NAME` when invoking `down --volumes`.
+Successful explicit retirement clears that alternate project's generated locator and config; ordinary down does
+not. The default locator remains until source retirement. Unset `COMPOSE_PROJECT_NAME` before `bin/runtime finish`.
+Finish holds source while an alternate locator, checkout-owned Docker resource, default project image tag, or
+legacy Compose image with an unresolved owner remains. This includes build-only projects with no containers.
 Canonical main must support this runtime identity before that guard
 can verify the new resources; retain source if the canonical wrapper is still on the old identity. Do not delete
 source with raw Git/rm, force Worktrunk or bypass its hooks.

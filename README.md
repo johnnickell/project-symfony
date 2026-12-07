@@ -139,6 +139,17 @@ running `./bin/prepare`. It checks the archive and uses the pinned Node 24 servi
 and build. To rebuild with the already installed frontend dependencies, run
 `./bin/runtime docker compose run --rm --no-deps -T assets npm run build`.
 
+To rebuild automatically as you edit, run this in a separate terminal from the prepared checkout:
+
+```sh
+./bin/runtime docker compose run --rm --no-deps -T assets npm run watch
+```
+
+Watch uses the same locked ESBuild bundle and writes only this checkout's `public/dist/`. Reload the page on
+its existing HTTPS origin to see changes. No extra port or watcher starts with `up`. Press Ctrl+C to stop
+watching without stopping the stack. Use the one-shot build for TypeScript checks. After dependency changes,
+rerun preparation before starting watch again.
+
 The asset build verifies the archive again, checks public TypeScript exports and writes JavaScript, CSS and the
 Fight mark and favicon to `public/dist/`. The SVGs come unchanged from the installed Fight Common package’s
 [identity assets](https://github.com/johnnickell/fight-common/blob/v1.5.1/docs/identity.md) (MIT, copyright 2026
