@@ -97,7 +97,7 @@ final class Kernel extends BaseKernel
         $container->addCompilerPass(new QueryHandlerCompilerPass());
         $container->addCompilerPass(new TemplateHelperCompilerPass());
 
-        if ($this->environment === 'local') {
+        if ($this->environment === 'dev') {
             // Remove tags before FrameworkBundle's ProfilerPass registers the collectors.
             $container->addCompilerPass(new class implements CompilerPassInterface {
                 /**

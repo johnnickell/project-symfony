@@ -167,7 +167,7 @@ mutation audit record. Acknowledgements do not carry authority snapshots. The wo
 page's pending permission operation across authority refresh. With fresh read access in the same table visit,
 the pack reopens the panel and reads committed membership. A table query change discards the pending reread,
 not the server operation. The client does not retry the write. The private OpenAPI export uses methods and paths
-from the dev route collection, local wire descriptions and released AccessControl component schemas. The HTTP surface
+from the `local` route collection, local wire descriptions and released AccessControl component schemas. The HTTP surface
 exposes only the allowlisted form metadata, not the document. Activation and reset forms describe the two password fields;
 link identifiers and credentials are supplied separately by the packed client and validated on the server.
 

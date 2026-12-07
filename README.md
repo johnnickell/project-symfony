@@ -51,9 +51,10 @@ If an existing checkout still sets `APP_ENV=dev`, change it to `local` to use th
 Keep `.env` and optional `.env.local` checkout-local and secret-free. For example, set `APP_NAME="My Local Starter"`
 in `.env.local` to choose a local name. `APP_DEBUG` defaults to on outside `prod`.
 
-Symfony uses process or server settings first, then dotenv values. It starts with `.env` and overlays
-`.env.local` (not in `test`), then `.env.<environment>` and `.env.<environment>.local` when present. The
-Compose wrappers do not inject these files into PHP's environment. Compose separately gives host-shell values
+Symfony uses process or server settings first, then dotenv values. For `APP_ENV=local`, it loads `.env` and
+then the optional `.env.local`; it does not load `.env.local.local`. For other environments, it loads `.env`,
+then `.env.local` (except in `test`), then `.env.<environment>` and `.env.<environment>.local` when present.
+The Compose wrappers do not inject these files into PHP's environment. Compose separately gives host-shell values
 priority for interpolation (`APP_UID`, `APP_GID`, `HTTP_PORT`); in the main checkout it also reads `.env`, but
 not `.env.local`. Isolated worktrees use no Compose env file and get their own dynamic loopback HTTP port.
 The [account setup](docs/engineering/LOCAL_ACCOUNT.md#prepare-the-account-services) describes MySQL's fixed
@@ -69,10 +70,11 @@ migration commands are not enabled outside `local`; the HTML workspace shell is 
 Configure account persistence, delivery and HTTP security for your application before exposing account routes.
 Do not use `local` as a deployment mode.
 
-Open `/` in debug `local` and follow the Web Debug Toolbar link to the profiler. It keeps timing and memory for
-the homepage, not request/response details, logs, SQL, commands, API traffic or the other workspace routes.
-Other environments have neither the toolbar nor the profiler routes. Use the normal local runtime for diagnostics,
-not a public listener. Flex records official recipe versions in `symfony.lock`; the starter
+For private web diagnostics, select `APP_ENV=dev` and `APP_DEBUG=1` for the web runtime, open `/`, and follow
+the Web Debug Toolbar link to the profiler. It keeps only timing and memory for a plain homepage visit, not
+request or response details, logs, SQL, commands, API traffic or other workspace routes. The toolbar and profiler
+routes are available only in `dev`, not in the `local` account environment. Use a private listener, never a public
+one. Flex records official recipe versions in `symfony.lock`; the starter
 keeps its existing PHP configuration, wrappers, API boundary and private MySQL/Mailpit rather than using
 recipe-generated bootstrap, Compose database or mail settings.
 

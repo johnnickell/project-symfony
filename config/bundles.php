@@ -13,5 +13,5 @@ return [
     DoctrineMigrationsBundle::class => ['local' => true],
     FrameworkBundle::class => ['all' => true],
     TwigBundle::class => ['all' => true],
-    WebProfilerBundle::class => ['local' => true],
+    WebProfilerBundle::class => ['dev' => true],
 ];
