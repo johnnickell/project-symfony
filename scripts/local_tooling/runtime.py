@@ -161,6 +161,31 @@ def image_tags(root, project):
     return expected & set(text(['docker', 'image', 'ls', '--format', '{{.Repository}}:{{.Tag}}'], root).splitlines())
 
 
+def require_runtime_retired(safe, checkout, project):
+    registry = safe / 'var/worktrees'
+    require(registry.resolve() == registry, 'Runtime configuration alias refused')
+    if registry.exists():
+        for state in sorted(registry.iterdir()):
+            if state.name == project:
+                continue
+            locator = state / 'locator.json'
+            require(not locator.is_symlink() and (not locator.exists() or state.resolve() == state),
+                    'Runtime locator alias refused: ' + state.name)
+            if locator.is_file():
+                require(json.loads(locator.read_text())['path'] != str(checkout),
+                        'Alternate runtime project ' + state.name + ' still belongs to this checkout; '
+                        'inspect it and explicitly retire it with that COMPOSE_PROJECT_NAME before finish')
+    require(not native_ids(safe, 'volumes', project) and not image_tags(safe, project),
+            'Runtime storage or images remain; inspect and explicitly retire the named worktree before finish')
+    # A missing locator is not proof of absence; Docker retains ownership on stopped storage too.
+    label = 'label=io.fight.checkout=' + str(checkout)
+    for resource in (('ps', '-a'), ('network', 'ls'), ('volume', 'ls')):
+        remaining = text(['docker', *resource, '-q', '--filter', label], safe)
+        require(not remaining, 'Checkout-owned Docker ' + ' '.join(resource) +
+                ' resources remain; inspect and explicitly retire their project before finish: ' +
+                ', '.join(remaining.splitlines()))
+
+
 def down(root, selector=None, discard=False):
     safe, checkout, project, entry, isolated = selected(root, selector, main=True, removed=True)
     legacy = configuration(root).get('legacy_down', [])
@@ -210,6 +235,15 @@ def down(root, selector=None, discard=False):
         for tag in sorted(image_tags(root, project)):
             run(['docker', 'image', 'rm', tag], safe)
         require(not image_tags(root, project), 'Remaining task image tags')
+        # The common source guard owns the default locator only. Clear an alternate
+        # locator only after explicit, ownership-checked disposal of its runtime.
+        if project != identity(safe, checkout) and locator.is_file():
+            generated = (cleanup, state / 'override.yaml', locator)
+            require(set(state.iterdir()).issubset(generated) and not any(path.is_symlink() for path in generated),
+                    'Unexpected alternate runtime configuration; inspect and retain ' + str(state))
+            for path in generated:
+                path.unlink(missing_ok=True)
+            state.rmdir()
     print(('Runtime retired' if discard else 'Runtime stopped; named volumes, keys and local images retained')
           + '; shared images and build caches retained', flush=True)
 
@@ -222,6 +256,8 @@ def main(root):
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument('--build-only', action='store_true')
     modes.add_argument('--gate-only', action='store_true', help='Prepare only the PHP service for the canonical gate')
+    if sys.argv[1:2] == ['up']:
+        modes.add_argument('--logs', action='store_true', help='Follow the selected stack logs after startup is ready')
     if sys.argv[1:2] == ['down']:
         parser.add_argument('--volumes', action='store_true', help='Explicitly discard the selected worktree runtime data')
     parser.add_argument('--task', help='Actual TASK identity for an enrolled new worktree')
@@ -246,9 +282,9 @@ def main(root):
         require(not os.environ.get('COMPOSE_PROJECT_NAME'), 'Retire an explicit project override separately before finish')
         safe, checkout, project, _, _ = selected(root, args.worktree, removed=True)
         down(root, args.worktree)
-        require(not native_ids(safe, 'volumes', project) and not image_tags(safe, project),
-                'Runtime storage or images remain; inspect and explicitly retire the named worktree before finish')
+        require_runtime_retired(safe, checkout, project)
         def delivery(safe, checkout, ref):
+            require_runtime_retired(safe, checkout, project)
             outcome = Path(args.outcome).resolve()
             require(outcome.is_file() and checkout not in outcome.parents,
                     'Record final outcomes outside disposable source first')
@@ -304,6 +340,9 @@ def main(root):
             require(registered is not None, 'An explicit shared preview requires an enrolled supplier')
             if not args.build_only:
                 preview(provider, safe, checkout)
+        if args.logs:
+            os.chdir(checkout)
+            os.execvpe(command[0], [*command, 'logs', '--follow'], env)
     elif args.action == 'inspect':
         print(json.dumps({'checkout': str(checkout), 'project': project,
             'resources': {kind: native_ids(safe, kind, project) for kind in ('containers', 'networks', 'volumes')}}))

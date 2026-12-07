@@ -15,6 +15,7 @@ optional explicit resource-name override, not a checkout selector; use it consis
 ./bin/up                                      # Main stack
 ./bin/down                                    # Main down, data and keys retained
 ./bin/up --worktree /absolute/registered/path  # One isolated stack
+./bin/up --worktree /absolute/registered/path --logs  # Follow after readiness
 ./bin/down --worktree /absolute/registered/path  # Worktree down, data and keys retained
 ```
 
@@ -36,6 +37,8 @@ From the selected isolated checkout prepare dependencies/runtime with:
 ./bin/runtime inspect
 ```
 
+Plain `up` returns after readiness. Add `--logs` to follow the selected project's logs only after successful
+startup. Ctrl+C stops following, not the stack. `--logs` cannot be combined with `--build-only` or `--gate-only`.
 `bin/up --worktree PATH --build-only` builds images without starting the stack. This repository's tooling
 service is `api`. Composer/quality commands retain the local project's dependency and coverage policy.
 Main and worktrees have separate images, networks, source mounts and generated output. Composer retains its explicit root version; Git/planning commands remain on the host and no common Git metadata is mounted into this project’s service.
@@ -82,9 +85,12 @@ explicitly retire its Docker volumes and image tags using the supported worktree
 ```
 
 This deletes the selected worktree's MySQL, Redis, hub and mail volumes. It does not delete keys, source or
-shared images. Never use it for ordinary shutdown. Native ownership checks remain active. Preserve the locator
-until source retirement. `bin/runtime finish` requires the disposable Docker storage and image tags to be gone
-before entering the existing source guard. Canonical main must support this runtime identity before that guard
+shared images. Never use it for ordinary shutdown. Native ownership checks remain active. For an explicitly
+named project, set its exact `COMPOSE_PROJECT_NAME` when invoking `down --volumes`. Successful explicit
+retirement clears that alternate project's generated locator and config; ordinary down does not. The default
+locator remains until source retirement. Unset `COMPOSE_PROJECT_NAME` before `bin/runtime finish`. Finish holds
+source while any alternate locator, checkout-owned Docker resource, or default storage or image tag remains.
+Canonical main must support this runtime identity before that guard
 can verify the new resources; retain source if the canonical wrapper is still on the old identity. Do not delete
 source with raw Git/rm, force Worktrunk or bypass its hooks.
 

@@ -38,9 +38,11 @@ authentication and AOF with its own volume; no Symfony account or cache pool use
 
 Startup creates its own keys when missing, prepares pinned services and dependencies, builds the assets, applies
 pending migrations, and waits for FPM and a verified application response. It never sets up an administrator or
-sends mail. Logs name the failing phase. To diagnose, run `./bin/runtime docker compose ps -a` and the reported
-`./bin/runtime docker compose logs <services>` command from this checkout. Inspect a failed migration before
-retrying. Never reset data or replace keys to make readiness pass.
+sends mail. To follow logs after readiness, use `./bin/up --logs` on main or
+`./bin/up --worktree "$PWD" --logs` in a registered worktree. Ctrl+C stops log follow without shutting down.
+Startup failures do not start log follow. Run `./bin/runtime docker compose ps -a` and the reported diagnostic
+command from the selected checkout. Inspect a failed migration before retrying. Never reset data or replace
+keys to make readiness pass.
 
 Keep `var/account/` and `var/local-runtime/` private. MySQL and the named Doctrine connection use `database`,
 `symfony_account`, and `symfony_app`, with the same `var/account/mysql-app` password file. Keep

@@ -105,14 +105,14 @@ def require_port(checkout, project, port, containers):
             raise Hold(f'HTTPS port {port} is unavailable ({error.strerror}); select an unused HTTPS_PORT') from error
 
 
-def phase(checkout, env, command, name, *args, logs=()):
+def phase(checkout, env, command, name, *args, logs=(), hint=''):
     print('Startup phase: ' + name, flush=True)
     try:
         run([*command, *args], checkout, env=env)
     except Hold as error:
         if logs:
-            name += '; inspect ./bin/runtime docker compose logs ' + ' '.join(logs)
-        raise Hold(name + ': ' + str(error)) from error
+            hint = 'inspect ./bin/runtime docker compose logs ' + ' '.join(logs)
+        raise Hold(name + ': ' + str(error) + ('; ' + hint if hint else '')) from error
 
 
 def healthy(checkout, env, command, *services):
@@ -168,7 +168,9 @@ def start(checkout, project, env, command, server, containers, has_database):
             'node verify-pack.mjs && npm ci --cache ../var/cache/npm')
     phase(checkout, env, command, 'frontend build', 'run', '--rm', '--no-deps', '-T', 'assets', 'npm', 'run', 'build')
     phase(checkout, env, command, 'account migrations (not account setup)', 'run', '--rm', '--no-deps', '-T',
-          'cli', 'php', 'scripts/console.php', '--env=local', 'doctrine:migrations:migrate', '--no-interaction')
+          'cli', 'php', 'scripts/console.php', '--env=local', 'doctrine:migrations:migrate', '--no-interaction',
+          hint='inspect the migration error above, then check status with ./bin/runtime docker compose run '
+               '--rm --no-deps -T cli php scripts/console.php --env=local doctrine:migrations:status')
     phase(checkout, env, command, 'FPM and TLS edge readiness', 'up', '-d', '--no-build', '--wait',
           '--wait-timeout', '120', 'api', 'server', logs=('api', 'server'))
     healthy(checkout, env, command, 'api')
