@@ -10,6 +10,7 @@ use Fight\AccessControl\Domain\AccessControl\Role\RoleId;
 use Fight\Common\Application\Messaging\Query\QueryBus;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\Security\Http\Attribute\IsGranted;
 use Throwable;
 
 /**
@@ -35,6 +36,8 @@ final readonly class ReadRoleMembershipAction
     /**
      * Requires both read permissions before querying for membership
      */
+    #[IsGranted('PERMISSION_TO:READ_ROLES')]
+    #[IsGranted('PERMISSION_TO:READ_PERMISSIONS')]
     public function handle(Request $request, string $roleId): JsonResponse
     {
         try {

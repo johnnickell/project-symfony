@@ -11,6 +11,7 @@ use Fight\Common\Domain\Value\Internet\EmailAddress;
 use SensitiveParameter;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\Security\Http\Attribute\IsGranted;
 use Throwable;
 
 /**
@@ -35,6 +36,7 @@ final readonly class IssueInvitationAction
     /**
      * Issues an invitation without accepting actor, target or role identities from the caller
      */
+    #[IsGranted('PERMISSION_TO:INVITE_USERS')]
     public function handle(#[SensitiveParameter] Request $request): JsonResponse
     {
         try {

@@ -76,18 +76,30 @@ It stores only keyed bucket identifiers and bounded timestamps. This is local ad
 The package owns authentication, access issuance, refresh rotation and logout. Symfony maps the access result to
 no-store JSON and refresh only to the scoped Secure/HttpOnly/SameSite=Strict cookie. A bounded refresh conflict
 changes neither cookie and is not retried. A terminal refresh or admitted logout ends browser cookie authority;
-an operational failure does not prove server revocation. On `/me`, Symfony verifies signed short-lived access claims
-from the request stack; the package provider is fresh on each call and resolves current User, session, Roles and
-Permissions. The Action then uses the configured query bus for the safe User view. No JWT role or permission claim
-is used. Symfony assembles the provider with the resolver named by the released package's composition guide;
-application code calls the public provider, not its resolver.
+an operational failure does not prove server revocation. One stateless Symfony firewall covers `/api` in `local`.
+Only matched routes with an explicit real-method exception skip bearer authentication and use their own admission.
+
+```text
+HTTPS → AccountWebKernel → Symfony routing → stateless API firewall
+                                              ├─ exact exception → Action's own admission
+                                              └─ bearer → live User and session → Symfony identity
+                                                         → IsGranted → Action target checks → bus
+```
+
+The firewall verifies signed access claims once and uses the package's public principal provider to resolve the
+current User, session, Roles and Permissions. No JWT role or permission claim is used. The Symfony voter checks
+exact permission declarations on that identity. `/me` uses the configured query bus for its safe User view.
+Existing transaction and package guards still resolve fresh authority under their original boundaries, using
+verified claims from the Symfony identity rather than reading the Authorization header again.
 
 Activation and reset use exact-origin, bounded JSON with the nonce proof and a purpose-specific link credential.
 The reset request charges endpoint, peer and pseudonymous email budgets together and dispatches through the configured
-command bus. It returns one acknowledgement without identifying an account or sending mail. Password change uses
-exact-origin JSON and the current bearer principal, not a cookie or a body target. All three password-setting paths
-check unmodified Unicode structure and the same pinned local corpus before package work. The package owns grant
-redemption, activation with an ordinary session, and atomic password replacement, session revocation and audit.
+command bus. It returns one acknowledgement without identifying an account or sending mail. For password change,
+the firewall checks exact-origin JSON, charges the rate budget and validates the bounded body before resolving the
+bearer principal. The Action reuses that input and takes the target from the principal, not a cookie or body field.
+All three password-setting paths check unmodified Unicode structure and the same pinned local corpus before
+package work. The package owns grant redemption, activation with an ordinary session, and atomic password
+replacement, session revocation and audit.
 Completed reset and change issue no token; reset clears a browser cookie only if it belongs to the target account.
 
 In `local`, Symfony binds the account EntityManager, audit writer and refresh-session repository to the same

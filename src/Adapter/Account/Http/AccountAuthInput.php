@@ -13,6 +13,7 @@ use JsonException;
 use SensitiveParameter;
 use stdClass;
 use Symfony\Component\HttpFoundation\Request;
+use WeakMap;
 
 /**
  * Class AccountAuthInput
@@ -30,6 +31,9 @@ final readonly class AccountAuthInput
 
     private const int CREDENTIAL_BODY_LIMIT = 32768;
 
+    /** @var WeakMap<Request, array{current: string, password: string}> */
+    private WeakMap $passwordChanges;
+
     /**
      * Constructs AccountAuthInput
      */
@@ -38,6 +42,7 @@ final readonly class AccountAuthInput
         private AccountAuthAttempts $attempts,
         private Clock $clock
     ) {
+        $this->passwordChanges = new WeakMap();
     }
 
     /**
@@ -132,12 +137,16 @@ final readonly class AccountAuthInput
     }
 
     /**
-     * Checks a browser password change without accepting an explicit account target
+     * Validates a password change once per Request so the Action can reuse the admitted input
      *
      * @return array{current: string, password: string}
      */
     public function changePassword(#[SensitiveParameter] Request $request): array
     {
+        if (isset($this->passwordChanges[$request])) {
+            return $this->passwordChanges[$request];
+        }
+
         $this->transport->assertJsonMutation($request);
         $this->attempts->checkEndpoint(
             AccountAuthOperation::CHANGE_PASSWORD,
@@ -152,7 +161,10 @@ final readonly class AccountAuthInput
             throw new InvalidInput();
         }
 
-        return ['current' => $current, 'password' => $this->confirmedPassword($input)];
+        $passwords = ['current' => $current, 'password' => $this->confirmedPassword($input)];
+        $this->passwordChanges[$request] = $passwords;
+
+        return $passwords;
     }
 
     /**

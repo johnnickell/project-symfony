@@ -15,8 +15,10 @@ use Fight\Common\Application\Error\Exception\PermissionDenied;
 use Fight\Common\Application\Error\Exception\ResourceNotFound;
 use Fight\Common\Application\Error\Exception\StateConflict;
 use SensitiveParameter;
+use Symfony\Component\ExpressionLanguage\Expression;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\Security\Http\Attribute\IsGranted;
 use Throwable;
 
 /**
@@ -41,6 +43,12 @@ final readonly class RevokeAccountSessionAction
     /**
      * Dispatches revocation only for the admitted owner and leaves the current session alone
      */
+    #[IsGranted(
+        new Expression(
+            'is_granted(subject === null ? "PERMISSION_TO:DELETE_OWN_SESSIONS" : "PERMISSION_TO:DELETE_SESSIONS")'
+        ),
+        subject: 'userId'
+    )]
     public function handle(
         #[SensitiveParameter] Request $request,
         string $sessionId,

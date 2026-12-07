@@ -6,7 +6,9 @@ namespace App\Tests\Unit\Adapter\Account\Http;
 
 use App\Adapter\Account\Http\AccountAuthAttempts;
 use App\Adapter\Account\Http\AccountAuthInput;
+use App\Adapter\Account\Http\AccountBearerAuthenticator;
 use App\Adapter\Account\Http\AccountCookies;
+use App\Adapter\Account\Http\AccountIdentity;
 use App\Adapter\Account\Http\ActivateInvitationAction;
 use App\Adapter\Account\Http\ChangePasswordAction;
 use App\Adapter\Account\Http\CompletePasswordResetAction;
@@ -73,7 +75,9 @@ use Throwable;
  */
 #[CoversClass(AccountAuthAttempts::class)]
 #[CoversClass(AccountAuthInput::class)]
+#[CoversClass(AccountBearerAuthenticator::class)]
 #[CoversClass(AccountCookies::class)]
+#[CoversClass(AccountIdentity::class)]
 #[CoversClass(CookieMutationAdmission::class)]
 #[CoversClass(DbalAccountAuthAttempts::class)]
 #[CoversClass(LoginAction::class)]
@@ -452,9 +456,20 @@ final class AccountSessionActionsTest extends TestCase
             [],
             []
         );
+        $db = $this->createStub(Connection::class);
+        $chargeCount = 0;
+        $db->method('transactional')->willReturnCallback(
+            static function (callable $work) use ($db, &$chargeCount): mixed {
+                ++$chargeCount;
+
+                return $work($db);
+            }
+        );
+        $db->method('fetchOne')->willReturn('[]');
+        $input = $this->input($db);
         $remaining = [$principal, $principal];
         $action = new ChangePasswordAction(
-            $this->input(),
+            $input,
             static function () use (&$remaining): AuthenticatedUserPrincipal {
                 return array_shift($remaining) ?? throw new PrincipalResolutionException('private fixture cause');
             },
@@ -466,7 +481,24 @@ final class AccountSessionActionsTest extends TestCase
         $wrong = $action->handle($this->request(null, str_replace('"current"', '"mistaken"', $body)));
         self::assertSame(409, $wrong->getStatusCode());
         self::assertSame([], $wrong->headers->getCookies());
-        $success = $action->handle($this->request(self::REFRESH, $body));
+        $request = $this->request(self::REFRESH, $body, 'password/change');
+        $request->attributes->set('_route', 'account_password_change');
+
+        $expectedChargeCount = $chargeCount + 1;
+        $auth = new AccountBearerAuthenticator(
+            static function () use (&$chargeCount, $expectedChargeCount, $principal): AuthenticatedUserPrincipal {
+                self::assertSame($expectedChargeCount, $chargeCount);
+
+                return $principal;
+            },
+            new CookieMutationAdmission(self::ORIGIN, str_repeat('k', 32)),
+            $input,
+            $this->responder()
+        );
+        $auth->authenticate($request);
+
+        $success = $action->handle($request);
+        self::assertSame($expectedChargeCount, $chargeCount);
         self::assertSame('{"status":"success","data":{"changed":true}}', $success->getContent());
         self::assertCount(2, $success->headers->getCookies());
         self::assertSame(401, $action->handle($this->request(self::REFRESH, $body))->getStatusCode());
@@ -616,11 +648,14 @@ final class AccountSessionActionsTest extends TestCase
     /**
      * Supplies an empty independently committed admission history on each request
      */
-    private function input(): AccountAuthInput
+    private function input(?Connection $db = null): AccountAuthInput
     {
-        $db = $this->createStub(Connection::class);
-        $db->method('transactional')->willReturnCallback(static fn (callable $work): mixed => $work($db));
-        $db->method('fetchOne')->willReturn('[]');
+        if ($db === null) {
+            $db = $this->createStub(Connection::class);
+            $db->method('transactional')->willReturnCallback(static fn (callable $work): mixed => $work($db));
+            $db->method('fetchOne')->willReturn('[]');
+        }
+
         $clock = $this->clock();
 
         return new AccountAuthInput(
@@ -641,12 +676,12 @@ final class AccountSessionActionsTest extends TestCase
     /**
      * Supplies an in-process HTTPS-shaped request, never a network credential
      */
-    private function request(?string $refresh, string $body = '{}'): Request
+    private function request(?string $refresh, string $body = '{}', string $path = 'refresh'): Request
     {
         $proof = new CookieMutationAdmission(self::ORIGIN, str_repeat('k', 32))->issueProof(self::NONCE, self::NOW);
         $cookie = AccountCookies::NONCE.'='.self::NONCE.($refresh === null ? '' : '; '.self::COOKIE.'='.$refresh);
 
-        return Request::create(self::ORIGIN.'/api/v1/auth/refresh', 'POST', server: [
+        return Request::create(self::ORIGIN.'/api/v1/auth/'.$path, 'POST', server: [
             'CONTENT_TYPE'      => 'application/json',
             'HTTP_ORIGIN'       => self::ORIGIN,
             'HTTP_COOKIE'       => $cookie,

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Adapter\Account\Http;
 
+use App\Adapter\Account\Http\AccountAccessJwt;
 use App\Adapter\Account\Http\AccountCookies;
 use App\Adapter\Account\Http\AccountValidationAction;
 use App\Adapter\Account\Http\AccountValidationResponder;
@@ -45,6 +46,7 @@ use Symfony\Component\HttpFoundation\RequestStack;
  * Proves current-principal admission and safe form reads against public response contracts
  */
 #[CoversClass(BearerAuthenticationContext::class)]
+#[CoversClass(AccountAccessJwt::class)]
 #[CoversClass(CookieMutationAdmission::class)]
 #[CoversClass(CurrentPrincipalAction::class)]
 #[CoversClass(CurrentPrincipalResponder::class)]
@@ -111,7 +113,8 @@ final class CurrentPrincipalTest extends TestCase
         $user = UserId::generate();
         $session = RefreshSessionId::generate();
         $key = str_repeat('a', 64);
-        $token = new JwtEncoder($key)->encode([
+        $encoder = new AccountAccessJwt(new JwtEncoder($key), self::ORIGIN);
+        $token = $encoder->encode([
             'iat'          => self::NOW,
             'sub'          => $user->toString(),
             'sid'          => $session->toString(),
@@ -122,7 +125,7 @@ final class CurrentPrincipalTest extends TestCase
         $requests = new RequestStack();
         $requests->push($request);
 
-        $context = new BearerAuthenticationContext(new JwtDecoder($key), $this->clock(), $requests);
+        $context = new BearerAuthenticationContext(new JwtDecoder($key), $this->clock(), $requests, self::ORIGIN);
         $claims = $context->getAuthenticationContext();
         self::assertTrue($user->equals($claims->getUserId()));
         self::assertTrue($session->equals($claims->getRefreshSessionId()));
@@ -149,14 +152,21 @@ final class CurrentPrincipalTest extends TestCase
             'type'         => 'access'
         ];
         $expiry = $case === 'expired' ? $at : $at->modify('+15 minutes');
-        $token = new JwtEncoder($case === 'key' ? str_repeat('b', 64) : $key)->encode($claims, $expiry);
+        $encoder = new JwtEncoder($case === 'key' ? str_repeat('b', 64) : $key);
+        $token = $encoder->encode($claims + [
+            'iss' => $case === 'issuer' ? 'https://other.example.test' : self::ORIGIN,
+            'aud' => $case === 'audience' ? 'another-api' : 'symfony-account-api',
+            'jti' => $case === 'id' ? '' : str_repeat('c', 32),
+            'nbf' => $case === 'not-before' ? self::NOW + 1 : $claims['iat']
+        ], $expiry);
         $headers = $case === 'duplicate' ? ['Bearer a.b.c', 'Bearer a.b.c'] : ['Bearer '.$token];
         $request->headers->set('Authorization', $headers);
         $requests = new RequestStack();
         $requests->push($request);
         $this->expectException(AuthenticationRequired::class);
 
-        new BearerAuthenticationContext(new JwtDecoder($key), $this->clock(), $requests)->getAuthenticationContext();
+        $decoder = new BearerAuthenticationContext(new JwtDecoder($key), $this->clock(), $requests, self::ORIGIN);
+        $decoder->getAuthenticationContext();
     }
 
     /**
@@ -166,7 +176,8 @@ final class CurrentPrincipalTest extends TestCase
      */
     public static function invalidTokenCases(): iterable
     {
-        foreach (['duplicate', 'expired', 'version', 'identity', 'key'] as $case) {
+        $cases = ['duplicate', 'expired', 'version', 'identity', 'key', 'issuer', 'audience', 'id', 'not-before'];
+        foreach ($cases as $case) {
             yield $case => [$case];
         }
     }

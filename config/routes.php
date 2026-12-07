@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Symfony\Component\Routing\Loader\Configurator;
 
+use App\Adapter\Account\Http\AccountCatalog;
 use App\Adapter\Account\Http\AccountValidationAction;
 use App\Adapter\Account\Http\ActivateInvitationAction;
 use App\Adapter\Account\Http\ChangeCustomRoleAction;
@@ -26,6 +27,7 @@ use App\Adapter\Account\Http\RefreshAction;
 use App\Adapter\Account\Http\RequestPasswordResetAction;
 use App\Adapter\Account\Http\RevokeAccountSessionAction;
 use App\Adapter\Account\Http\RoleMutation;
+use App\Adapter\Account\Http\UserLifecycleOperation;
 use App\Adapter\Homepage\HomeAction;
 use App\Adapter\Homepage\HomeProfilerPanelAction;
 
@@ -69,33 +71,37 @@ return static function (RoutingConfigurator $routes): void {
     }
 
     $routes->add('account_csrf', '/api/v1/auth/csrf')
+        ->defaults(['_account_no_bearer_method' => 'GET'])
         ->controller(CsrfBootstrapAction::class.'::handle')
         ->methods(['GET']);
     $routes->add('account_me', '/api/v1/me')
         ->controller(CurrentPrincipalAction::class.'::handle')
         ->methods(['GET']);
     $routes->add('account_form_schema', '/api/v1/validations/{formName}')
+        ->defaults(['_account_no_bearer_method' => 'GET'])
         ->controller(AccountValidationAction::class.'::handle')
         ->methods(['GET']);
     foreach (['own' => 'me', 'other' => 'users/{userId}'] as $scope => $owner) {
         $path = '/api/v1/'.$owner.'/sessions';
         $routes->add('account_'.$scope.'_sessions', $path)
+            ->defaults(['_account_read_with_query' => true])
             ->controller(ListAccountSessionsAction::class.'::handle')->methods(['GET']);
         $routes->add('account_revoke_'.$scope.'_session', $path.'/{sessionId}')
             ->controller(RevokeAccountSessionAction::class.'::handle')->methods(['DELETE']);
     }
     foreach (['users', 'roles', 'permissions'] as $catalog) {
         $path = '/api/v1/'.$catalog;
+        $catalogDefaults = ['catalog' => $catalog, '_account_permission' => AccountCatalog::from($catalog)->permission()];
         $routes->add('account_list_'.$catalog, $path)
-            ->defaults(['catalog' => $catalog])
+            ->defaults($catalogDefaults + ['_account_read_with_query' => true])
             ->controller(ListAccountCatalogAction::class.'::handle')->methods(['GET']);
         $routes->add('account_read_'.$catalog, $path.'/{recordId}')
-            ->defaults(['catalog' => $catalog])
+            ->defaults($catalogDefaults)
             ->controller(ReadAccountCatalogAction::class.'::handle')->methods(['GET']);
     }
     foreach (['disable', 'enable', 'restore'] as $operation) {
         $routes->add('account_user_'.$operation, '/api/v1/users/{userId}/'.$operation)
-            ->defaults(['operation' => $operation])
+            ->defaults(['operation' => $operation, '_account_permission' => UserLifecycleOperation::from($operation)->permission()])
             ->controller(ChangeUserLifecycleAction::class.'::handle')->methods(['POST']);
     }
     foreach (['PUT' => true, 'DELETE' => false] as $method => $assign) {
@@ -112,7 +118,7 @@ return static function (RoutingConfigurator $routes): void {
             RoleMutation::GRANT, RoleMutation::REVOKE => '/{roleId}/permissions/{permissionId}'
         };
         $routes->add('account_role_'.$intent->value, '/api/v1/roles'.$suffix)
-            ->defaults(['operation' => $intent->value])
+            ->defaults(['operation' => $intent->value, '_account_permission' => $intent->permission()])
             ->controller(ChangeCustomRoleAction::class.'::handle')->methods([$intent->method()]);
     }
     $routes->add('account_invitation_issue', '/api/v1/invitations')
@@ -132,10 +138,12 @@ return static function (RoutingConfigurator $routes): void {
         'activate'                => ActivateInvitationAction::class,
         'password-reset'          => RequestPasswordResetAction::class,
         'password-reset/complete' => CompletePasswordResetAction::class,
-        'password/change'         => ChangePasswordAction::class
     ];
     foreach ($mutations as $path => $action) {
         $name = 'account_'.str_replace(['/', '-'], '_', $path);
-        $routes->add($name, '/api/v1/auth/'.$path)->controller($action.'::handle')->methods(['POST']);
+        $routes->add($name, '/api/v1/auth/'.$path)->defaults(['_account_no_bearer_method' => 'POST'])
+            ->controller($action.'::handle')->methods(['POST']);
     }
+    $routes->add('account_password_change', '/api/v1/auth/password/change')
+        ->controller(ChangePasswordAction::class.'::handle')->methods(['POST']);
 };

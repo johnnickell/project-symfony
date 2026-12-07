@@ -29,7 +29,8 @@ final readonly class BearerAuthenticationContext implements AuthenticationContex
     public function __construct(
         private TokenDecoder $decoder,
         private Clock $clock,
-        private RequestStack $requests
+        private RequestStack $requests,
+        private string $issuer
     ) {
     }
 
@@ -55,6 +56,8 @@ final readonly class BearerAuthenticationContext implements AuthenticationContex
         $now = $this->clock->now()->getTimestamp();
         $issued = $claims['iat'] ?? null;
         $expiry = $claims['exp'] ?? null;
+        $notBefore = $claims['nbf'] ?? null;
+        $id = $claims['jti'] ?? null;
         $version = $claims['auth_version'] ?? null;
         $user = $claims['sub'] ?? null;
         $session = $claims['sid'] ?? null;
@@ -62,6 +65,9 @@ final readonly class BearerAuthenticationContext implements AuthenticationContex
             ($claims['type'] ?? null) !== 'access' || !$issued instanceof DateTimeImmutable
             || !$expiry instanceof DateTimeImmutable || $issued->getTimestamp() > $now
             || $expiry->getTimestamp() <= $now || $expiry->getTimestamp() - $issued->getTimestamp() !== 900
+            || !$notBefore instanceof DateTimeImmutable || $notBefore->getTimestamp() !== $issued->getTimestamp()
+            || ($claims['iss'] ?? null) !== $this->issuer || ($claims['aud'] ?? null) !== [AccountAccessJwt::AUDIENCE]
+            || !is_string($id) || preg_match('/\A[a-f0-9]{32}\z/', $id) !== 1
             || !is_int($version) || $version < 1 || !is_string($user) || !is_string($session)
         ) {
             throw new AuthenticationRequired();

@@ -9,6 +9,7 @@ use Fight\AccessControl\Domain\AccessControl\User\UserId;
 use Fight\Common\Application\Error\Exception\InvalidInput;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\Security\Http\Attribute\IsGranted;
 use Throwable;
 
 /**
@@ -32,6 +33,7 @@ final readonly class ChangeUserRoleAction
     /**
      * Validates exact intent without accepting an actor or extra authority from the request
      */
+    #[IsGranted('PERMISSION_TO:MANAGE_USER_ROLES')]
     public function handle(Request $request, string $userId, string $roleId, bool $assign): JsonResponse
     {
         try {

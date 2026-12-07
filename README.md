@@ -213,8 +213,11 @@ one permission at a time; only eligible permissions can be added. Read current m
 these actions do not return a membership snapshot.
 
 Symfony rejects forwarded scheme/host headers on account requests; setting `APP_ORIGIN` alone does not make
-an HTTP proxy connection trustworthy. Protected routes verify the
-signed access credential and read current session and permission state. Use Logout for the current session.
+an HTTP proxy connection trustworthy. One stateless Symfony firewall verifies the access credential and
+resolves the current User, session and permissions before the protected Action runs. Tokens expire after 15 minutes;
+rotating the server-only signing key invalidates earlier access tokens without revoking refresh sessions. Approved
+no-bearer methods use their own origin, cookie and CSRF checks as applicable. Refresh rejects an Authorization header.
+Use Logout for the current session.
 Administrative revocation requires a short explanation without secrets or URLs. The audit record keeps the
 trimmed explanation; it is not returned by the API. Refresh and nonce cookies are host-only
 and scoped to `/api/v1/auth`. Activation and reset require the credential from the local message link. Reset

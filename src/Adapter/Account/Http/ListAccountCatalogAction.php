@@ -11,8 +11,10 @@ use Fight\Common\Application\Error\Exception\InvalidInput;
 use Fight\Common\Application\Messaging\Query\QueryBus;
 use Fight\Common\Domain\Repository\Pagination;
 use Fight\Common\Domain\Repository\ResultSet;
+use Symfony\Component\ExpressionLanguage\Expression;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\Security\Http\Attribute\IsGranted;
 use Throwable;
 
 /**
@@ -38,6 +40,10 @@ final readonly class ListAccountCatalogAction
     /**
      * Checks transport and permission before selecting the page
      */
+    #[IsGranted(
+        new Expression('is_granted("PERMISSION_TO:" ~ subject)'),
+        subject: new Expression('request.attributes.get("_account_permission", "")')
+    )]
     public function handle(Request $request, string $catalog): JsonResponse
     {
         try {

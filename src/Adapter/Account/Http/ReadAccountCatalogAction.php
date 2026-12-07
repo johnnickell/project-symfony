@@ -8,8 +8,10 @@ use Fight\AccessControl\Domain\AccessControl\Permission\Query\PermissionView;
 use Fight\AccessControl\Domain\AccessControl\Role\Query\RoleView;
 use Fight\AccessControl\Domain\AccessControl\User\Query\UserView;
 use Fight\Common\Application\Messaging\Query\QueryBus;
+use Symfony\Component\ExpressionLanguage\Expression;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\Security\Http\Attribute\IsGranted;
 use Throwable;
 
 /**
@@ -35,6 +37,10 @@ final readonly class ReadAccountCatalogAction
     /**
      * Checks current authority before looking up the requested identity
      */
+    #[IsGranted(
+        new Expression('is_granted("PERMISSION_TO:" ~ subject)'),
+        subject: new Expression('request.attributes.get("_account_permission", "")')
+    )]
     public function handle(Request $request, string $catalog, string $recordId): JsonResponse
     {
         try {
