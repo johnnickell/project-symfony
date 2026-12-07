@@ -9,7 +9,9 @@ On a new machine, arrange trust separately before continuing; do not run `mkcert
 ## Prepare the account services
 
 Copy the [secret-free Symfony defaults](../../README.md#environment-and-local-diagnostics) before starting. The
-Compose initializer and health check use MySQL database `symfony_account` and user `symfony_app`; Symfony uses the
+Compose `account` profile starts MySQL and Mailpit; Symfony’s `APP_ENV=local` enables the matching account
+services, API and commands. Use both for this procedure. The Compose initializer and health check use MySQL
+database `symfony_account` and user `symfony_app`; Symfony uses the
 same name and user at the private service host `database`. No Compose- or dotenv-based host, name or user overrides
 are supported for this profile. MySQL reads `/run/secrets/account_database_password` from the checkout's
 `var/account/mysql-app`; Doctrine uses that same file in `/app/var/account/`. Leave `ACCOUNT_DATABASE_PASSWORD_FILE`
@@ -32,13 +34,52 @@ keys. Keep these files private and with this checkout's data.
     fi
   done)
 ./bin/runtime docker compose --profile account up -d --no-deps --wait --wait-timeout 120 database mailpit
-./bin/runtime inspect
-./bin/console doctrine:migrations:migrate --no-interaction
 ```
 
-Run each wrapper after the previous one succeeds. The optional profile uses the same checkout as `./bin/prepare`;
-application migrations target the named `account` database. Do not use raw Compose or remove orphans. Reuse an
-already-ready profile and skip secret creation on repeat visits.
+Run each wrapper after the previous one succeeds. The optional profile uses the same checkout as `./bin/prepare`.
+Do not use raw Compose or remove orphans. Reuse an already-ready profile and skip secret creation on repeat visits.
+
+## Verify the database and apply pending migrations
+
+Run from the intended checkout root. `inspect` must show that checkout and its project. Compare the database name
+and server UUID returned by Doctrine with those from the selected project's `database` service. Both must match,
+and the database name must be `symfony_account`. Stop on any mismatch or command failure.
+
+```sh
+./bin/runtime inspect
+./bin/runtime docker compose exec -T database sh -ec '
+  MYSQL_PWD=$(cat "$MYSQL_PASSWORD_FILE") mysql --protocol=TCP --host=127.0.0.1 \
+    --user="$MYSQL_USER" --database="$MYSQL_DATABASE" --batch \
+    --execute="SELECT DATABASE(), @@server_uuid"
+'
+./bin/console --env=local dbal:run-sql --connection=account 'SELECT DATABASE(), @@server_uuid'
+./bin/console --env=local doctrine:migrations:status
+./bin/console --env=local doctrine:migrations:list
+```
+
+The files are in [`database/migrations/`](../../database/migrations/). Their `App\Migrations` class names and
+`doctrine_migration_versions` history are unchanged. After checking the target and list, run
+`./bin/console --env=local doctrine:migrations:migrate --no-interaction`. It applies only pending versions.
+Run `doctrine:migrations:status` again and check that `New` and `Executed Unavailable` are both zero. No migration
+runs on HTTP boot. [ORM XML mappings](../../database/schema/) and [explicit seeds](../../database/seeds/) have
+separate locations; neither is a reason to recreate the database.
+
+### Inspect an interrupted migration before retrying
+
+Stop other migration attempts. Recheck the database identity, then run the `status` and `list` commands above.
+Compare the recorded versions with the statements in the affected migration file. Inspect the actual tables and
+indexes using read-only commands; for example, for the first migration:
+
+```sh
+./bin/console --env=local dbal:run-sql --connection=account --force-fetch 'SHOW TABLES'
+./bin/console --env=local dbal:run-sql --connection=account --force-fetch 'SHOW CREATE TABLE account_audit'
+```
+
+MySQL can commit schema changes before Doctrine records a version, so a missing history row does not prove the
+migration did nothing. If the version is recorded and its schema matches, leave it applied. Retry an unrecorded
+version only after verifying it made no changes. If history and schema disagree or the outcome is unclear, preserve
+the data and history and ask the database maintainer for a reviewed repair or restore plan. Do not delete the
+volume, drop tables, edit history, or rerun blindly.
 
 ## Start a loopback TLS listener
 
@@ -124,7 +165,7 @@ binding explicitly, rerun all readiness checks, then record the new binding. Do 
 
 ```sh
 (umask 077; set -C; printf '%s\n' "$origin" > var/account/verified-origin)
-./bin/console app:account:deliver --no-interaction
+./bin/console --env=local app:account:deliver --no-interaction
 ```
 
 The console uses that binding without re-entering the address. Do not set `APP_ORIGIN` in dotenv: if an explicit

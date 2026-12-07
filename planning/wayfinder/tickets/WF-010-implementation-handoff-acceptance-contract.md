@@ -184,6 +184,8 @@ merge or deploy under this handoff.
 
 ## Resolution
 
+**Product clarification:** The repository is a Symfony project template for downstream teams to configure and deploy to their own environments. The original handoff below used “local starter” to describe its local Compose walkthrough and acceptance scope. That wording does not limit where downstream applications can run. The approved checks and exclusions are unchanged.
+
 Closed. John approved the broader local-starter handoff, including the scope, sequence and evidence below.
 Preserve the delivered TASK-00009 scope and distinguish existing evidence from new implementation checks.
 The approved destination is [Complete the local Symfony AccessControl starter](../symfony-access-control-application-map.md#implementation-handoff).

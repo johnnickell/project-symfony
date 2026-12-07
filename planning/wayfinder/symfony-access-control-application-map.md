@@ -8,7 +8,7 @@
 
 ## Destination
 
-Chart an implementation-ready, local-development Symfony starter consuming released Fight package contracts.
+Chart the AccessControl foundation for a Symfony project template that downstream teams can configure and deploy to their own environments. The template consumes released Fight package contracts.
 The installed AccessControl v0.11.0 / Common v1.5.1 pair is the approved audit target; v0.8.0 / v1.4.0 is a
 historical installation baseline. AccessControl v0.4.0 remains the last full audit baseline. WF-001 closed after the
 released contract comparison and approval of the operator CLI and protected worker baseline.
@@ -31,7 +31,7 @@ this routing clarification changes no WF decision or implementation gate.
 
 - This is a decision-only map. It introduces no application API, database schema, environment variable, package
   dependency, runtime behavior, or release claim.
-- The Compose topology is certified for local development only. Deployment and production topology are separate.
+- The repository's Compose setup is for local development and acceptance. Downstream teams choose their deployment topology and environment configuration.
 - Initial administration is invitation-led, with an idempotent CLI bootstrap and no public first-user or
   self-registration backdoor.
 - Mercure is the selected realtime transport for the broader starter. Its editable-source plan remains outside
@@ -135,9 +135,9 @@ No open decision remains. Continue through the approved EPIC handoff, not anothe
 
 ## Implementation handoff
 
-**Approved destination: Complete the local Symfony AccessControl starter.** Use the
+**Approved destination: Complete AccessControl for the Symfony project template.** Use the
 [WF-010 handoff](tickets/WF-010-implementation-handoff-acceptance-contract.md#resolution) for scope, sequencing,
-exclusions, and acceptance evidence. The delivered account slice stays intact; no deployment or release is in scope.
+exclusions, and acceptance evidence. The delivered account slice stays intact. This handoff calls for local verification, not carrying out a deployment or release.
 [EPIC-00005](../epics/00005-EPIC.md) records the approved destination and complete five-TICKET requirement split.
 All five TICKETs have approved TASK plans. Decomposition is complete; this handoff does not authorize
 implementation. Execution selection belongs to the [Board](../tickets/BOARD.md).

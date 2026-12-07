@@ -10,7 +10,7 @@ use Symfony\Bundle\WebProfilerBundle\WebProfilerBundle;
 
 return [
     DoctrineBundle::class => ['all' => true],
-    DoctrineMigrationsBundle::class => ['dev' => true],
+    DoctrineMigrationsBundle::class => ['local' => true],
     FrameworkBundle::class => ['all' => true],
     TwigBundle::class => ['all' => true],
     WebProfilerBundle::class => ['dev' => true],

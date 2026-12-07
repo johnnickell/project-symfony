@@ -7,7 +7,7 @@ release, Packagist publication, template enablement or create-project distributi
 | Boundary | Current implementation | Remaining scope |
 | --- | --- | --- |
 | Composition | `src/Adapter/Kernel.php`, `config/services.php`, capability modules in `config/common/` | New bindings require the installed public contract and accepted use case |
-| HTTP | Twig workspace and host-owned navigation with the retained shared React account UI; explicit web JSON boundary; Symfony-owned `dev` human account and administration API | [TASK-00009](tasks/00009-TASK.md) is a local slice, with no production rollout |
+| HTTP | Twig workspace and host-owned navigation with the retained shared React account UI; explicit web JSON boundary; Symfony-owned `local` human account and administration API | [TASK-00009](tasks/00009-TASK.md) is a local slice, with no production rollout |
 | Console | Bare Kernel through `scripts/console.php` and `bin/console`; invitation-led first admin and bounded local delivery worker | No HTTP bootstrap, scheduler or external mail |
 | Account persistence | Separate MySQL connection and migrations for users, sessions, grants, catalog and restricted audit; checkout-only Mailpit | [Scoped local setup](../docs/engineering/LOCAL_ACCOUNT.md); no public audit route |
 | Dependencies | Released Common v1.5.1 and AccessControl v0.11.0 through Composer; retained `@fight/react@0.1.0` through public exports | [WF-001](wayfinder/tickets/WF-001-released-package-contract-audit.md) closed with the wider boundary approved; the account slice retains its own scope |

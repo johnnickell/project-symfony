@@ -12,6 +12,14 @@ return static function (ContainerConfigurator $container): void {
         ],
         'orm' => [
             'auto_mapping' => false,
+            'mappings' => [
+                'Account' => [
+                    'type' => 'xml',
+                    'dir' => '%kernel.project_dir%/database/schema',
+                    'prefix' => 'App\Adapter\Account\Persistence',
+                    'is_bundle' => false,
+                ],
+            ],
         ],
     ]);
 };

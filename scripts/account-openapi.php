@@ -16,7 +16,7 @@ require dirname(__DIR__).'/vendor/autoload.php';
 $carriers = dirname(__DIR__).'/vendor/johnnickell/fight-access-control/openapi';
 require $carriers.'/bootstrap.php';
 
-$kernel = new Kernel('dev', false);
+$kernel = new Kernel('local', false);
 $kernel->boot();
 $routes = $kernel->getContainer()->get('router')->getRouteCollection();
 $contract = require __DIR__.'/account-openapi-contract.php';
@@ -84,7 +84,7 @@ $local = (new Serializer())->deserialize(json_encode([
     'info' => [
         'title' => 'Symfony Starter local account API',
         'version' => '1.0.0',
-        'description' => 'Dev only, on the exact same HTTPS origin. When sent, browser Fetch Metadata must '
+        'description' => 'Local only, on the exact same HTTPS origin. When sent, browser Fetch Metadata must '
             .'describe a same-origin request. No production or cross-origin access.'
     ],
     'paths' => $paths,

@@ -4,8 +4,12 @@
 PR validation and eligible owned local Git/Docker/storage retirement. Human merge remains separate, without a
 tracked pending-merge queue or recurring post-merge planning chore. Historical evidence stays; planning is offline.
 
-Public Symfony starter for Fight Common and Fight AccessControl. Source visibility does not imply a release,
-Packagist publication, template enablement, or create-project distribution.
+A Symfony project template for downstream teams to configure and deploy to their own environments. It provides a
+starting point for applications built with Fight Common and Fight AccessControl. The Docker Compose setup below
+is for local development and verification, not a deployment requirement.
+
+Public source does not imply a release, Packagist publication, GitHub template enablement, or create-project
+distribution.
 
 ## Local development
 
@@ -41,25 +45,36 @@ present. See [local tooling](docs/engineering/LOCAL_TOOLING.md#select-the-checko
 
 ### Environment and local diagnostics
 
-Both the web entrypoint and the bare Symfony Console use Symfony Runtime and Dotenv. If `.env` is missing,
-copy `.env.example` as above and retry; the example is not loaded automatically. Keep `.env` and optional
-`.env.local` checkout-local and secret-free. For example, set `APP_NAME="My Local Starter"` in `.env.local` to
-choose a local name. `APP_ENV` defaults to `dev`; `APP_DEBUG` defaults to on outside `prod`.
+Both the web entrypoint and the bare Symfony Console use Symfony Runtime and Dotenv. For local Compose, copy
+`.env.example` to `.env` if it is missing; the example selects `APP_ENV=local` and is not loaded automatically.
+If an existing checkout still sets `APP_ENV=dev`, change it to `local` to use this repository’s account setup.
+Keep `.env` and optional `.env.local` checkout-local and secret-free. For example, set `APP_NAME="My Local Starter"`
+in `.env.local` to choose a local name. `APP_DEBUG` defaults to on outside `prod`.
 
-Symfony uses process or server settings first, then dotenv values. It starts with `.env` and overlays
-`.env.local` (not in `test`), then `.env.<environment>` and `.env.<environment>.local` when present. The
-Compose wrappers do not inject these files into PHP's environment. Compose separately gives host-shell values
+Symfony uses process or server settings first, then dotenv values. For `APP_ENV=local`, it loads `.env` and
+then the optional `.env.local`; it does not load `.env.local.local`. For other environments, it loads `.env`,
+then `.env.local` (except in `test`), then `.env.<environment>` and `.env.<environment>.local` when present.
+The Compose wrappers do not inject these files into PHP's environment. Compose separately gives host-shell values
 priority for interpolation (`APP_UID`, `APP_GID`, `HTTP_PORT`); in the main checkout it also reads `.env`, but
 not `.env.local`. Isolated worktrees use no Compose env file and get their own dynamic loopback HTTP port.
 The [account setup](docs/engineering/LOCAL_ACCOUNT.md#prepare-the-account-services) describes MySQL's fixed
 name, user, service host and password-file wiring. Keep account passwords and keys under `var/account/`, never
-in either dotenv file. Symfony does not need a framework secret for startup; if an integration needs
-`APP_SECRET`, supply it securely through the runtime environment, not in dotenv.
+in either dotenv file.
 
-Open `/` in local debug `dev` and follow the Web Debug Toolbar link to the profiler. The dev-only integration
-keeps timing and memory for the homepage, not request/response details, logs, SQL, commands, API traffic or the
-other workspace routes. `prod` has neither the toolbar nor the profiler routes. Use the normal local runtime
-for diagnostics, not a public listener. Flex records official recipe versions in `symfony.lock`; the starter
+Downstream applications can use the standard Symfony environments, including `APP_ENV=prod` and `APP_DEBUG=0`
+for production. The base application boots in `dev`, `test` and `prod` without this checkout’s MySQL, Mailpit,
+verified origin or account keys. If your runtime does not use dotenv files, set `APP_ENV` and `APP_DEBUG` in the
+process environment and set `APP_RUNTIME_OPTIONS='{"disable_dotenv":true}'`. Supply any secrets your application
+adds through its own runtime configuration. The local account API, bootstrap, delivery worker and account
+migration commands are not enabled outside `local`; the HTML workspace shell is not an active account backend.
+Configure account persistence, delivery and HTTP security for your application before exposing account routes.
+Do not use `local` as a deployment mode.
+
+For private web diagnostics, select `APP_ENV=dev` and `APP_DEBUG=1` for the web runtime, open `/`, and follow
+the Web Debug Toolbar link to the profiler. It keeps only timing and memory for a plain homepage visit, not
+request or response details, logs, SQL, commands, API traffic or other workspace routes. The toolbar and profiler
+routes are available only in `dev`, not in the `local` account environment. Use a private listener, never a public
+one. Flex records official recipe versions in `symfony.lock`; the starter
 keeps its existing PHP configuration, wrappers, API boundary and private MySQL/Mailpit rather than using
 recipe-generated bootstrap, Compose database or mail settings.
 
@@ -149,8 +164,9 @@ policies. A separate host-owned table can enable `search` on its `TablePolicy` a
 ### Optional account storage for local development
 
 The opt-in `account` Compose profile runs checkout-owned MySQL and Mailpit without host ports. Use the
-[local account setup](docs/engineering/LOCAL_ACCOUNT.md) to provision secrets, migrate the named `account`
-database, start HTTPS, run the delivery worker, and inspect local captures. For persistence and delivery boundaries,
+[local account setup](docs/engineering/LOCAL_ACCOUNT.md) to provision secrets, [verify and migrate the named
+`account` database](docs/engineering/LOCAL_ACCOUNT.md#verify-the-database-and-apply-pending-migrations), start
+HTTPS, run the delivery worker, and inspect local captures. For persistence and delivery boundaries,
 see [Architecture](ARCHITECTURE.md#transport-and-future-integrations).
 
 ### Local account API
@@ -163,11 +179,11 @@ mkdir -p var/reports
   mv var/reports/account-openapi.json.tmp var/reports/account-openapi.json
 ```
 
-The export uses Symfony’s dev route collection for methods and paths, the local account wire descriptions for
+The export uses Symfony’s `local` route collection for methods and paths, the account wire descriptions for
 inputs and responses, and the installed AccessControl schema carriers for reused types. It is not served over
 HTTP. The public `GET /api/v1/validations/{formName}` route returns only the five packed forms’ shape rules.
 
-In `dev` only, Symfony serves login, activation, password reset and password-change forms and endpoints, along
+In `local` only, Symfony serves the login, activation, password reset and password-change API, along
 with CSRF bootstrap, `GET /api/v1/me`, session refresh and logout. Separately authorized users can list or revoke
 sessions and inspect, retry, resend or correct persisted invitation work. Recovery does not issue a new account
 or send mail directly; refetch status and use the local worker. Issuing an invitation requires `INVITE_USERS`.
@@ -211,7 +227,7 @@ bounded list, not a complete breach check. Documented setup does not authorize t
 After completing [local account readiness](docs/engineering/LOCAL_ACCOUNT.md#check-readiness-before-using-any-credentials),
 write one synthetic email address to
 `var/account/first-admin` with mode `0600`. From this checkout run
-`./bin/console app:account:bootstrap --confirm --no-interaction` in `dev`. The CLI reserves that exact canonical
+`./bin/console --env=local app:account:bootstrap --confirm --no-interaction`. The CLI reserves that exact canonical
 address for this database, installs the scoped managed roles and permissions, and verifies the saved invitation,
 assignment and corresponding audit records. It never sets a password or sends the invitation itself. Run the
 [separate delivery worker](docs/engineering/LOCAL_ACCOUNT.md#deliver-and-read-captured-mail) with the verified origin.

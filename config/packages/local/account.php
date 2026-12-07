@@ -14,7 +14,7 @@ return static function (ContainerConfigurator $container): void {
         'password'       => '%env(trim:file:resolve:ACCOUNT_DATABASE_PASSWORD_FILE)%',
         'charset'        => 'utf8mb4',
         'server_version' => '8.4.13',
-        // Account queries bind recovery and authentication material, even in dev.
+        // Account queries bind recovery and authentication material.
         'logging'        => false,
         'profiling'      => false
     ];
@@ -23,6 +23,6 @@ return static function (ContainerConfigurator $container): void {
     ]);
     $container->extension('doctrine_migrations', [
         'connection'       => 'account',
-        'migrations_paths' => ['App\Migrations' => '%kernel.project_dir%/migrations']
+        'migrations_paths' => ['App\Migrations' => '%kernel.project_dir%/database/migrations']
     ]);
 };
