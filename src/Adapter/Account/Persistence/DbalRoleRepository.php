@@ -6,7 +6,6 @@ namespace App\Adapter\Account\Persistence;
 
 use DateTimeImmutable;
 use DateTimeZone;
-use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Fight\AccessControl\Domain\AccessControl\Permission\Permission;
@@ -32,8 +31,11 @@ final readonly class DbalRoleRepository implements RoleRepository
     /**
      * Constructs DbalRoleRepository
      */
-    public function __construct(private Connection $connection, private DbalPermissionRepository $permissions)
-    {
+    public function __construct(
+        private Connection $connection,
+        private DbalPermissionRepository $permissions,
+        private AccountRows $rows
+    ) {
     }
 
     /**
@@ -63,7 +65,7 @@ final readonly class DbalRoleRepository implements RoleRepository
      */
     public function getById(RoleId $id): ?Role
     {
-        return $this->find('SELECT * FROM account_role WHERE id = ?', $id->toString());
+        return $this->find('r.id = :value', $id->toString());
     }
 
     /**
@@ -71,7 +73,7 @@ final readonly class DbalRoleRepository implements RoleRepository
      */
     public function getByName(RoleName $name): ?Role
     {
-        return $this->find('SELECT * FROM account_role WHERE name = ?', $name->toString());
+        return $this->find('r.name = :value', $name->toString());
     }
 
     /**
@@ -79,10 +81,10 @@ final readonly class DbalRoleRepository implements RoleRepository
      */
     public function getByIds(array $ids): array
     {
-        return array_map(self::hydrate(...), $this->connection->fetchAllAssociative(
-            'SELECT * FROM account_role WHERE id IN (?) ORDER BY id',
-            [array_map(static fn(RoleId $id): string => $id->toString(), $ids)],
-            [ArrayParameterType::STRING]
+        return array_map(self::hydrate(...), $this->rows->fetch(
+            RoleRecord::class,
+            'r.id IN (:value)',
+            array_map(static fn(RoleId $id): string => $id->toString(), $ids)
         ));
     }
 
@@ -99,9 +101,7 @@ final readonly class DbalRoleRepository implements RoleRepository
      */
     public function getManaged(): array
     {
-        return array_map(self::hydrate(...), $this->connection->fetchAllAssociative(
-            'SELECT * FROM account_role WHERE managed = 1 ORDER BY id'
-        ));
+        return array_map(self::hydrate(...), $this->rows->fetch(RoleRecord::class, 'r.managed = :value', '1'));
     }
 
     /**
@@ -172,8 +172,13 @@ final readonly class DbalRoleRepository implements RoleRepository
             return false;
         }
 
+        $record = RoleRecord::class;
+        $dql = <<<DQL
+            UPDATE $record r SET r.name = :name, r.updatedAt = :updated_at,
+                r.revision = :revision, r.permissionIds = :permission_ids WHERE r.id = :id
+            DQL;
         try {
-            $this->connection->update('account_role', array_intersect_key($after, $mutable), ['id' => $before['id']]);
+            $this->rows->mutate($dql, array_intersect_key($after, $mutable + ['id' => true]));
         } catch (UniqueConstraintViolationException) {
             return false;
         }
@@ -193,7 +198,9 @@ final readonly class DbalRoleRepository implements RoleRepository
             return false;
         }
 
-        $this->connection->delete('account_role', ['id' => $role->getId()->toString()]);
+        $this->rows->mutate('DELETE FROM '.RoleRecord::class.' r WHERE r.id = :id', [
+            'id' => $role->getId()->toString()
+        ]);
 
         return true;
     }
@@ -273,10 +280,10 @@ final readonly class DbalRoleRepository implements RoleRepository
     /**
      * Reads an optional Role by a unique key
      */
-    private function find(string $sql, string $key): ?Role
+    private function find(string $condition, string $key): ?Role
     {
-        $row = $this->connection->fetchAssociative($sql, [$key]);
+        $row = $this->rows->fetch(RoleRecord::class, $condition, $key)[0] ?? null;
 
-        return $row === false ? null : self::hydrate($row);
+        return $row === null ? null : self::hydrate($row);
     }
 }

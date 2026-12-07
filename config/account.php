@@ -50,6 +50,8 @@ use App\Adapter\Account\Http\RevokeAccountSessionAction;
 use App\Adapter\Account\Http\SessionAdministration;
 use App\Adapter\Account\Http\SessionResponder;
 use App\Adapter\Account\Http\UserAdministration;
+use App\Adapter\Account\Persistence\AccountRows;
+use App\Adapter\Account\Persistence\AccountUnitOfWork;
 use App\Adapter\Account\Persistence\DbalAccountAuthAttempts;
 use App\Adapter\Account\Persistence\DbalActivationGrantRepository;
 use App\Adapter\Account\Persistence\DbalAuditEvidenceRepository;
@@ -124,7 +126,6 @@ use Fight\Common\Adapter\Auth\Security\JwtEncoder;
 use Fight\Common\Adapter\Auth\Security\PhpPasswordHasher;
 use Fight\Common\Adapter\Auth\Security\PhpPasswordValidator;
 use Fight\Common\Adapter\Http\Error\SafeHttpErrorPolicy;
-use Fight\Common\Adapter\Persistence\Doctrine\DbalTransactionalUnitOfWork;
 use Fight\Common\Application\Auth\Security\PasswordHasher;
 use Fight\Common\Application\Auth\Security\PasswordValidator;
 use Fight\Common\Application\Auth\Security\TokenDecoder;
@@ -243,8 +244,10 @@ return static function (ContainerConfigurator $container): void {
     $services->alias(AuthenticationContextProvider::class, BearerAuthenticationContext::class);
 
     $account = service('doctrine.dbal.account_connection');
-    $services->set(DbalTransactionalUnitOfWork::class)->args([$account]);
-    $services->alias(TransactionalUnitOfWork::class, DbalTransactionalUnitOfWork::class);
+    $manager = service('doctrine.orm.default_entity_manager');
+    $services->set(AccountRows::class)->args([$manager]);
+    $services->set(AccountUnitOfWork::class)->args([$manager]);
+    $services->alias(TransactionalUnitOfWork::class, AccountUnitOfWork::class);
     $services->set(GuardedAccountCommit::class)->autowire();
     $services->set(InvitationIssuance::class)->autowire()->arg('$connection', $account);
     $services->set(AccountAdministrationCommit::class)->autowire()->arg('$connection', $account);
@@ -264,9 +267,11 @@ return static function (ContainerConfigurator $container): void {
     $services->alias(AuditEvidenceRepository::class, DbalAuditEvidenceRepository::class);
     $services->set(DbalRefreshSessionRepository::class)->args([$account]);
     $services->alias(RefreshSessionRepository::class, DbalRefreshSessionRepository::class);
-    $services->set(DbalPermissionRepository::class)->args([$account]);
+    $services->set(DbalPermissionRepository::class)->args([$account, service(AccountRows::class)]);
     $services->alias(PermissionRepository::class, DbalPermissionRepository::class);
-    $services->set(DbalRoleRepository::class)->args([$account, service(DbalPermissionRepository::class)]);
+    $services->set(DbalRoleRepository::class)->args([
+        $account, service(DbalPermissionRepository::class), service(AccountRows::class)
+    ]);
     $services->alias(RoleRepository::class, DbalRoleRepository::class);
     $services->set(DbalActivationGrantRepository::class)->args([$account]);
     $services->alias(ActivationGrantRepository::class, DbalActivationGrantRepository::class);
@@ -277,7 +282,8 @@ return static function (ContainerConfigurator $container): void {
         $account,
         service(DbalRefreshSessionRepository::class),
         service(RoleRepository::class),
-        service(PasswordResetRevocationService::class)
+        service(PasswordResetRevocationService::class),
+        service(AccountRows::class)
     ]);
     $services->alias(UserRepository::class, DbalUserRepository::class);
 

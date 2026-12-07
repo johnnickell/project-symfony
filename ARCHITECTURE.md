@@ -90,8 +90,20 @@ check unmodified Unicode structure and the same pinned local corpus before packa
 redemption, activation with an ordinary session, and atomic password replacement, session revocation and audit.
 Completed reset and change issue no token; reset clears a browser cookie only if it belongs to the target account.
 
-In `local`, Symfony owns the named MySQL account connection.
-The released DBAL unit of work, the audit writer, and the refresh-session repository share that connection.
+In `local`, Symfony binds the account EntityManager, audit writer and refresh-session repository to the same
+named MySQL connection. The account unit of work runs the handler, flushes Doctrine, then commits that
+connection. A failed operation rolls back its coupled writes and audit. A lost commit acknowledgement remains
+uncertain; inspect persisted state rather than replaying the operation.
+
+```text
+account:           begin → locks, repository writes and audit → ORM flush → commit
+account_admission: begin → admission counters → independent commit
+```
+
+Doctrine maps User, Role and Permission records with [XML](database/schema/). Mapped queries read live
+columns without reusing objects from Doctrine's identity cache. Catalog updates and deletions execute immediately
+through Doctrine, so later reference checks in the same transaction see them. DBAL still owns the locking reads,
+uniqueness claims, dependent inserts and single-statement pages that need exact SQL.
 The session repository fences replacement by locking its current revision and persists the digest index in the same
 transaction. The audit writer joins its caller's transaction without committing or rewriting package evidence;
 it has no HTTP read path. The [checkout-owned HTTPS stack](docs/engineering/LOCAL_ACCOUNT.md) keeps MySQL and

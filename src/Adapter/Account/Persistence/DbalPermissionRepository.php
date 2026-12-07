@@ -6,7 +6,6 @@ namespace App\Adapter\Account\Persistence;
 
 use DateTimeImmutable;
 use DateTimeZone;
-use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Fight\AccessControl\Domain\AccessControl\Permission\Permission;
@@ -29,7 +28,7 @@ final readonly class DbalPermissionRepository implements PermissionRepository
     /**
      * Constructs DbalPermissionRepository
      */
-    public function __construct(private Connection $connection)
+    public function __construct(private Connection $connection, private AccountRows $rows)
     {
     }
 
@@ -64,7 +63,7 @@ final readonly class DbalPermissionRepository implements PermissionRepository
      */
     public function getById(PermissionId $id): ?Permission
     {
-        return $this->find('SELECT * FROM account_permission WHERE id = ?', $id->toString());
+        return $this->find('r.id = :value', $id->toString());
     }
 
     /**
@@ -72,7 +71,7 @@ final readonly class DbalPermissionRepository implements PermissionRepository
      */
     public function getByName(PermissionName $name): ?Permission
     {
-        return $this->find('SELECT * FROM account_permission WHERE name = ?', $name->toString());
+        return $this->find('r.name = :value', $name->toString());
     }
 
     /**
@@ -80,10 +79,10 @@ final readonly class DbalPermissionRepository implements PermissionRepository
      */
     public function getByIds(array $ids): array
     {
-        return array_map(self::hydrate(...), $this->connection->fetchAllAssociative(
-            'SELECT * FROM account_permission WHERE id IN (?) ORDER BY id',
-            [array_map(static fn(PermissionId $id): string => $id->toString(), $ids)],
-            [ArrayParameterType::STRING]
+        return array_map(self::hydrate(...), $this->rows->fetch(
+            PermissionRecord::class,
+            'r.id IN (:value)',
+            array_map(static fn(PermissionId $id): string => $id->toString(), $ids)
         ));
     }
 
@@ -106,9 +105,7 @@ final readonly class DbalPermissionRepository implements PermissionRepository
      */
     public function getManaged(): array
     {
-        return array_map(self::hydrate(...), $this->connection->fetchAllAssociative(
-            'SELECT * FROM account_permission WHERE managed = 1 ORDER BY id'
-        ));
+        return array_map(self::hydrate(...), $this->rows->fetch(PermissionRecord::class, 'r.managed = :value', '1'));
     }
 
     /**
@@ -145,10 +142,12 @@ final readonly class DbalPermissionRepository implements PermissionRepository
             return false;
         }
 
+        $record = PermissionRecord::class;
+        $dql = <<<DQL
+            UPDATE $record p SET p.name = :name, p.tier = :tier, p.updatedAt = :updated_at WHERE p.id = :id
+            DQL;
         try {
-            $this->connection->update('account_permission', array_intersect_key($after, $mutable), [
-                'id' => $before['id']
-            ]);
+            $this->rows->mutate($dql, array_intersect_key($after, $mutable + ['id' => true]));
         } catch (UniqueConstraintViolationException) {
             return false;
         }
@@ -165,7 +164,9 @@ final readonly class DbalPermissionRepository implements PermissionRepository
             return false;
         }
 
-        $this->connection->delete('account_permission', ['id' => $permission->getId()->toString()]);
+        $this->rows->mutate('DELETE FROM '.PermissionRecord::class.' p WHERE p.id = :id', [
+            'id' => $permission->getId()->toString()
+        ]);
 
         return true;
     }
@@ -226,10 +227,10 @@ final readonly class DbalPermissionRepository implements PermissionRepository
     /**
      * Reads an optional Permission by a unique key
      */
-    private function find(string $sql, string $key): ?Permission
+    private function find(string $condition, string $key): ?Permission
     {
-        $row = $this->connection->fetchAssociative($sql, [$key]);
+        $row = $this->rows->fetch(PermissionRecord::class, $condition, $key)[0] ?? null;
 
-        return $row === false ? null : self::hydrate($row);
+        return $row === null ? null : self::hydrate($row);
     }
 }

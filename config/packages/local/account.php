@@ -19,7 +19,8 @@ return static function (ContainerConfigurator $container): void {
         'profiling'      => false
     ];
     $container->extension('doctrine', [
-        'dbal' => ['connections' => ['account' => $account, 'account_admission' => $account]]
+        'dbal' => ['connections' => ['account' => $account, 'account_admission' => $account]],
+        'orm'  => ['entity_managers' => ['default' => ['connection' => 'account']]]
     ]);
     $container->extension('doctrine_migrations', [
         'connection'       => 'account',
