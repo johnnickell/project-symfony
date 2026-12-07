@@ -20,7 +20,10 @@ final class Removal
             'Run finish from the canonical safe checkout, never on main or the current worktree');
         try {
             // Use the same non-discard teardown as bin/down, the only admitted Worktrunk removal hook.
-            $docker->down(false, beforeConfigWrite: static fn () => self::checkFinishConfig($checkout));
+            $docker->down(false, beforeConfigWrite: static function (array $retiring) use ($checkout): void {
+                $configRoot = self::checkFinishConfig($checkout);
+                self::checkConfigConsumers($checkout, 'Teardown not run; no source or Git changes in this attempt', $retiring, allowMissing: $configRoot === null);
+            });
             $docker->requireRetired();
 
             return self::finishSource($checkout, $docker, $oid, $outcome, $pr);
@@ -50,6 +53,7 @@ final class Removal
                 Native::require(!in_array($path, array_column($entries(), 'path'), true) && !Native::exists($path)
                     && Native::canonical($path) === $path && self::checkFinishConfig($checkout) === $configRoot,
                     'Source, registration or empty generated config changed: '.$state);
+                self::checkConfigConsumers($checkout, 'Runtime, source and registration absent; no source or Git changes in this attempt');
                 Native::require(@rmdir($state), 'Source and registration absent; cannot retire empty generated config: '.$state);
                 Native::require(!Native::exists($state), 'Generated config remains: '.$state);
             }
@@ -112,9 +116,10 @@ final class Removal
             ? array_replace(getenv(), ['GIT_DIR' => $admin, 'GIT_WORK_TREE' => $path]) : null;
         self::hooks($main, $source === null ? $main : $path, false, $targetEnv);
         $docker->requireRetired();
+        Native::require(self::checkFinishConfig($checkout) === $configRoot, 'Generated config directory changed: '.$state);
+        self::checkConfigConsumers($checkout, 'Runtime retired; no source or Git changes in this attempt', allowMissing: $configRoot === null);
         if ($source !== null) {
             if ($started === null) {
-                Native::require(self::checkFinishConfig($checkout) === $configRoot, 'Generated config directory changed: '.$state);
                 $record = ['path' => $path, 'branch' => $branch, 'project' => $checkout->project,
                     'finish' => ['oid' => $oid, 'source' => $source, 'admin' => $admin]];
                 $json = Native::json($record)."\n";
@@ -156,6 +161,9 @@ final class Removal
         $docker->requireRetired();
         Native::require(self::checkFinishConfig($checkout) === $configRoot,
             'Source, registration and ref absent; generated config directory changed: '.$state);
+        if ($configRoot !== null) {
+            self::checkConfigConsumers($checkout, 'Runtime, source, registration and ref absent');
+        }
         foreach ([$state.'/down.json', $state.'/override.yaml', $locator] as $file) {
             Native::require(!Native::exists($file) || @unlink($file), 'Source, registration and ref absent; cannot retire generated config: '.$file);
         }
@@ -221,6 +229,17 @@ final class Removal
         Native::require(SourceProtection::deliveryRoot($state) === $root, 'Generated config directory changed: '.$state);
 
         return $root;
+    }
+
+    /** @param list<string> $retiring */
+    private static function checkConfigConsumers(Checkout $checkout, string $progress, array $retiring = [], bool $allowMissing = false): void
+    {
+        $state = $checkout->state();
+        try {
+            SourceProtection::checkConsumers($state, $checkout->main, $retiring, $allowMissing);
+        } catch (RuntimeException $error) {
+            throw new RuntimeException($progress.'. No further changes to generated config at '.$state.': '.$error->getMessage(), previous: $error);
+        }
     }
 
     public static function fixture(string $root, string $selector, string $oid): int

@@ -130,8 +130,10 @@ The remote PR branch is never removed.
 Finish holds on active consumers, nested independent Git work, path aliases, foreign owners, unsupported entries
 and unknown or foreign mounts. It inspects effective pre/post-remove hooks in both canonical and target contexts.
 Only absent hooks or the exact repository Docker-down hook in `.config/wt.toml` qualify. Finish uses the same
-Docker teardown as `bin/down` before touching source. It checks the exact config storage before writing there;
-unqualified storage holds teardown writes. Unknown or changed hooks still hold source after Docker teardown.
+Docker teardown as `bin/down` before touching source. It checks the exact generated config path before writing
+or removing it, even when only an empty directory remains. Unqualified storage or an unrelated consumer holds
+teardown writes. Let the consumer release the reported path before retrying. Unknown or changed hooks still hold
+source after Docker teardown.
 
 On macOS and Linux, finish checks metadata without reading dependency contents and makes one native recursive
 removal of the qualified source. It stays on the filesystem and unlinks symlinks without touching their targets.

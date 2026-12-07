@@ -83,10 +83,14 @@ SH;
         }
     }
 
-    public static function checkConsumers(string $checkout, string $main): void
+    /** @param list<string> $retiring Exact Docker IDs already qualified for the imminent teardown */
+    public static function checkConsumers(string $checkout, string $main, array $retiring = [], bool $allowMissing = false): void
     {
         $ids = Native::lines(Native::run(['docker', 'ps', '-aq'], $main, capture: true));
         foreach ($ids === [] ? [] : Native::query(['docker', 'inspect', ...$ids], $main) as $container) {
+            if (in_array($container['Id'], $retiring, true)) {
+                continue;
+            }
             foreach ($container['Mounts'] as $mount) {
                 if ($mount['Type'] !== 'bind') {
                     continue;
@@ -97,6 +101,9 @@ SH;
                     self::parentMountUnused($container, $mount, $checkout, $source, $main);
                 }
             }
+        }
+        if ($allowMissing && !Native::exists($checkout)) {
+            return; // Docker bind references still matter before the first config write.
         }
         [$exit, $out, $error] = Native::process(['lsof', '-nP', '-Fpuaftn', '+D', $checkout], $main, capture: true, timeout: 60);
         Native::require(in_array($exit, [0, 1], true) && trim($error) === '', 'Source consumer visibility unavailable');

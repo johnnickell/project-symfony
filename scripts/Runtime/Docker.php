@@ -188,7 +188,9 @@ final readonly class Docker
             return;
         }
         if ($beforeConfigWrite !== null) {
-            $beforeConfigWrite();
+            // guard() just verified ownership of the exact containers this teardown will remove.
+            $retiring = array_column(array_filter($containers, fn (array $container): bool => ($container['Config']['Labels'][self::PROJECT] ?? null) === $checkout->project), 'Id');
+            $beforeConfigWrite($retiring);
         }
         Native::mkdir($state);
         $cleanup = $state.'/down.json';
