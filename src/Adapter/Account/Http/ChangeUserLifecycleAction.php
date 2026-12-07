@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace App\Adapter\Account\Http;
 
 use Fight\AccessControl\Domain\AccessControl\User\UserId;
+use Symfony\Component\ExpressionLanguage\Expression;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\Security\Http\Attribute\IsGranted;
 use Throwable;
 
 /**
@@ -30,6 +32,10 @@ final readonly class ChangeUserLifecycleAction
     /**
      * Dispatches only the route's lifecycle operation for the confirmed User
      */
+    #[IsGranted(
+        new Expression('is_granted("PERMISSION_TO:" ~ subject)'),
+        subject: new Expression('request.attributes.get("_account_permission", "")')
+    )]
     public function handle(Request $request, string $userId, string $operation): JsonResponse
     {
         try {

@@ -22,6 +22,7 @@ use Fight\Common\Domain\Value\Internet\EmailAddress;
 use SensitiveParameter;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\Security\Http\Attribute\IsGranted;
 use Throwable;
 
 /**
@@ -53,6 +54,7 @@ final readonly class RecoverInvitationAction
      *
      * @phpstan-param 'retry'|'resend'|'email' $operation
      */
+    #[IsGranted('PERMISSION_TO:'.self::PERMISSION)]
     public function handle(
         #[SensitiveParameter] Request $request,
         string $userId,

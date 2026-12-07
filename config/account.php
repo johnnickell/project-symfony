@@ -9,12 +9,15 @@ use App\Adapter\Account\Delivery\MailpitCredentialDelivery;
 use App\Adapter\Account\Delivery\RandomActivationCredentialGenerator;
 use App\Adapter\Account\Delivery\RandomPasswordResetCredentialGenerator;
 use App\Adapter\Account\Delivery\SodiumDeliveryCipher;
+use App\Adapter\Account\Http\AccountAccessJwt;
 use App\Adapter\Account\Http\AccountAdministrationCommit;
+use App\Adapter\Account\Http\AccountBearerAuthenticator;
 use App\Adapter\Account\Http\AccountAuthAttempts;
 use App\Adapter\Account\Http\AccountAuthInput;
 use App\Adapter\Account\Http\AccountCatalogReferences;
 use App\Adapter\Account\Http\AccountCatalogResponder;
 use App\Adapter\Account\Http\AccountCookies;
+use App\Adapter\Account\Http\AccountPermissionVoter;
 use App\Adapter\Account\Http\AccountSessionListResponder;
 use App\Adapter\Account\Http\AccountValidationAction;
 use App\Adapter\Account\Http\AccountValidationResponder;
@@ -30,6 +33,7 @@ use App\Adapter\Account\Http\CsrfBootstrapAction;
 use App\Adapter\Account\Http\CsrfBootstrapResponder;
 use App\Adapter\Account\Http\CurrentPrincipalAction;
 use App\Adapter\Account\Http\CurrentPrincipalResponder;
+use App\Adapter\Account\Http\FirewallAccountContext;
 use App\Adapter\Account\Http\InvitationIssuance;
 use App\Adapter\Account\Http\InvitationStatusResponder;
 use App\Adapter\Account\Http\IssueInvitationAction;
@@ -163,8 +167,14 @@ return static function (ContainerConfigurator $container): void {
     $signingKey = '%env(trim:file:resolve:ACCOUNT_SIGNING_KEY_FILE)%';
     $services->set(JwtEncoder::class)->args([$signingKey]);
     $services->set(JwtDecoder::class)->args([$signingKey]);
-    $services->alias(TokenEncoder::class, JwtEncoder::class);
+    $services->set(AccountAccessJwt::class)->args([service(JwtEncoder::class), '%env(APP_ORIGIN)%']);
+    $services->alias(TokenEncoder::class, AccountAccessJwt::class);
     $services->alias(TokenDecoder::class, JwtDecoder::class);
+    $services->set(BearerAuthenticationContext::class)->autowire()->arg('$issuer', '%env(APP_ORIGIN)%');
+    $services->set(AccountBearerAuthenticator::class)->autowire()->autoconfigure()
+        ->arg('$principals', service_closure('project.account.bearer_principal'));
+    $services->set(AccountPermissionVoter::class)->autowire()->autoconfigure();
+    $services->set(FirewallAccountContext::class)->autowire();
     $passwordOptions = ['memory_cost' => 19456, 'time_cost' => 2, 'threads' => 1];
     $services->set(PhpPasswordHasher::class)->args([PASSWORD_ARGON2ID, $passwordOptions]);
     $services->set(PhpPasswordValidator::class)->args([PASSWORD_ARGON2ID, $passwordOptions]);
@@ -202,9 +212,13 @@ return static function (ContainerConfigurator $container): void {
         $services->set($action)->autowire()->tag('controller.service_arguments')
             ->arg('$policy', service_closure(NewPasswordPolicy::class));
     }
+    $services->set('project.account.current_principal', AuthenticatedUserPrincipal::class)->share(false)
+        ->factory([service(FirewallAccountContext::class), 'principal']);
     $currentPrincipal = service_closure('project.account.current_principal');
     $services->get(ChangePasswordAction::class)->arg('$principals', $currentPrincipal);
     $services->set(ProtectedAccountAccess::class)->args([$currentPrincipal]);
+    $services->set('project.account.fresh_access', ProtectedAccountAccess::class)
+        ->args([service_closure('project.account.fresh_principal')]);
     $services->set(AccountSessionListResponder::class);
     $services->set(InvitationStatusResponder::class);
     $services->set(IssueInvitationResponder::class)->autowire();
@@ -224,7 +238,7 @@ return static function (ContainerConfigurator $container): void {
         $services->set($handler)->autowire()->autoconfigure()->arg(
             '$sessionAdministrationAuthorization',
             inline_service(SessionAdministration::class)->args([
-                service(ProtectedAccountAccess::class), service(UserRepository::class), service(RoleRepository::class),
+                service('project.account.fresh_access'), service(UserRepository::class), service(RoleRepository::class),
                 service(PermissionRepository::class), $permission
             ])
         );
@@ -236,12 +250,16 @@ return static function (ContainerConfigurator $container): void {
 
     $services->set(CurrentPrincipalAction::class)->autowire()->tag('controller.service_arguments')
         ->arg('$principals', $currentPrincipal);
-    $services->set('project.account.current_principal', AuthenticatedUserPrincipal::class)->share(false)
+    $services->set('project.account.fresh_principal', AuthenticatedUserPrincipal::class)->share(false)
         ->factory([service(CurrentPrincipalProvider::class), 'getCurrentPrincipal']);
     // The released provider documents this collaborator at composition; never call the resolver directly.
     $services->set(AuthoritativePrincipalResolver::class)->autowire();
     $services->set(CurrentPrincipalProvider::class)->autowire()->share(false);
-    $services->alias(AuthenticationContextProvider::class, BearerAuthenticationContext::class);
+    $services->set('project.account.bearer_provider', CurrentPrincipalProvider::class)->autowire()->share(false)
+        ->arg('$authenticationContextProvider', service(BearerAuthenticationContext::class));
+    $services->set('project.account.bearer_principal', AuthenticatedUserPrincipal::class)->share(false)
+        ->factory([service('project.account.bearer_provider'), 'getCurrentPrincipal']);
+    $services->alias(AuthenticationContextProvider::class, FirewallAccountContext::class);
 
     $account = service('doctrine.dbal.account_connection');
     $manager = service('doctrine.orm.default_entity_manager');
@@ -249,9 +267,12 @@ return static function (ContainerConfigurator $container): void {
     $services->set(DoctrineUnitOfWork::class)->args([$manager]);
     $services->alias(TransactionalUnitOfWork::class, DoctrineUnitOfWork::class);
     $services->set(GuardedAccountCommit::class)->autowire();
-    $services->set(InvitationIssuance::class)->autowire()->arg('$connection', $account);
-    $services->set(AccountAdministrationCommit::class)->autowire()->arg('$connection', $account);
-    $services->set(UserAdministration::class)->autowire()->arg('$connection', $account);
+    $services->set(InvitationIssuance::class)->autowire()->arg('$connection', $account)
+        ->arg('$access', service('project.account.fresh_access'));
+    $services->set(AccountAdministrationCommit::class)->autowire()->arg('$connection', $account)
+        ->arg('$access', service('project.account.fresh_access'));
+    $services->set(UserAdministration::class)->autowire()->arg('$connection', $account)
+        ->arg('$access', service('project.account.fresh_access'));
     $guardedHandlers = [
         InvitePendingUserHandler::class, AssignRoleToUserHandler::class, RemoveRoleFromUserHandler::class,
         DisableUserHandler::class, EnableUserHandler::class, RestoreUserHandler::class,
@@ -331,7 +352,6 @@ return static function (ContainerConfigurator $container): void {
             AccountAuthInput::class,
             AccountCatalogReferences::class,
             AccountCatalogResponder::class,
-            BearerAuthenticationContext::class,
             CurrentPrincipalResponder::class,
             SessionResponder::class,
             SessionLifecycle::class,

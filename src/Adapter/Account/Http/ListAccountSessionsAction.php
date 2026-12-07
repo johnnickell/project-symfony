@@ -13,8 +13,10 @@ use Fight\Common\Application\Error\Exception\PermissionDenied;
 use Fight\Common\Application\Messaging\Query\QueryBus;
 use Fight\Common\Domain\Repository\Pagination;
 use Fight\Common\Domain\Repository\ResultSet;
+use Symfony\Component\ExpressionLanguage\Expression;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\Security\Http\Attribute\IsGranted;
 use Throwable;
 
 /**
@@ -39,6 +41,12 @@ final readonly class ListAccountSessionsAction
     /**
      * Fetches a bounded page for the current owner or an admitted administrative target
      */
+    #[IsGranted(
+        new Expression(
+            'is_granted(subject === null ? "PERMISSION_TO:READ_OWN_SESSIONS" : "PERMISSION_TO:READ_SESSIONS")'
+        ),
+        subject: 'userId'
+    )]
     public function handle(Request $request, ?string $userId = null): JsonResponse
     {
         try {

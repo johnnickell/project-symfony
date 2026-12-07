@@ -13,6 +13,7 @@ use Fight\Common\Application\Error\Exception\ResourceNotFound;
 use Fight\Common\Application\Messaging\Query\QueryBus;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\Security\Http\Attribute\IsGranted;
 use Throwable;
 
 /**
@@ -39,6 +40,7 @@ final readonly class ReadInvitationStatusAction
     /**
      * Requires independent read authority before returning the stored delivery state or absence
      */
+    #[IsGranted('PERMISSION_TO:READ_USERS')]
     public function handle(Request $request, string $userId): JsonResponse
     {
         try {

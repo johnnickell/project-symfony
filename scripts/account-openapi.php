@@ -31,6 +31,11 @@ foreach ($routes as $name => $route) {
 
     $operation = $contract['operations'][$name];
     $method = $route->getMethods()[0];
+    $exception = $route->getDefault('_account_no_bearer_method');
+    $documentedBearer = isset($operation['security'][0]['AccessBearer']);
+    if ($exception !== ($documentedBearer ? null : $method)) {
+        throw new LogicException('Bearer admission does not match the account contract for '.$name);
+    }
     if ($method !== 'GET') {
         $operation['parameters'][] = [
             'name' => 'Origin',

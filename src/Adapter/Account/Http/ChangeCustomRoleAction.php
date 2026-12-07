@@ -26,8 +26,10 @@ use Fight\Common\Application\Error\Exception\RuleViolation;
 use Fight\Common\Application\Error\Exception\StateConflict;
 use Fight\Common\Application\Messaging\Query\QueryBus;
 use LogicException;
+use Symfony\Component\ExpressionLanguage\Expression;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\Security\Http\Attribute\IsGranted;
 use Throwable;
 
 /**
@@ -53,6 +55,10 @@ final readonly class ChangeCustomRoleAction
     /**
      * Maps closed JSON to one package command; its handler owns target eligibility and audit
      */
+    #[IsGranted(
+        new Expression('is_granted("PERMISSION_TO:" ~ subject)'),
+        subject: new Expression('request.attributes.get("_account_permission", "")')
+    )]
     public function handle(
         Request $request,
         string $operation,
