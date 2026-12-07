@@ -18,7 +18,7 @@ final readonly class Checkout
     ) {
     }
 
-    public static function registrations(string $root): array
+    public static function registrations(string $root, bool $deliveryDetails = false): array
     {
         $entries = [];
         $raw = Native::run(['git', 'worktree', 'list', '--porcelain', '-z'], $root, capture: true);
@@ -33,6 +33,8 @@ final readonly class Checkout
                 $entries[] = [
                     'path' => Native::canonical($fields['worktree']),
                     'branch' => str_starts_with($branch, 'refs/heads/') ? substr($branch, 11) : $branch,
+                    ...($deliveryDetails ? ['registered_path' => $fields['worktree'], 'head' => $fields['HEAD'] ?? '',
+                        'locked' => isset($fields['locked']), 'prunable' => isset($fields['prunable'])] : []),
                 ];
             }
         }

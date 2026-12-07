@@ -115,36 +115,79 @@ SH;
         }
     }
 
-    public static function checkDependencyEntries(string $main, array $paths): void
+    public static function deliveryMounts(string $path, string $main): void
     {
-        if (PHP_OS_FAMILY !== 'Darwin') {
+        $overlaps = static fn (string $mount): bool => Native::beneath($mount, $path)
+            || ($mount !== $main && Native::beneath($mount, $main) && Native::beneath($path, $mount));
+        if (PHP_OS_FAMILY === 'Linux') {
+            $lines = Native::lines(trim(Native::read('/proc/self/mountinfo')));
+            Native::require($lines !== [], 'Mount inventory unavailable: '.$path);
+            foreach ($lines as $line) {
+                $field = explode(' ', $line)[4] ?? '';
+                Native::require(str_starts_with($field, '/'), 'Unqualified mount inventory: '.$path);
+                $mount = preg_replace_callback('/\\\\([0-7]{3})/', static fn (array $m): string => chr(octdec($m[1])), $field);
+                Native::require(!$overlaps($mount), 'Mounted path retained: '.$mount);
+            }
             return;
         }
-        // Keep arguments below the native limit for ordinary install paths.
-        foreach (array_chunk($paths, 64) as $batch) {
-            if (!self::plainDarwinEntries($main, $batch)) {
-                foreach ($batch as $path) {
-                    Native::require(self::plainDarwinEntries($main, [$path]),
-                        'Dependency filesystem protection or native inspection failure: '.$path);
-                }
-            }
+        Native::require(PHP_OS_FAMILY === 'Darwin', 'Unqualified native removal platform');
+        [$exit, $out, $error] = Native::process(['/sbin/mount'], $main, capture: true);
+        Native::require($exit === 0 && $error === '' && $out !== '', 'Mount inventory unavailable: '.$path);
+        foreach (Native::lines(rtrim($out, "\n")) as $line) {
+            Native::require(substr_count($line, ' on /') === 1 && preg_match('~ on (/.*) \\([^()]*\\)$~D', $line, $m) === 1,
+                'Unqualified mount inventory: '.$path);
+            // A Darwin Data-volume mount may be reported with or without the firmlink prefix.
+            $mount = $m[1];
+            $data = '/System/Volumes/Data';
+            $logical = str_starts_with($mount, $data.'/') ? substr($mount, strlen($data)) : $mount;
+            Native::require(!$overlaps($logical) && !$overlaps(Native::canonical($logical)), 'Mounted path retained: '.$mount);
         }
     }
 
-    private static function plainDarwinEntries(string $main, array $paths): bool
+    /** Returns the physical root identity; a retry must not erase a replacement directory. */
+    public static function deliveryRoot(string $path): ?array
     {
-        [$exit, $flags, $error] = Native::process(['/usr/bin/stat', '-f', '%f', ...$paths], $main, capture: true);
-        if ($exit !== 0 || $error !== '' || $flags !== str_repeat("0\n", count($paths))) {
-            return false;
+        clearstatcache(true);
+        if (!Native::exists($path)) {
+            return null;
         }
-        [$exit, $listing, $error] = Native::process(['/bin/ls', '-blden', ...$paths], $main, capture: true);
-        if ($exit !== 0 || $error !== '' || !str_ends_with($listing, "\n")) {
-            return false;
-        }
-        // Escaped pathnames cannot masquerade as extra records; any ACL adds a marker or a record.
-        $lines = Native::lines(substr($listing, 0, -1));
-        return count($lines) === count($paths)
-            && array_all($lines, static fn (string $line): bool => preg_match('/^[dl-][rwxstST-]{9}@?\s/', $line) === 1);
+        $parent = @lstat(dirname($path));
+        $info = @lstat($path);
+        Native::require(is_array($parent) && is_array($info) && ($info['mode'] & 0170000) === 0040000
+            && $info['dev'] === $parent['dev'] && $info['uid'] === posix_getuid(), 'Unqualified source directory: '.$path);
+
+        return ['device' => $info['dev'], 'inode' => $info['ino']];
+    }
+
+    public static function deliveryTree(string $path, int $device): void
+    {
+        $walk = static function (string $directory) use (&$walk, $path, $device): void {
+            $names = @scandir($directory, SCANDIR_SORT_NONE);
+            Native::require(is_array($names), 'Cannot inspect source directory: '.$directory);
+            // Detect linked/ordinary nested checkouts and bare Git administration without opening file contents.
+            if ($directory !== $path) {
+                Native::require(!Native::exists($directory.'/.git') && !(is_file($directory.'/HEAD')
+                    && (is_dir($directory.'/objects') || Native::exists($directory.'/commondir'))),
+                    'Nested Git work retained: '.$directory);
+            }
+            foreach ($names as $name) {
+                if ($name === '.' || $name === '..') {
+                    continue;
+                }
+                $entry = $directory.'/'.$name;
+                $info = @lstat($entry);
+                Native::require(is_array($info) && $info['dev'] === $device && $info['uid'] === posix_getuid(),
+                    'Source entry changed or has a foreign owner or filesystem: '.$entry);
+                $kind = $info['mode'] & 0170000;
+                if ($kind === 0040000) {
+                    $walk($entry);
+                } else {
+                    Native::require(in_array($kind, [0100000, 0120000], true) && $info['nlink'] === 1,
+                        'Special or hard-linked source entry retained: '.$entry);
+                }
+            }
+        };
+        $walk($path);
     }
 
     public static function check(string $checkout, string $main): void

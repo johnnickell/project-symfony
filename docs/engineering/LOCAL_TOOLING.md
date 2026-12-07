@@ -6,7 +6,7 @@ selects a pinned PHP 8.5.8 CLI for macOS or Linux (arm64 or x86_64), verifies th
 and caches it in this repository's Git common directory. Run `sh scripts/runtime-php --version` to prepare or inspect
 it before Docker starts. Without that cache, restore download access rather than using system PHP. Python 3.9+ is
 still needed for build, planning and `bin/ingress`, not the PHP runtime wrappers. Worktrunk is needed only for
-guarded source removal and must support `remove --foreground --format=json --yes`.
+guarded source removal. Finish uses `wt hook show --format=json` to qualify effective hooks. Runtime-free fixture removal also needs `wt remove --foreground --format=json --yes`.
 
 ## Select the checkout
 
@@ -120,32 +120,30 @@ the canonical safe checkout:
 ./bin/runtime finish --worktree /absolute/registered/path   --outcome /absolute/surviving/outcome.md --published-oid FULL_OID   --pr https://github.com/OWNER/REPOSITORY/pull/NUMBER
 ```
 
-The outcome must survive outside disposable source. Finish invokes down first and checks the exact live PR,
-ref and published OID. Save anything needed from the checkout in the PR or surviving outcome before running
-finish: the delivered checkout's ignored files are disposable.
+Run finish only for a disposable registered `feature/*` worktree directly under the canonical `.runs/worktrees/`.
+Commit and push anything worth keeping, or move it outside the worktree first. Local edits, ordinary untracked
+files and ignored files (including installs) are disposable. The required outcome must survive outside both
+source and generated config. Finish invokes down first and verifies the live PR, ref and published OID. A ready
+open PR with the exact remote head, or a verified merged PR, qualifies; check status does not affect cleanup.
+The remote PR branch is never removed.
 
-For a registered delivered `feature/*` worktree, finish retires the Git-ignored `client/node_modules/` and
-`vendor/` installs before the ordinary guarded Worktrunk removal. Missing roots are harmless. Finish qualifies
-clean source, effective hooks, active consumers and dependency metadata without reading dependency file contents.
-It holds on tracked or nested Git entries, path aliases, foreign owners or filesystems, unsupported entries and
-native protections. It rechecks qualification before each root, then uses one native recursive removal per root
-that does not cross filesystems or follow symlinks to their targets. These checks are snapshots, not locks. A hold
-stops further removal and names any roots already retired or possibly partially removed. Inspect the actual
-state before retrying with the same original absolute path. This step does not apply to main, QA or fixtures.
+Finish holds on active consumers, nested independent Git work, path aliases, foreign owners, unsupported entries
+and unknown or foreign mounts. It inspects effective pre/post-remove hooks in both canonical and target contexts.
+Only absent hooks or the exact repository Docker-down hook in `.config/wt.toml` qualify. The explicit first
+`bin/down` performs that hook's effect; unknown or changed hooks hold source without suppressing Docker down.
+A canonical checkout missing the supported `bin/down` must adopt it through normal delivery.
 
-Before removing the remaining source, finish still checks cleanliness, consumers and filesystem protections.
-It checks effective pre/post-remove hooks in both canonical and target contexts. Only absent hooks or the exact repository hook
-in `.config/wt.toml` are admitted; unknown/user/changed hooks retain source without suppressing Docker down.
-Native per-invocation consent never persists trust or skips a hook. A canonical checkout missing the supported
-`bin/down` must adopt it through normal delivery before removal; do not patch an active main checkout to
-circumvent that hold.
+On macOS and Linux, finish checks metadata without reading dependency contents and makes one native recursive
+removal of the qualified source. It stays on the filesystem and unlinks symlinks without touching their targets.
+Checks are snapshots, not locks: stop work and consumers before running finish. A native refusal may leave some
+source already removed. Finish does not clear protections or move partial source to trash. It leaves Git and
+config alone until source is absent, then removes the exact Git registration, compare-deletes the local ref and
+retires its generated config. Verify source, registration, local ref, runtime and config separately.
 
-An open PR qualifies once it is ready for review and its exact head is published. Check status
-does not affect cleanup. A verified merged PR also qualifies.
-Finish removes the checkout with Worktrunk's ordinary clean-source check and uses its
-`--force-delete` branch option for the exact published local branch. The remote PR branch survives.
-Verify source, registration, local ref, runtime and generated config absence separately.
-After successful retirement, repeat using the original absolute path; do not redirect through a surviving ref.
+After a hold, inspect the reported path and state. Reconcile only the named problem, then repeat with the same
+original absolute path, outcome, OID and PR. Do not recreate the worktree or retry through a branch name. The
+existing runtime locator retains the original identity until closeout succeeds. A repeat after complete retirement
+is harmless. Main, QA refs, fixtures and ordinary down do not use this delivery exception.
 
 ## Runtime-free qualification fixtures
 
