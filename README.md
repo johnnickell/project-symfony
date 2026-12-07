@@ -17,13 +17,14 @@ Run these commands from the root of the checkout you want to prepare (main or a 
 
 ```sh
 if [ ! -e .env ]; then cp -n .env.example .env; fi
-./bin/prepare                      # Explicit startup, locked install and readiness checks
+./bin/prepare                      # After placing the retained UI archive; see below
 ./bin/phpunit --testsuite Unit     # Focused iteration, not the complete gate
 ./bin/build
 ```
 
-While Compose is running, the main checkout defaults to http://127.0.0.1:18083/. Worktree ports are assigned
-on loopback at startup; run `./bin/runtime docker compose ps` from the worktree to find its actual HTTP port.
+Open the exact `https://<project>.localhost:<port>` printed by `./bin/prepare` after you explicitly trust that
+checkout's certificate. The default port is `18083`; choose a different `HTTPS_PORT` in each concurrent checkout.
+[Local account setup](docs/engineering/LOCAL_ACCOUNT.md) covers trust, readiness and safe restart.
 `./bin/build` is the noninteractive completion gate used by GitHub Actions. `planning/CONVENTIONS.md` defines the planning structure,
 `planning/README.md` names the local planning authority, while `planning/tickets/BOARD.md` gives the current
 human decision and TASK execution order. New work follows EPIC → TICKET → TASK; preserved legacy records retain
@@ -32,16 +33,13 @@ implemented. Read [Architecture](ARCHITECTURE.md), [Foundation](planning/FOUNDAT
 [engineering guidance](docs/engineering/STANDARDS.md). Shared Pi skills use the local
 [project context](docs/engineering/PROJECT_CONTEXT.md), with no copied suite or required Jev enrollment.
 
-Prerequisites: Docker with Compose v2 (`up --wait` support), Bash, host Python 3.9+ and Git; no host PHP or Composer.
-On native Linux, first select your non-root `APP_UID`/`APP_GID` as described in
-[Build guidance](docs/engineering/BUILD.md#preparation-and-isolation) so container writes match the checkout owner.
-`./bin/prepare` explicitly selects its own checkout with `./bin/up --worktree "$PWD"` before installing the
-Composer lock and running `./bin/doctor` to check CLI/FPM, extensions, Xdebug coverage mode and platform requirements.
-No dependency update or runtime fallback is performed. Use `./bin/runtime docker compose logs --follow` to follow
-this checkout’s logs, or `./bin/doctor` to check its prepared service without installing anything. Bare `./bin/up`
-and `./bin/down` always target main. Main down preserves named volumes; `./bin/down --worktree "$PWD"` from a
-registered worktree deletes that worktree’s disposable named volumes, including its account database volume if
-present. See [local tooling](docs/engineering/LOCAL_TOOLING.md#select-the-checkout) for checkout selection.
+Prerequisites: Docker with Compose `up --wait` support, Bash, Git, Python 3.9+, OpenSSL and curl. PHP, Composer
+and Node run in containers. On native Linux, select your non-root `APP_UID` and `APP_GID` as described in
+[Build guidance](docs/engineering/BUILD.md#preparation-and-isolation). `./bin/prepare` starts its own checkout
+and runs `./bin/doctor`; `./bin/prepare --gate-only` prepares PHP and locked Composer dependencies without
+starting the local browser stack. Bare `./bin/up` and `./bin/down` target main. In a registered worktree use
+`./bin/up --worktree "$PWD"` and `./bin/down --worktree "$PWD"`. Ordinary shutdown preserves all named volumes
+and keys. See [local tooling](docs/engineering/LOCAL_TOOLING.md) for diagnosis and separate disposal.
 
 ### Environment and local diagnostics
 
@@ -54,12 +52,10 @@ in `.env.local` to choose a local name. `APP_DEBUG` defaults to on outside `prod
 Symfony uses process or server settings first, then dotenv values. For `APP_ENV=local`, it loads `.env` and
 then the optional `.env.local`; it does not load `.env.local.local`. For other environments, it loads `.env`,
 then `.env.local` (except in `test`), then `.env.<environment>` and `.env.<environment>.local` when present.
-The Compose wrappers do not inject these files into PHP's environment. Compose separately gives host-shell values
-priority for interpolation (`APP_UID`, `APP_GID`, `HTTP_PORT`); in the main checkout it also reads `.env`, but
-not `.env.local`. Isolated worktrees use no Compose env file and get their own dynamic loopback HTTP port.
-The [account setup](docs/engineering/LOCAL_ACCOUNT.md#prepare-the-account-services) describes MySQL's fixed
-name, user, service host and password-file wiring. Keep account passwords and keys under `var/account/`, never
-in either dotenv file.
+The TLS edge passes the selected `APP_ENV`, optional `APP_DEBUG` and exact origin to PHP-FPM. Choose those web
+settings in `.env` or in the shell, not `.env.local`. Compose gives the shell priority over this checkout's `.env`
+for interpolation. Put other Symfony overrides such as `APP_NAME` in `.env.local`. Keep passwords and keys in
+ignored storage as described in [local account setup](docs/engineering/LOCAL_ACCOUNT.md#prepare-the-account-services).
 
 Downstream applications can use the standard Symfony environments, including `APP_ENV=prod` and `APP_DEBUG=0`
 for production. The base application boots in `dev`, `test` and `prod` without this checkout’s MySQL, Mailpit,
@@ -80,16 +76,16 @@ recipe-generated bootstrap, Compose database or mail settings.
 
 ### PHP security rebuild
 
-FPM and the CLI build use PHP **8.5.12 Bookworm**, pinned by exact tag and immutable multi-platform manifest.
-This fixes CVE-2026-109618 and CVE-2026-109619. The separate
+FPM and the CLI build use PHP **8.5.13 Bookworm**, pinned by exact tag and immutable multi-platform manifest.
+This retains the fixes for CVE-2026-109618 and CVE-2026-109619. The separate
 [PHP October 23 precaution](https://www.php.net/archive/2026.php#2026-10-23-1),
 `session.upload_progress.enabled=0`, is loaded from INI before request parsing; it is not a claim that 8.5.12
 fixes every session-related issue. The FPM image includes this INI and Compose mounts the checkout's copy.
 
 From the intended checkout root, use `./bin/runtime docker compose config` and `./bin/runtime docker compose ps -a`
-to verify the project and source mounts before rebuilding. The wrapper selects the project; do not set
-`COMPOSE_PROJECT_NAME` to choose it. `HTTP_PORT` applies to main only; worktree ports are assigned dynamically.
-If ownership checks refuse startup, do not bypass them or stop another checkout’s services.
+to verify the project and source mounts before rebuilding. The wrapper selects the registered checkout; the default project name is derived from its canonical path.
+An explicit `COMPOSE_PROJECT_NAME` changes the resource name, not the checkout. If ownership checks refuse
+startup, do not bypass them or stop another checkout’s services.
 
 For main, run from the main checkout:
 
@@ -109,12 +105,11 @@ After `up` succeeds, continue from the same checkout:
 ```sh
 ./bin/exec php -v
 ./bin/exec php-fpm -i | grep -E 'PHP Version|session.upload_progress.enabled'
-./bin/composer install --no-interaction --prefer-dist --no-progress
 ./bin/doctor                       # Checks real CLI/FPM, extensions, coverage mode and platform
 ./bin/build
 ```
 
-Require actual FPM/CLI PHP 8.5.12 and `session.upload_progress.enabled => Off => Off` in the FPM output;
+Require actual FPM/CLI PHP 8.5.13 and `session.upload_progress.enabled => Off => Off` in the FPM output;
 inspect `./bin/runtime docker compose images` for the running image identity. A container restart alone does not adopt a new
 image. Do not serve requests using an old container while preparing its replacement. Unavailable pinned bases
 must fail preparation: restore registry access rather than removing the digest, skipping the rebuild or falling
@@ -123,8 +118,8 @@ that metadata alone is not runtime proof.
 
 `./bin/build` uses the already-running, checkout-owned `api` service; it never builds/pulls images or installs
 packages. Use explicit preparation to adopt the pinned image and locked dependencies. A failed base resolution
-is fatal, not permission to use an older image. Later PHP security updates require a deliberate tag/digest and
-Composer-platform change, not an update-on-start mechanism.
+is fatal, not permission to use an older image. Later PHP security updates require a deliberate tag/digest change and review of the Composer floor, not an
+update-on-start mechanism.
 
 ### HttpFoundation security baseline
 
@@ -139,20 +134,29 @@ not a deployment or globally clean security claim; no ongoing security gate is i
 The Symfony workspace shell consumes the retained `@fight/react@0.1.0` archive from Agent OS TASK-00598.
 Use the [approved replacement archive](planning/tasks/00009-TASK.md#coordination) with the admin revocation keyboard
 fix. It has the same package name and version as the historical archive, but the bytes and digest differ.
-Use Node.js 24 and install the locked Composer dependencies with `./bin/prepare` before building. Place the
-unmodified archive at `var/cache/account-pack/fight-react-0.1.0.tgz`, then run from the Symfony checkout:
+Place the unmodified archive at `var/cache/account-pack/fight-react-0.1.0.tgz` in each checkout before
+running `./bin/prepare`. It checks the archive and uses the pinned Node 24 service to install from `client/package-lock.json`
+and build. To rebuild with the already installed frontend dependencies, run
+`./bin/runtime docker compose run --rm --no-deps -T assets npm run build`.
+
+To rebuild automatically as you edit, run this in a separate terminal from the prepared checkout:
 
 ```sh
-(cd client && node verify-pack.mjs && npm ci --cache ../var/cache/npm && npm run build)
+./bin/runtime docker compose run --rm --no-deps -T assets npm run watch
 ```
+
+Watch uses the same locked ESBuild bundle and writes only this checkout's `public/dist/`. Reload the page on
+its existing HTTPS origin to see changes. No extra port or watcher starts with `up`. Press Ctrl+C to stop
+watching without stopping the stack. Use the one-shot build for TypeScript checks. After dependency changes,
+rerun preparation before starting watch again.
 
 The asset build verifies the archive again, checks public TypeScript exports and writes JavaScript, CSS and the
 Fight mark and favicon to `public/dist/`. The SVGs come unchanged from the installed Fight Common package’s
 [identity assets](https://github.com/johnnickell/fight-common/blob/v1.5.1/docs/identity.md) (MIT, copyright 2026
 John Nickell). The build includes its license as `public/dist/fight-identity-LICENSE.txt`. Open `/` on the
 running checkout to see the Symfony workspace. Twig serves the HTML and only same-origin scripts, styles and
-requests are allowed. Follow the [local account setup](docs/engineering/LOCAL_ACCOUNT.md) to create a checkout-owned
-HTTPS origin and check readiness before using credentials. The loopback HTTP port is for credential-free smoke tests only.
+requests are allowed. Follow the [local account setup](docs/engineering/LOCAL_ACCOUNT.md) to trust the checkout-owned
+HTTPS origin and check readiness before using credentials.
 
 Extend the workspace in [`client/app.tsx`](client/app.tsx). It owns the routes, URL options and permission-based link visibility.
 `client/workspace-frame.tsx` presents open groups in a desktop rail and a keyboard-accessible drawer on narrow
@@ -161,13 +165,11 @@ screens. Sign-in, activation and reset use the simpler shared layout. The frame 
 policies. A separate host-owned table can enable `search` on its `TablePolicy` and use `useTableLocation` and
 `TableSearch` with a host query that filters before paging. Never put credentials in URL options.
 
-### Optional account storage for local development
+### Private local services
 
-The opt-in `account` Compose profile runs checkout-owned MySQL and Mailpit without host ports. Use the
-[local account setup](docs/engineering/LOCAL_ACCOUNT.md) to provision secrets, [verify and migrate the named
-`account` database](docs/engineering/LOCAL_ACCOUNT.md#verify-the-database-and-apply-pending-migrations), start
-HTTPS, run the delivery worker, and inspect local captures. For persistence and delivery boundaries,
-see [Architecture](ARCHITECTURE.md#transport-and-future-integrations).
+The developer stack runs MySQL, Redis, Mercure and Mailpit without host ports. Redis is opt-in, and account
+publication is disabled. Startup applies existing account migrations but does not create a user or send mail.
+See [local account setup](docs/engineering/LOCAL_ACCOUNT.md) for explicit migration, administration and mail capture.
 
 ### Local account API
 
@@ -237,7 +239,7 @@ A different address or an unrelated existing account cannot take over the reserv
 another grant or restore authority if the completed account later changes; recovery from a lapsed invitation needs
 its own admitted path. The reserved identity cannot become active before bootstrap completion. The activation
 route is implemented, but the browser journey still requires a verified checkout-owned HTTPS origin.
-Ordinary `./bin/down` in the primary checkout preserves the account volume; deleting a volume is a separate operation.
+Ordinary `./bin/down` preserves the account volume; deleting a volume is a separate operation.
 
 ## Quality gate
 
