@@ -9,7 +9,7 @@ Use repository-owned wrappers, not host PHP/Composer or a sibling vendor directo
 
 ```sh
 if [ ! -e .env ]; then cp -n .env.example .env; fi
-./bin/prepare --gate-only          # Prepare the gate without the browser stack
+./bin/prepare
 ./bin/doctor                       # Readiness only; no install or rebuild
 ./bin/phpunit --testsuite Unit --coverage-clover var/reports/coverage/unit/clover.xml
 ./bin/coverage                     # Inspect that focused Unit report
@@ -17,14 +17,15 @@ if [ ! -e .env ]; then cp -n .env.example .env; fi
 ```
 
 Prerequisites: Docker with Compose v2 supporting `up --wait`, Bash, host Python 3.9+ and Git. Host PHP/Composer
-are not required. `./bin/prepare --gate-only` starts only the checkout-owned `api`, waits for its FastCGI ping,
-and installs the Composer lock with dev tools and allowed plugins. Hosted CI uses this preparation before the
-full gate. `./bin/prepare` without the flag starts the [local HTTPS stack](LOCAL_ACCOUNT.md#prepare-the-account-services)
-and requires the retained UI archive. Neither path runs `composer update` or shares vendor files.
+are not required. `./bin/prepare` runs these explicit, noninteractive steps, stopping at the first failure:
 
-Both run `./bin/doctor`: actual CLI/FPM PHP 8.5.13, session upload progress Off in both, required extensions,
-active Xdebug coverage mode, installed autoload, package versions and provenance against the lock, and real
-platform requirements. This is readiness evidence, not a Unit coverage verdict.
+1. `./bin/up`: inspect ownership and HTTP port, pull/build the pinned FPM base, build Nginx and recreate the selected
+   services. Wait for the FPM master-process healthcheck before starting the server.
+2. `./bin/composer install --no-interaction --prefer-dist --no-progress`: install the accepted lock, including dev
+   tools and allowed plugins, in this checkout. Never substitute `update` or another checkout's `vendor/`.
+3. `./bin/doctor`: check actual CLI/FPM PHP 8.5.12, session upload-progress Off in both, required extensions, active
+   Xdebug coverage mode, installed autoload, installed versions/source/dist identities against the lock (including
+   dev packages), and real Composer platform requirements. This is readiness evidence, not a Unit coverage verdict.
 
 On native Linux, export `APP_UID="$(id -u)" APP_GID="$(id -g)"` before preparation and retain them for every
 wrapper in that session. The FPM image creates its non-root `systemuser` with these numeric IDs so CLI and FPM
@@ -43,13 +44,16 @@ matching native ownership and no foreign consumers. Unknown legacy resources rem
 Inside a registered linked worktree use:
 
 ```sh
-./bin/prepare --gate-only
+./bin/up --worktree "$PWD"
+./bin/composer install --no-interaction --prefer-dist --no-progress
+./bin/doctor
 ./bin/build
 ./bin/down --worktree "$PWD"
 ```
 
-Only the full developer stack publishes HTTPS on this checkout's loopback `HTTPS_PORT`. Inspect the mapping
-with `./bin/runtime docker compose ps`. The wrapper chooses the checkout and config files. Do not broadly
+Ports are allocated dynamically on loopback for isolated projects. Inspect the actual mapping through
+`./bin/runtime docker compose ps`; ambient Compose project/file overrides do not select the target.
+Main retains its normal port and explicit environment. Source must remain readable by Nginx; do not broadly
 change permissions on a private/shared checkout.
 
 Each checkout binds only its own root at `/app`. Its `vendor/`, `var/cache/<tool>` (including Composer and PHPUnit)
@@ -58,17 +62,17 @@ escaping the checkout. Do not share these directories or run concurrent writers 
 Composer's explicit `COMPOSER_ROOT_VERSION=dev-develop` avoids root-version Git discovery: a linked worktree's
 host `.git` pointer need not resolve in the container. Git/planning commands stay on the host; never mount the
 common Git directory or add wildcard safe-directory trust to make them work inside the service. The image's
-existing safe-directory entry remains scoped to `/app` only. Gate-only preparation does not start any database,
-worker or browser-facing listener.
+existing safe-directory entry remains scoped to `/app` only. No database, worker, browser or full WF-002 topology
+is provisioned here.
 
 ### Failure diagnosis
 
 - Missing/running-service errors: inspect the selected project with `./bin/runtime docker compose ps -a` and logs, then run
   `./bin/prepare`. The gate, `./bin/exec` and `./bin/doctor` never silently start services.
-- Project/mount/network refusal: inspect exact registration/resource ownership and retain ambiguous resources for their owner. Choose an unused `HTTPS_PORT`; never stop another checkout to recover a port.
+- Project/mount/network refusal: inspect exact registration/resource ownership and retain ambiguous resources for their owner. Worktree ports are allocated on loopback; never stop another checkout to recover a port.
 - Pinned-base/pull/build failure: restore registry/network access and retry explicit preparation. Never remove the
   digest or fall back to an older PHP image. FPM health failure: inspect `./bin/runtime docker compose logs api`.
-- HTTPS permission errors: inspect checkout directory/public-file permissions for Nginx workers. Recreate an owned
+- HTTP permission errors: inspect checkout directory/public-file permissions for Nginx workers. Recreate an owned
   disposable checkout with ordinary permissions rather than changing private/shared source permissions blindly.
 - Composer/install/platform failure: inspect the first failing package/extension or filesystem permission. Preserve
   `composer.lock`; do not use update, ignore-platform flags or sibling dependencies as recovery. Missing/mismatched

@@ -1,61 +1,49 @@
 # Run local accounts over checkout-owned HTTPS
 
-Use the local stack for synthetic accounts only. It binds one HTTPS port to loopback and does not enroll a
-shared domain, change certificate trust, publish private services or prepare an administrator.
+Use this procedure for synthetic accounts only. It does not enroll a domain, change shared ingress or trust, or
+publish MySQL or Mailpit. HTTP and shared previews are not account origins. Start in the selected checkout with
+Bash, Docker, and an existing trusted local `mkcert` CA. [Build the frontend from `client/`](../../README.md#build-the-account-frontend-locally)
+before continuing.
+On a new machine, arrange trust separately before continuing; do not run `mkcert -install` as part of these steps.
 
 ## Prepare the account services
 
-From the intended checkout, copy `.env.example` to `.env` if needed, place the [verified retained UI archive](../../README.md#build-the-account-frontend-locally),
-and run the normal wrappers. On native Linux, set the [checkout's user and group](BUILD.md#preparation-and-isolation)
-first. Change `HTTPS_PORT` in each concurrent checkout's `.env` or export it for that invocation.
+Copy the [secret-free Symfony defaults](../../README.md#environment-and-local-diagnostics) before starting. The
+Compose `account` profile starts MySQL and Mailpit; Symfony’s `APP_ENV=local` enables the matching account
+services, API and commands. Use both for this procedure. The Compose initializer and health check use MySQL
+database `symfony_account` and user `symfony_app`; Symfony uses the
+same name and user at the private service host `database`. No Compose- or dotenv-based host, name or user overrides
+are supported for this profile. MySQL reads `/run/secrets/account_database_password` from the checkout's
+`var/account/mysql-app`; Doctrine uses that same file in `/app/var/account/`. Leave `ACCOUNT_DATABASE_PASSWORD_FILE`
+unset in this profile. The root password file `var/account/admin/mysql-root` is only for MySQL initialization;
+Symfony never reads it. Nothing in dotenv initializes, renames, resets or migrates an existing volume.
+
+On first setup only, create the MySQL files as a pair. If one exists or there is an existing database volume, stop
+and reconcile the original credentials; never generate replacements for that volume. Generate only missing account
+keys. Keep these files private and with this checkout's data.
 
 ```sh
-if [ ! -e .env ]; then cp -n .env.example .env; fi
-HTTPS_PORT=18483 ./bin/prepare
-./bin/runtime inspect
-./bin/runtime docker compose ps
+(umask 077; set -C; mkdir -p var/account/admin &&
+  test ! -e var/account/admin/mysql-root && test ! -e var/account/mysql-app &&
+  openssl rand -hex 32 > var/account/admin/mysql-root &&
+  openssl rand -hex 32 > var/account/mysql-app)
+(umask 077; set -Ce; mkdir -p var/account
+  for key in csrf auth access delivery; do
+    if [ ! -e "var/account/$key.key" ]; then
+      openssl rand -hex 32 > "var/account/$key.key"
+    fi
+  done)
+./bin/runtime docker compose --profile account up -d --no-deps --wait --wait-timeout 120 database mailpit
 ```
 
-The default Compose identity is `symfony-` plus the first twelve lowercase hex digits of SHA-256 of the
-canonical checkout path. The browser origin is `https://<project>.localhost:<port>`; different ports alone do
-not isolate host-only cookies. An optional explicit `COMPOSE_PROJECT_NAME` shell override must be a lowercase
-DNS label. Use the same value for all wrappers, including the gate and down. A name owned by another checkout,
-a nonmatching `APP_ORIGIN`, or an occupied loopback port causes startup to stop rather than take over.
-
-```text
-Browser  -- loopback TLS -->  Nginx -- FastCGI --> PHP-FPM / Symfony
-                                 |                      |
-                                 +-- read-only assets   +-- private MySQL, optional Redis
-                                 +-- Mercure GET        +-- private Mailpit SMTP
-                                 +-- Mailpit UI (dev only)
-```
-
-`APP_ENV=local` enables the account API and CLI, not diagnostics. Mailpit's UI is at `/_mail/` only in `dev`;
-`local` captures mail without a browser dashboard. The private Mercure publisher URL is
-`http://mercure/.well-known/mercure`; the same-origin path accepts only subscription methods. The hub requires
-a subscriber credential. The app does not issue those credentials or publish events in this task. Redis uses
-authentication and AOF with its own volume; no Symfony account or cache pool uses it by default.
-
-Startup creates its own keys when missing, prepares pinned services and dependencies, builds the assets, applies
-pending migrations, and waits for FPM and a verified application response. It never sets up an administrator or
-sends mail. To follow logs after readiness, use `./bin/up --logs` on main or
-`./bin/up --worktree "$PWD" --logs` in a registered worktree. Ctrl+C stops log follow without shutting down.
-Startup failures do not start log follow. Run `./bin/runtime docker compose ps -a` and the reported diagnostic
-command from the selected checkout. Inspect a failed migration before retrying. Never reset data or replace
-keys to make readiness pass.
-
-Keep `var/account/` and `var/local-runtime/` private. MySQL and the named Doctrine connection use `database`,
-`symfony_account`, and `symfony_app`, with the same `var/account/mysql-app` password file. Keep
-`ACCOUNT_DATABASE_PASSWORD_FILE` unset for this setup. The root key `var/account/admin/mysql-root` is for
-MySQL initialization only. If a key is missing for an existing database, restore its original key pair rather
-than generating replacements. Do not share keys, copy them into dotenv files, mount them in the asset builder,
-or print them in logs. Preserve the corresponding private files when backing up local state.
+Run each wrapper after the previous one succeeds. The optional profile uses the same checkout as `./bin/prepare`.
+Do not use raw Compose or remove orphans. Reuse an already-ready profile and skip secret creation on repeat visits.
 
 ## Verify the database and apply pending migrations
 
-This explicit migration command remains available after startup, without restarting the stack. First verify
-that Doctrine and the selected project's `database` service agree on the database name and server UUID. Stop
-on any mismatch or command failure.
+Run from the intended checkout root. `inspect` must show that checkout and its project. Compare the database name
+and server UUID returned by Doctrine with those from the selected project's `database` service. Both must match,
+and the database name must be `symfony_account`. Stop on any mismatch or command failure.
 
 ```sh
 ./bin/runtime inspect
@@ -67,71 +55,138 @@ on any mismatch or command failure.
 ./bin/console --env=local dbal:run-sql --connection=account 'SELECT DATABASE(), @@server_uuid'
 ./bin/console --env=local doctrine:migrations:status
 ./bin/console --env=local doctrine:migrations:list
-./bin/console --env=local doctrine:migrations:migrate --no-interaction
-./bin/console --env=local doctrine:migrations:status
 ```
 
-The last status should report `New` and `Executed Unavailable` both zero. The files in
-[`database/migrations/`](../../database/migrations/) preserve their `App\Migrations` classes and history.
-No migration runs on HTTP boot. [ORM XML mappings](../../database/schema/) and [explicit seeds](../../database/seeds/)
-have separate locations; neither is a reason to recreate the database.
+The files are in [`database/migrations/`](../../database/migrations/). Their `App\Migrations` class names and
+`doctrine_migration_versions` history are unchanged. After checking the target and list, run
+`./bin/console --env=local doctrine:migrations:migrate --no-interaction`. It applies only pending versions.
+Run `doctrine:migrations:status` again and check that `New` and `Executed Unavailable` are both zero. No migration
+runs on HTTP boot. [ORM XML mappings](../../database/schema/) and [explicit seeds](../../database/seeds/) have
+separate locations; neither is a reason to recreate the database.
 
 ### Inspect an interrupted migration before retrying
 
-Stop other migration attempts. Recheck the database identity, status and list, then compare the recorded
-versions with the affected file's statements. Inspect the actual schema with read-only commands such as:
+Stop other migration attempts. Recheck the database identity, then run the `status` and `list` commands above.
+Compare the recorded versions with the statements in the affected migration file. Inspect the actual tables and
+indexes using read-only commands; for example, for the first migration:
 
 ```sh
 ./bin/console --env=local dbal:run-sql --connection=account --force-fetch 'SHOW TABLES'
 ./bin/console --env=local dbal:run-sql --connection=account --force-fetch 'SHOW CREATE TABLE account_audit'
 ```
 
-MySQL can commit schema changes before Doctrine records a version. If history and schema disagree or the
-outcome is unclear, preserve both and ask the database maintainer for a reviewed repair or restore plan.
-Do not drop tables, edit history or rerun blindly.
+MySQL can commit schema changes before Doctrine records a version, so a missing history row does not prove the
+migration did nothing. If the version is recorded and its schema matches, leave it applied. Retry an unrecorded
+version only after verifying it made no changes. If history and schema disagree or the outcome is unclear, preserve
+the data and history and ask the database maintainer for a reviewed repair or restore plan. Do not delete the
+volume, drop tables, edit history, or rerun blindly.
+
+## Start a loopback TLS listener
+
+Read `project` in `./bin/runtime inspect`. Use that exact value below, with a distinct `.localhost` hostname and
+an unused loopback port for this checkout. Different ports alone do not isolate host-only cookies. Confirm Docker
+shows only the selected checkout's services on `${project}_app-network` before connecting the listener. Verify
+`.localhost` resolves to loopback in your browser; if it does not, stop rather than editing shared DNS. Use these
+variables in the same Bash shell for the rest of the procedure:
+
+```sh
+checkout=$(pwd -P)
+project=project-symfony                    # Replace with the project from inspect.
+host=project-symfony-account.localhost    # Choose a unique single label before .localhost.
+port=18483                                # Choose a free loopback port, 1024–65535.
+origin="https://$host:$port"
+tls="$checkout/var/account/https/$host-$port"
+image=nginx:1.30.7-alpine@sha256:bef154735288bc38d99fac41ae63730684bcc661503673a04a0f9bc526ba8598
+```
+
+Inspect the existing listener if one is already running; do not recreate it. Otherwise prepare its leaf and
+configuration below. The leaf and config live in ignored checkout storage. This creates a leaf only, never a new
+CA: stop if the existing CA files are absent or the browser cannot verify the resulting certificate.
+
+```sh
+(
+  set -eC; umask 077
+  [[ "$host" =~ ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.localhost$ ]]
+  [[ "$port" =~ ^[1-9][0-9]{3,4}$ ]] && (( port >= 1024 && port <= 65535 )) || exit 1
+  ca=$(mkcert -CAROOT)
+  test -f "$ca/rootCA.pem" && test -f "$ca/rootCA-key.pem" || exit 1
+  mkdir -p "$checkout/var/account/https"
+  mkdir "$tls"  # Refuse to overwrite an existing listener's files.
+  mkcert -cert-file "$tls/leaf.pem" -key-file "$tls/leaf-key.pem" "$host"
+  sed -e "s/@ACCOUNT_HOST@/$host/g" -e "s/@ACCOUNT_PORT@/$port/g" \
+    etc/docker/nginx/account-https.conf.in > "$tls/nginx.conf"
+)
+```
+
+If the pinned image is not local, fetch it using `rtk docker pull "$image"` (or `docker pull "$image"` outside
+an RTK environment). Start the listener only after leaf and config preparation succeeded:
+
+```sh
+./bin/runtime docker run --detach --pull never --name "$project-account-https" \
+  --network "${project}_app-network" -p "127.0.0.1:$port:8443" --read-only \
+  --tmpfs /tmp:rw,noexec,nosuid,size=8m --user "$(id -u):$(id -g)" --cap-drop ALL \
+  --security-opt no-new-privileges --memory 64m --pids-limit 32 \
+  --mount "type=bind,src=$checkout/public,dst=/app/public,readonly" \
+  --mount "type=bind,src=$tls,dst=/run/account-tls,readonly" \
+  --entrypoint nginx "$image" -c /run/account-tls/nginx.conf -g 'daemon off;'
+```
+
+The wrapper labels the listener for this checkout. Nginx passes native TLS and the fixed origin directly to
+`api:9000`; Symfony does not trust forwarded host or scheme. Inspect with `./bin/runtime docker ps`. Use the
+[normal checkout shutdown](LOCAL_TOOLING.md#select-the-checkout) when authorized; it owns the labeled listener.
 
 ## Check readiness before using any credentials
 
-Startup verifies TLS against this checkout's certificate and checks the local CSRF response and served assets.
-It records the ready origin in `var/account/verified-origin` for the delivery command. For a terminal check,
-substitute the exact values printed by startup:
+In Bash, require all checks to succeed with normal trust. These discard the CSRF response (including its proof),
+require the exact loopback peer and compare served assets with the ones built here. Then open `/` in your normal
+browser with certificate verification on and check the Symfony workspace and the address bar. Stop on any
+mismatch; never use an insecure TLS flag, a host override in the browser, or the HTTP preview for credentials.
 
 ```sh
-host=symfony-example.localhost
-port=18483
-curl --noproxy '*' --cacert var/local-runtime/tls/leaf.pem --max-time 3 --fail \
-  --resolve "$host:$port:127.0.0.1" -o /dev/null "https://$host:$port/api/v1/auth/csrf"
+(
+  set -eo pipefail
+  fetch() { curl --noproxy '*' --max-time 10 -fsS --resolve "$host:$port:127.0.0.1" "$@"; }
+  for path in / /api/v1/auth/csrf; do
+    test "$(fetch -o /dev/null -w '%{http_code} %{remote_ip} %{ssl_verify_result}' "$origin$path")" = '200 127.0.0.1 0'
+  done
+  for asset in bootstrap.js app.js app.css; do
+    fetch "$origin/dist/$asset" | cmp - "public/dist/$asset"
+  done
+)
+./bin/exec php -r 'exit(@file_get_contents("http://mailpit:8025/readyz") === false ? 1 : 0);'
 ```
-
-For a browser, explicitly trust only `var/local-runtime/tls/leaf.pem` in a local test profile using its
-certificate manager. Check the hostname and your certificate fingerprint before approval:
-`openssl x509 -in var/local-runtime/tls/leaf.pem -noout -fingerprint -sha256 -ext subjectAltName`.
-Never import `key.pem` or disable verification. Open the exact reported origin and require the Symfony workspace
-and a verified address bar. If your browser cannot trust a single leaf or resolve its `.localhost` hostname, use
-another local test profile or stop and reconcile; do not edit system DNS or use a shared preview for credentials.
-
-For a port change, stop the checkout and confirm the new origin before explicitly moving the old
-`var/account/verified-origin` binding aside. Existing credential links keep their original origin; choose whether
-to retain the original port before changing it. Do not just overwrite the binding. A TLS certificate expiring or
-missing one half needs explicit replacement or recovery while the stack is down. Ordinary restart never rolls keys.
 
 ## Deliver and read captured mail
 
 [Bootstrap](../../README.md#invite-the-first-local-administrator) or create synthetic work only after readiness.
-Run `./bin/console --env=local app:account:deliver --no-interaction` from the same checkout. Missing,
-invalid or different origins stop delivery. The written binding is not proof of ongoing listener health;
-rerun the readiness check before delivery if anything changed. No HTTP or shared preview fallback is used.
+After readiness succeeds, record the already-checked origin in this checkout. Inspect the listener's checkout label,
+loopback port and TLS config before recording it. Create the file once; when replacing a listener, remove the old
+binding explicitly, rerun all readiness checks, then record the new binding. Do not copy it between checkouts.
 
-A batch dispatches at most 25 expired and 25 due entries per kind. Counts do not confirm capture; after
-interruption, reconcile status instead of blindly replaying. Mailpit captures only on the private support
-network. Stable Message-IDs suppress repeats while the original capture remains; this is not exactly-once.
-Use the API from the selected `api` container rather than publishing a debug port. The list below shows only
-IDs and subjects for the synthetic address:
+```sh
+(umask 077; set -C; printf '%s\n' "$origin" > var/account/verified-origin)
+./bin/console --env=local app:account:deliver --no-interaction
+```
+
+The console uses that binding without re-entering the address. Do not set `APP_ORIGIN` in dotenv: if an explicit
+runtime value is present it must match the binding exactly. Missing, invalid or different origins stop the worker
+before it looks up or dispatches work. The receipt records readiness, not ongoing listener health; rerun the
+readiness checks before delivery if the listener, checkout or configuration has changed. No HTTP or shared preview
+fallback is used.
+
+A batch dispatches at most 25 expired and 25 due entries per kind, not new invitations. Counts do not confirm
+capture; after interruption reconcile status rather than blindly replaying. Mailpit captures only on the private
+account network. Stable Message-IDs suppress repeats while the original capture remains in the catcher; this is
+not exactly-once delivery. No public ports or external mail transport are needed.
+
+To find only your synthetic address's captures, substitute that `.test` address below. The list shows IDs and
+subjects, not credential bodies. Use a private terminal with no session recording for the second command; copy
+only the link whose origin exactly matches `$origin`. Never share the text, link or fragment or write it to a log.
 
 ```sh
 recipient=account-demo@example.test
 ./bin/exec php -r '
-    $url = "http://mailpit:8025/_mail/api/v1/search?query=".rawurlencode("to:".$argv[1]);
+    $url = "http://mailpit:8025/api/v1/search?query=".rawurlencode("to:".$argv[1]);
     $data = json_decode(file_get_contents($url), true, flags: JSON_THROW_ON_ERROR);
     foreach ($data["messages"] as $mail) {
         if (count($mail["To"]) === 1 && $mail["To"][0]["Address"] === $argv[1]) {
@@ -139,22 +194,12 @@ recipient=account-demo@example.test
         }
     }
 ' "$recipient"
-```
 
-Use a private terminal with no session recording to read the selected message. Copy only the link whose
-origin matches this checkout. Do not share or log its text, link or fragment.
-
-```sh
 read -r -p 'Capture ID from that list: ' capture
 ./bin/exec php -r '
     if (!preg_match("/\A[a-zA-Z0-9_-]+\z/", $argv[1])) { exit(1); }
-    $data = json_decode(file_get_contents("http://mailpit:8025/_mail/api/v1/message/".$argv[1]), true, flags: JSON_THROW_ON_ERROR);
+    $data = json_decode(file_get_contents("http://mailpit:8025/api/v1/message/".$argv[1]), true, flags: JSON_THROW_ON_ERROR);
     if (count($data["To"]) !== 1 || $data["To"][0]["Address"] !== $argv[2]) { exit(1); }
     print $data["Text"];
 ' "$capture" "$recipient"
 ```
-
-Stop with `./bin/down --worktree "$PWD"` (or bare `./bin/down` for main). Named data volumes, TLS and keys stay
-for restart. If shutdown reports an older image, follow the [image upgrade steps](LOCAL_TOOLING.md#two-caches-with-different-lifetimes)
-before removing its containers. [Explicit worktree retirement](LOCAL_TOOLING.md#retire-docker-before-source) is
-different and can delete named volumes. Neither operation should change another checkout.

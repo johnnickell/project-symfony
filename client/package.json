@@ -5,11 +5,7 @@
   "engines": { "node": "24.x" },
   "scripts": {
     "prebuild": "node verify-pack.mjs",
-    "build": "tsc --noEmit && npm run bundle && npm run copy-identity",
-    "prewatch": "node verify-pack.mjs && npm run copy-identity",
-    "watch": "npm run bundle -- --watch",
-    "bundle": "esbuild app.tsx bootstrap.ts --bundle --jsx=automatic --minify --loader:.svg=file --public-path=/dist --outdir=../public/dist",
-    "copy-identity": "mkdir -p ../public/dist && cp ../vendor/johnnickell/fight-common/docs/assets/identity/favicon.svg ../public/dist/favicon.svg && cp ../vendor/johnnickell/fight-common/LICENSE ../public/dist/fight-identity-LICENSE.txt"
+    "build": "tsc --noEmit && esbuild app.tsx bootstrap.ts --bundle --jsx=automatic --minify --loader:.svg=file --public-path=/dist --outdir=../public/dist && cp ../vendor/johnnickell/fight-common/docs/assets/identity/favicon.svg ../public/dist/favicon.svg && cp ../vendor/johnnickell/fight-common/LICENSE ../public/dist/fight-identity-LICENSE.txt"
   },
   "dependencies": {
     "@fight/react": "file:../var/cache/account-pack/fight-react-0.1.0.tgz",

@@ -94,9 +94,9 @@ In `local`, Symfony owns the named MySQL account connection.
 The released DBAL unit of work, the audit writer, and the refresh-session repository share that connection.
 The session repository fences replacement by locking its current revision and persists the digest index in the same
 transaction. The audit writer joins its caller's transaction without committing or rewriting package evidence;
-it has no HTTP read path. The [checkout-owned HTTPS stack](docs/engineering/LOCAL_ACCOUNT.md) keeps MySQL and
-Symfony Mailer's capture transport on private networks with no host ports. Redis is optional for application
-consumers, and the private Mercure hub is not wired to publish account events. The invitation and password reset cipher adapters seal recoverable material under the checkout key and separate
+it has no HTTP read path. The optional
+Compose profile keeps MySQL and the fixed Symfony Mailer capture transport on an internal network with no host
+ports. The invitation and password reset cipher adapters seal recoverable material under the checkout key and separate
 purpose contexts. The HTTP adapters use host-only refresh and nonce cookies and exact-origin JSON mutation checks.
 The User adapter compares complete identity state under a row lock, protects
 canonical and reserved email in one unique index, and writes new sessions under that same User lock. Session

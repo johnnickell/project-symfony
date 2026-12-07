@@ -27,7 +27,7 @@ jobs:
           id
           stat -c '%u:%g %a %n' .
           cp -n .env.example .env
-          ./bin/prepare --gate-only
+          ./bin/prepare
       - name: Canonical gate
         run: ./bin/build
       - uses: actions/upload-artifact@v4
