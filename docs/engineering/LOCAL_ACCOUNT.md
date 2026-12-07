@@ -155,5 +155,6 @@ read -r -p 'Capture ID from that list: ' capture
 ```
 
 Stop with `./bin/down --worktree "$PWD"` (or bare `./bin/down` for main). Named data volumes, TLS and keys stay
-for restart. [Explicit worktree retirement](LOCAL_TOOLING.md#retire-docker-before-source) is different and
-can delete named volumes. Neither operation should change another checkout.
+for restart. If shutdown reports an older image, follow the [image upgrade steps](LOCAL_TOOLING.md#two-caches-with-different-lifetimes)
+before removing its containers. [Explicit worktree retirement](LOCAL_TOOLING.md#retire-docker-before-source) is
+different and can delete named volumes. Neither operation should change another checkout.

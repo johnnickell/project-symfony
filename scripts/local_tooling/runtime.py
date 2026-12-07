@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shlex
 import subprocess
 import sys
 
@@ -31,11 +32,11 @@ def selected(root, selector=None, main=False, removed=False):
     return safe, checkout, project, entry, isolated
 
 
-def compose(root, selector=None, main=False):
+def compose(root, selector=None, main=False, *, require_image_labels=False):
     safe, checkout, project, entry, isolated = selected(root, selector, main)
     require(checkout.is_dir(), 'Selected source is absent')
     containers = guard(safe, checkout, project)
-    require_owned_images(safe, checkout, project, containers)
+    require_owned_images(root, checkout, project, containers, require_labels=require_image_labels)
     for relative in ('vendor', 'var', 'client/node_modules', 'public/dist'):
         base = checkout / relative
         require(not base.is_symlink() and (not base.exists() or base.is_dir()), 'Mutable tree must belong to this checkout: ' + relative)
@@ -196,11 +197,18 @@ def image_owners(image, project, containers):
     return owners
 
 
-def require_owned_images(root, checkout, project, containers=()):
+def require_owned_images(root, checkout, project, containers=(), *, require_labels=False):
     images = project_images(root, project)
     for tag, _, image in images:
         require(image_owners(image, project, containers) == {str(checkout)},
                 'Unknown/foreign project image; retain it: ' + tag)
+    if require_labels:
+        for tag, _, image in images:
+            if not (image['Config'].get('Labels') or {}).get('io.fight.checkout'):
+                upgrade = shlex.join([str(root / 'bin/up'), '--worktree', str(checkout), '--build-only'])
+                raise Hold('Legacy project image needs its existing container for ownership: ' + tag +
+                           '. Before removing or replacing containers, run: COMPOSE_PROJECT_NAME=' +
+                           project + ' ' + upgrade)
     return images
 
 
@@ -240,17 +248,18 @@ def require_runtime_retired(safe, checkout, project):
 
 def down(root, selector=None, discard=False):
     safe, checkout, project, entry, isolated = selected(root, selector, main=True, removed=True)
-    legacy = configuration(root).get('legacy_down', [])
-    if legacy:
-        run([*legacy, str(checkout)], root)
     state = safe / 'var/worktrees' / project
     locator = state / 'locator.json'
     require(state.resolve() == state and not locator.is_symlink() and (not locator.exists()
             or json.loads(locator.read_text())['path'] == str(checkout)), 'Runtime project locator belongs to another checkout')
-    guard(safe, checkout, project)
+    containers = guard(safe, checkout, project)
     if discard:
         require(isolated, 'Main volumes are not disposable through worktree retirement')
-        require_owned_images(safe, checkout, project)
+    require_owned_images(root, checkout, project, containers, require_labels=True)
+    legacy = configuration(root).get('legacy_down', [])
+    if legacy:
+        run([*legacy, str(checkout)], root)
+    if discard:
         print('Explicit retirement: deleting named volumes for ' + project + ' at ' + str(checkout), flush=True)
     # A source-free model uses native project labels for orphan discovery. No secrets or live source needed.
     if not state.exists() and not any(native_ids(safe, kind, project)
@@ -360,13 +369,17 @@ def main(root):
                 options += ['--mount', 'type=bind,source=' + common + ',target=' + common + ',readonly']
             argv = ['run', *options, *argv[1:]]
         return subprocess.run(['docker', *argv], cwd=root).returncode
+    require_image_labels = False
     if args.action == 'docker':
         options = argv[1:]
         while options[:1] == ['--profile'] and len(options) > 1:
             options = options[2:]
         require(options and not options[0].startswith('-'),
                 'Compose project and files are selected by the wrapper, not native global flags')
-    command, env, selection, model = compose(root, args.worktree, main=args.action == 'up')
+        # Native lifecycle commands can drop the only ownership proof without first rebuilding.
+        require_image_labels = options[0] not in ('config', 'exec', 'images', 'logs', 'port', 'ps', 'top')
+    command, env, selection, model = compose(root, args.worktree, main=args.action == 'up',
+                                             require_image_labels=require_image_labels)
     safe, checkout, project, entry, isolated = selection
     guard(safe, checkout, project)
     if args.action == 'up':

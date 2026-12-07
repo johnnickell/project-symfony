@@ -50,6 +50,14 @@ never runs a machine-wide prune, clears a shared builder or force-removes an imm
 removes only the project's containers and private networks; it retains images and named volumes for restart.
 Unknown resource labels and foreign consumers, including stopped containers, hold teardown.
 
+If an older local image lacks a checkout label, its existing container may be the only proof of ownership.
+`bin/down` and lifecycle commands through `bin/runtime docker compose` refuse to remove or replace those
+containers. While they still exist, run the exact `up --worktree PATH --build-only` command printed by the wrapper (including the project
+name). It rebuilds both tags with checkout labels without restarting services or changing keys or data. Then
+retry `down` or the original command. Gate-only preparation builds only `api`, so it does not replace this
+upgrade for both tags. An unlabeled tag without a matching container, including a legacy build-only tag, is
+still unresolved: retain it and inspect its provenance. A matching project name or locator is not proof.
+
 A normal `bin/build` first runs offline planning validation freshly. The checkout-local `var/build.json` points
 to the original successful full-gate receipt and log under ignored `.runs/build/`. Reuse requires identical
 source, installed dependencies/lockfile, governing instructions and generated artifacts, plus unchanged
@@ -86,10 +94,8 @@ explicitly retire its Docker volumes and image tags using the supported worktree
 
 This deletes the selected worktree's MySQL, Redis, hub and mail volumes. It does not delete keys, source or
 shared images. Never use it for ordinary shutdown. Native ownership checks remain active and image tags must
-carry the selected checkout's build label. For older images without that label, run `up --build-only` while the
-checkout's own containers still use the exact images to rebuild the tags with ownership. If ownership cannot
-be established, stop and inspect; a locator or matching name alone is not proof. Do not run overlapping builds
-and retirement for the same project.
+carry the selected checkout's build label. Upgrade verified older images as described above before retirement.
+Do not run overlapping builds and retirement for the same project.
 
 For an explicitly named project, set its exact `COMPOSE_PROJECT_NAME` when invoking `down --volumes`.
 Successful explicit retirement clears that alternate project's generated locator and config; ordinary down does
