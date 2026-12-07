@@ -141,7 +141,7 @@ approved scope.
 <!-- planning:triage -->
 | Order | Record | Parent | Status | Blockers / gates | PR |
 | --- | --- | --- | --- | --- | --- |
-| — | None | — | — | — | — |
+| — | [TASK-00023 — Keep Symfony account capabilities available with deploy-supplied configuration](../tasks/00023-TASK.md) | — | needs-triage | —; execution authorization missing | — |
 <!-- /planning:triage -->
 
 ## Recently Closed TASKs
