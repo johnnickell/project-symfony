@@ -23,15 +23,20 @@ DNS label. Use the same value for all wrappers, including the gate and down. A n
 a nonmatching `APP_ORIGIN`, or an occupied loopback port causes startup to stop rather than take over.
 
 ```text
-Browser  -- loopback TLS -->  Nginx -- FastCGI --> PHP-FPM / Symfony
-                                 |                      |
-                                 +-- read-only assets   +-- private MySQL, optional Redis
-                                 +-- Mercure GET        +-- private Mailpit SMTP
-                                 +-- Mailpit UI (dev only)
+Browser -- loopback TLS --> Nginx
+
+Checkout app network:       Nginx -- FastCGI --> PHP-FPM
+                            Nginx -- GET ------> Mercure, Mailpit UI (dev only)
+                            PHP   -- SMTP -----> Mailpit
+                            Assets job writes public/dist for Nginx
+
+Internal account network:   PHP-FPM and PHP CLI --> MySQL, optional Redis
+                            Nginx is not connected
 ```
 
 `APP_ENV=local` enables the account API and CLI, not diagnostics. Mailpit's UI is at `/_mail/` only in `dev`;
-`local` captures mail without a browser dashboard. The private Mercure publisher URL is
+`local` captures mail without a browser dashboard. The edge allows mailbox browsing, not Mailpit SMTP, diagnostics
+or administrative API calls. The private Mercure publisher URL is
 `http://mercure/.well-known/mercure`; the same-origin path accepts only subscription methods. The hub requires
 a subscriber credential. The app does not issue those credentials or publish events in this task. Redis uses
 authentication and AOF with its own volume; no Symfony account or cache pool uses it by default.
@@ -123,7 +128,7 @@ invalid or different origins stop delivery. The written binding is not proof of 
 rerun the readiness check before delivery if anything changed. No HTTP or shared preview fallback is used.
 
 A batch dispatches at most 25 expired and 25 due entries per kind. Counts do not confirm capture; after
-interruption, reconcile status instead of blindly replaying. Mailpit captures only on the private support
+interruption, reconcile status instead of blindly replaying. Mailpit SMTP stays on the checkout's app
 network. Stable Message-IDs suppress repeats while the original capture remains; this is not exactly-once.
 Use the API from the selected `api` container rather than publishing a debug port. The list below shows only
 IDs and subjects for the synthetic address:

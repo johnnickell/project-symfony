@@ -1,8 +1,12 @@
 # Local Docker, worktrees and build evidence
 
-Use these commands when preparing, validating or retiring this repository. Python 3, Git, Docker Compose with
-`up --wait` support, and normal dependency access are prerequisites. Local HTTPS also uses OpenSSL and curl. Worktrunk is needed
-only for guarded source removal and must support `remove --foreground --format=json --yes`.
+Use these commands when preparing, validating or retiring this repository. Runtime wrappers require Git, Docker
+Compose with `up --wait` support, and normal dependency access. Local HTTPS also uses OpenSSL and curl. `bin/runtime`
+selects a pinned PHP 8.5.8 CLI for macOS or Linux (arm64 or x86_64), verifies the download against its platform SHA-256,
+and caches it in this repository's Git common directory. Run `sh scripts/runtime-php --version` to prepare or inspect
+it before Docker starts. Without that cache, restore download access rather than using system PHP. Python 3.9+ is
+still needed for build, planning and `bin/ingress`, not the PHP runtime wrappers. Worktrunk is needed only for
+guarded source removal and must support `remove --foreground --format=json --yes`.
 
 ## Select the checkout
 
@@ -41,7 +45,10 @@ Plain `up` returns after readiness. Add `--logs` to follow the selected project'
 startup. Ctrl+C stops following, not the stack. `--logs` cannot be combined with `--build-only` or `--gate-only`.
 `bin/up --worktree PATH --build-only` builds images without starting the stack. This repository's tooling
 service is `api`. Composer/quality commands retain the local project's dependency and coverage policy.
-Main and worktrees have separate images, networks, source mounts and generated output. Composer retains its explicit root version; Git/planning commands remain on the host and no common Git metadata is mounted into this project’s service.
+Main and worktrees have separate images, networks, source mounts and generated output. Before upgrading a running
+three-network stack, use ordinary `down` to retire its old support network while preserving volumes and keys. Then
+use `up` for the two-network stack. Composer retains its explicit root version; Git/planning commands remain on the
+host and no common Git metadata is mounted into this project's service.
 
 ## Two caches with different lifetimes
 
@@ -164,10 +171,10 @@ The framework owns its HTTP service and readiness. Stop this checkout and its ga
 ## Maintainer ownership
 
 `etc/local-tooling.json` binds local runtime setup, the gate and artifact paths. Update it whenever
-those contracts change. `scripts/local_tooling` owns this checkout's adapters. Guarded native removal modules
-(`resources.py`, `source.py`, `publication.py`, `worktrunk.py`) were adopted verbatim from Fight Agent OS
-`scripts/resource_lifecycle` at `cbdf91562b2a5a8afb1c67cb83f24891f52015c5` (2026-11-02). Runtime selection and
-build evidence are local adaptations, not copied provider application services. Changes require explicit
+those contracts change. `scripts/Runtime` owns PHP selection, Compose operations and guarded removal. The native removal policy came
+from Fight Agent OS `scripts/resource_lifecycle` at `cbdf91562b2a5a8afb1c67cb83f24891f52015c5` (2026-11-02).
+The runtime and policy port uses no private checkout; `scripts/local_tooling` keeps the separate Python build
+and ingress callers and the existing fixture compatibility entry. Changes require explicit
 comparison and qualification; no private-path dependency, symlink or automatic synchronization is installed.
 Validate these tools directly with native Compose/Worktrunk and normal gates, outside product test suites.
 

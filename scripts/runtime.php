@@ -1,0 +1,195 @@
+<?php
+
+declare(strict_types=1);
+
+use SymfonyStarter\Runtime\Checkout;
+use SymfonyStarter\Runtime\Docker;
+use SymfonyStarter\Runtime\Ingress;
+use SymfonyStarter\Runtime\Native;
+use SymfonyStarter\Runtime\Removal;
+use SymfonyStarter\Runtime\Startup;
+
+foreach (['Native', 'Checkout', 'Docker', 'Ingress', 'Startup'] as $component) {
+    require_once __DIR__.'/Runtime/'.$component.'.php';
+}
+
+umask(0077);
+set_error_handler(static function (int $level): bool {
+    if ((error_reporting() & $level) === 0) {
+        return true;
+    }
+    throw new UnexpectedValueException('Invalid native configuration or result; inspect privately');
+});
+
+/** Selects the checkout and dispatches the host command without loading the application */
+function runRuntime(array $arguments): int
+{
+    $root = dirname(__DIR__);
+    $action = array_shift($arguments);
+    $values = match ($action) {
+        'up' => ['worktree', 'task'],
+        'finish' => ['worktree', 'outcome', 'published-oid', 'pr'],
+        'remove-runtime-free-fixture' => ['root', 'worktree', 'published-oid'],
+        'down', 'inspect', 'docker', 'image-name', 'selection' => ['worktree'],
+        default => [],
+    };
+    $flags = match ($action) {
+        'up' => ['build-only', 'gate-only', 'logs'],
+        'down' => ['volumes'],
+        default => [],
+    };
+    $help = 'Usage: bin/runtime {up|down|inspect|docker|image-name|finish}';
+    if (in_array($action, ['--help', '-h'], true)) {
+        echo $help."\n";
+        return 0;
+    }
+    Native::require(in_array($action, ['up', 'down', 'inspect', 'docker', 'image-name', 'finish', 'selection',
+        'ingress-supplier', 'remove-runtime-free-fixture'], true), $help);
+    $options = [];
+    $positionals = [];
+    while (($argument = array_shift($arguments)) !== null) {
+        if ($argument === '--' || ($action === 'docker' && !str_starts_with($argument, '-'))) {
+            $positionals = [...$positionals, ...($argument === '--' ? [] : [$argument]), ...$arguments];
+            break;
+        }
+        if (in_array($argument, ['-h', '--help'], true)) {
+            echo 'Usage: bin/runtime '.$action.' '.implode(' ', array_map(static fn (string $key): string => '[--'.$key.']', [...$values, ...$flags]))."\n";
+            return 0;
+        }
+        if (!str_starts_with($argument, '-')) {
+            $positionals[] = $argument;
+            continue;
+        }
+        [$key, $value] = array_pad(explode('=', substr($argument, 2), 2), 2, null);
+        if (in_array($key, $values, true)) {
+            $value ??= array_shift($arguments);
+            Native::require($value !== null && $value !== '' && !str_starts_with($value, '--'), 'Missing value for --'.$key);
+            $options[$key] = $value;
+        } else {
+            Native::require($value === null && in_array($key, $flags, true), 'Unknown runtime option: '.$argument);
+            $options[$key] = true;
+        }
+    }
+    Native::require(match ($action) {
+        'docker' => $positionals !== [],
+        'image-name' => count($positionals) === 1 && preg_match('/\A[a-zA-Z0-9-]*[a-zA-Z0-9][a-zA-Z0-9-]*\z/D', $positionals[0]) === 1,
+        default => $positionals === [],
+    }, 'Unexpected or missing runtime arguments');
+    if ($action === 'ingress-supplier') {
+        echo Native::json(Ingress::supplier())."\n";
+        return 0;
+    }
+    $selector = $options['worktree'] ?? null;
+    if ($action === 'remove-runtime-free-fixture') {
+        Native::require(isset($options['root'], $options['worktree'], $options['published-oid']), 'Missing exact fixture root, checkout or OID');
+        require_once __DIR__.'/Runtime/SourceProtection.php';
+        require_once __DIR__.'/Runtime/Removal.php';
+        return Removal::fixture($options['root'], $selector, $options['published-oid']);
+    }
+    if ($action === 'finish') {
+        foreach (['worktree', 'outcome', 'published-oid', 'pr'] as $key) {
+            Native::require(isset($options[$key]), 'finish requires --worktree, --outcome, --published-oid and --pr');
+        }
+        $override = getenv('COMPOSE_PROJECT_NAME');
+        Native::require($override === false || $override === '', 'Retire an explicit project override separately before finish');
+    }
+    Native::require(!isset($options['volumes']) || $selector !== null, 'Explicit volume retirement requires --worktree');
+    Native::require(count(array_intersect_key($options, array_flip(['gate-only', 'build-only', 'logs']))) <= 1,
+        '--build-only, --gate-only and --logs are mutually exclusive');
+    Native::require(!isset($options['gate-only'], $options['task']), 'Shared preview selection does not apply to gate-only preparation');
+    $checkout = Checkout::select($root, $selector,
+        main: in_array($action, ['up', 'down'], true), removed: in_array($action, ['down', 'finish'], true));
+    if ($action === 'selection') {
+        echo Native::json(['main' => $checkout->main, 'checkout' => $checkout->path])."\n";
+        return 0;
+    }
+    if ($action === 'image-name') {
+        echo $checkout->project.'-'.$positionals[0]."\n";
+        return 0;
+    }
+    $config = Checkout::config($root);
+    $docker = new Docker($checkout, $root, $config);
+    if ($action === 'down') {
+        $docker->down(isset($options['volumes']));
+        return 0;
+    }
+    if ($action === 'finish') {
+        $docker->down(false);
+        $docker->requireRetired();
+        require_once __DIR__.'/Runtime/SourceProtection.php';
+        require_once __DIR__.'/Runtime/Removal.php';
+        return Removal::finish($root, $checkout, $docker, $options['published-oid'], $options['outcome'], $options['pr']);
+    }
+    $requireLabels = false;
+    if ($action === 'docker') {
+        if ($positionals[0] !== 'compose') {
+            if ($positionals[0] === 'ps') {
+                $docker->guard();
+                array_splice($positionals, 1, 0, ['--filter', 'label=com.docker.compose.project='.$checkout->project]);
+            } elseif ($positionals[0] === 'run') {
+                $docker->guard();
+                $labels = ['--label', 'com.docker.compose.project='.$checkout->project, '--label', 'io.fight.checkout='.$checkout->path];
+                if (($config['mount_git'] ?? true) && is_file($checkout->path.'/.git')) {
+                    $common = $checkout->commonGit();
+                    array_push($labels, '--mount', 'type=bind,source='.$common.',target='.$common.',readonly');
+                }
+                array_splice($positionals, 1, 0, $labels);
+            }
+            Native::execute(['docker', ...$positionals], $root);
+        }
+        $index = 1;
+        while (($positionals[$index] ?? '') === '--profile' && isset($positionals[$index + 1])) {
+            $index += 2;
+        }
+        $verb = $positionals[$index] ?? '';
+        Native::require($verb !== '' && !str_starts_with($verb, '-'),
+            'Compose project and files are selected by the wrapper, not native global flags');
+        $requireLabels = !in_array($verb, ['config', 'exec', 'images', 'logs', 'port', 'ps', 'top'], true);
+    }
+    [$command, $env, $model] = $checkout->compose($config, $docker, $requireLabels);
+    $containers = $docker->guard();
+    if ($action === 'docker') {
+        Native::execute([...$command, ...array_slice($positionals, 1)], $checkout->path, $env);
+    }
+    if ($action === 'inspect') {
+        echo Native::json(['checkout' => $checkout->path, 'project' => $checkout->project, 'resources' => $docker->resources()])."\n";
+        return 0;
+    }
+    foreach (Checkout::config($checkout->path)['directories'] ?? [] as $directory) {
+        Native::mkdir($checkout->path.'/'.$directory);
+    }
+    $startup = new Startup($checkout, $command, $env);
+    $buildOnly = isset($options['build-only']);
+    $gateOnly = isset($options['gate-only']);
+    if ($buildOnly || $gateOnly) {
+        $startup->images($gateOnly);
+    } else {
+        $legacy = $checkout->isolated() ? 'fight-wt-'.substr(hash('sha256', $checkout->main."\0".$checkout->path), 0, 12) : 'project-symfony';
+        Native::require($legacy === $checkout->project || !in_array($legacy.'_account-database', $docker->ids('volumes', $legacy), true),
+            'Existing database uses project '.$legacy.'; reconcile its state before choosing a new project');
+        foreach ($docker->ids('networks') as $network) {
+            $name = Native::run(['docker', 'network', 'inspect', '--format', '{{.Name}}', $network], $checkout->main, capture: true);
+            Native::require($name !== $checkout->project.'_support-network',
+                'Legacy support network remains; use ordinary ./bin/down for this checkout before starting the two-network stack');
+        }
+        $startup->start($model['services']['server'], $containers,
+            in_array($checkout->project.'_account-database', $docker->ids('volumes'), true));
+    }
+    if (isset($options['task'])) {
+        Ingress::prepare($checkout, $options['task'], $buildOnly);
+    }
+    if (isset($options['logs'])) {
+        Native::execute([...$command, 'logs', '--follow'], $checkout->path, $env);
+    }
+    return 0;
+}
+
+try {
+    exit(runRuntime(array_slice($argv, 1)));
+} catch (RuntimeException | UnexpectedValueException $error) {
+    fwrite(STDERR, 'Runtime incomplete: '.$error->getMessage()."\n");
+    exit(1);
+} catch (JsonException | TypeError | ValueError) {
+    fwrite(STDERR, "Runtime incomplete: invalid native configuration or result; inspect privately.\n");
+    exit(1);
+}

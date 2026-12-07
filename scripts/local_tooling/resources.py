@@ -1,7 +1,6 @@
-"""Small native-command helpers; Compose owns resource identity, not a second ledger."""
+"""Native subprocess and private evidence helpers for the remaining Python callers."""
 import json
 import os
-from pathlib import Path
 import subprocess
 
 
@@ -41,24 +40,3 @@ def write_private(path, content):
         os.chmod(temporary, 0o600)
         stream.write(content)
     temporary.replace(path)
-
-
-def registrations(root):
-    blocks = text(['git', 'worktree', 'list', '--porcelain', '-z'], root).split('\0\0')
-    result = []
-    for block in blocks:
-        fields = dict(line.split(' ', 1) if ' ' in line else (line, '') for line in block.split('\0') if line)
-        if 'worktree' in fields:
-            result.append({'path': str(Path(fields['worktree']).resolve()),
-                           'branch': fields.get('branch', '').removeprefix('refs/heads/')})
-    require(result, 'No registered Git worktrees')
-    return result
-
-
-def native_ids(root, kind, project):
-    noun = {'containers': 'ps', 'volumes': 'volume', 'networks': 'network'}[kind]
-    argv = ['docker', noun]
-    if kind != 'containers':
-        argv += ['ls']
-    argv += ['-aq' if kind == 'containers' else '-q', '--filter', 'label=com.docker.compose.project=' + project]
-    return text(argv, root).splitlines()

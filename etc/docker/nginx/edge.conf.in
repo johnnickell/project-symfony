@@ -3,6 +3,20 @@ map $http_host $checkout_authority {
     "@HOST@:@PORT@" 1;
 }
 
+# Forward only the mailbox browsing surface, not diagnostics or administration.
+map $uri $mail_browse {
+    default 0;
+    ~^/_mail/(?:$|search$|dist/|(?:favicon\.(?:ico|svg)|mailpit\.svg|notification\.png)$) 1;
+    ~^/_mail/view/(?:latest|[a-zA-Z0-9]+(?:\.html|\.txt)?)$ 1;
+    ~^/_mail/api/(?:events|licenses|v1/(?:messages|search|tags|info|webui))$ 1;
+    ~^/_mail/api/v1/message/[a-zA-Z0-9]+(?:/(?:headers|raw|part/[a-zA-Z0-9_-]+(?:/thumb)?))?$ 1;
+}
+
+map $http_upgrade $mail_connection {
+    default upgrade;
+    "" close;
+}
+
 server {
     listen 8443 ssl default_server;
     ssl_reject_handshake on;
@@ -22,14 +36,19 @@ server {
     location ^~ /dist/ { try_files $uri =404; }
     location = /.well-known/mercure {
         limit_except GET { deny all; }
-        proxy_pass http://mercure:80;
+        proxy_pass http://mercure:80/.well-known/mercure;
         proxy_buffering off;
         proxy_read_timeout 120s;
         access_log off;
     }
     location ^~ /_mail/ {
         @MAIL_GATE@
-        proxy_pass http://mailpit:8025;
+        if ($mail_browse = 0) { return 404; }
+        limit_except GET { deny all; }
+        proxy_pass http://mailpit:8025/_mail/;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $mail_connection;
         access_log off;
     }
     location / {
