@@ -9,7 +9,6 @@ x-php: &php
   networks:
     - app-network
     - account-network
-    - support-network
 
 x-health: &health
   interval: 5s
@@ -51,7 +50,6 @@ services:
       - ./var/local-runtime/tls:/run/local-tls:ro
     networks:
       - app-network
-      - support-network
     depends_on:
       api:
         condition: service_healthy
@@ -123,7 +121,7 @@ services:
     volumes:
       - hub-data:/data
     networks:
-      - support-network
+      - app-network
 
   assets:
     profiles: [tools]
@@ -152,7 +150,7 @@ services:
     volumes:
       - mail-data:/data
     networks:
-      - support-network
+      - app-network
 
 secrets:
   account_root_password:
@@ -174,8 +172,6 @@ volumes:
 
 networks:
   account-network:
-    internal: true
-  support-network:
     internal: true
   app-network:
     driver: bridge

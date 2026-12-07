@@ -116,7 +116,7 @@ approved scope.
 | 21 | [TASK-00021 — Publish approved account events and refresh authorized views](../tasks/00021-TASK.md) | [TICKET-00020 — Refresh account views through private Mercure events](00020-TICKET.md) | ready-for-agent | [TASK-00020 — Qualify private Mercure subscriptions before publishing account data](../tasks/00020-TASK.md); execution authorization missing; unfinished TASK-00020 | — |
 | — | [TASK-00013 — Isolate task worktrees from main Docker containers](../tasks/00013-TASK.md) | — | ready-for-agent | —; execution authorization missing | — |
 | — | [TASK-00022 — Open checkout-local mail from the sidebar over Fight ingress](../tasks/00022-TASK.md) | — | ready-for-agent | —; execution authorization missing | — |
-| — | [TASK-00024 — Remove the remaining Python dependency from Symfony tooling](../tasks/00024-TASK.md) | — | ready-for-agent | [TASK-00015 — Start two isolated HTTPS checkouts with private services](../tasks/00015-TASK.md); execution authorization missing; unfinished TASK-00015 | — |
+| — | [TASK-00024 — Remove the remaining Python dependency from Symfony tooling](../tasks/00024-TASK.md) | — | ready-for-agent | [TASK-00015 — Start two isolated HTTPS checkouts with private services](../tasks/00015-TASK.md); execution authorization missing | — |
 <!-- /planning:waiting -->
 
 ## Human Action
@@ -158,7 +158,7 @@ approved scope.
 | 10 | [TASK-00010 — Adopt Symfony Flex and safe local web diagnostics](../tasks/00010-TASK.md) | [TICKET-00015 — Adopt standard Symfony setup and safe local web diagnostics](00015-TICKET.md) | done | — | https://github.com/johnnickell/project-symfony/pull/49 |
 | 11 | [TASK-00011 — Move the React workspace to client/](../tasks/00011-TASK.md) | [TICKET-00015 — Adopt standard Symfony setup and safe local web diagnostics](00015-TICKET.md) | done | — | https://github.com/johnnickell/project-symfony/pull/52 |
 | 14 | [TASK-00014 — Move the database layout without replaying migrations](../tasks/00014-TASK.md) | [TICKET-00016 — Prepare the isolated local runtime and database layout](00016-TICKET.md) | done | — | https://github.com/johnnickell/project-symfony/pull/54 |
-| 15 | [TASK-00015 — Start two isolated HTTPS checkouts with private services](../tasks/00015-TASK.md) | [TICKET-00016 — Prepare the isolated local runtime and database layout](00016-TICKET.md) | done | — | https://github.com/johnnickell/project-symfony/pull/55 |
+| 15 | [TASK-00015 — Start two isolated HTTPS checkouts with private services](../tasks/00015-TASK.md) | [TICKET-00016 — Prepare the isolated local runtime and database layout](00016-TICKET.md) | done | — | https://github.com/johnnickell/project-symfony/pull/57 |
 | — | [TASK-00003 — Require Patched PHP Runtimes](../tasks/00003-TASK.md) | — | done | — | https://github.com/johnnickell/project-symfony/pull/20 |
 | — | [TASK-00009 — Integrate the packed shared account frontend with Symfony](../tasks/00009-TASK.md) | [TICKET-00014 — Run the shared account and administration UI against Symfony](00014-TICKET.md) | done | — | https://github.com/johnnickell/project-symfony/pull/40 |
 | — | [TASK-00012 — Separate planning readiness from execution authorization](../tasks/00012-TASK.md) | — | done | — | https://github.com/johnnickell/project-symfony/pull/44 |

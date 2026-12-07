@@ -10,7 +10,6 @@ import sys
 import time
 
 from .resources import Hold, require, run, text, write_private
-from .runtime import configuration
 
 
 def digest(value):
@@ -70,7 +69,7 @@ def artifacts(root, config):
 
 
 def main(root):
-    config = configuration(root)
+    config = json.loads((root / 'etc/local-tooling.json').read_text())
     require(all(arg in ['--force', *config.get('build_options', [])] for arg in sys.argv[1:]),
             'Usage: ./bin/build [--force]')
     cache = root / 'var/build.json'

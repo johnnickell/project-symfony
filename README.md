@@ -33,8 +33,10 @@ implemented. Read [Architecture](ARCHITECTURE.md), [Foundation](planning/FOUNDAT
 [engineering guidance](docs/engineering/STANDARDS.md). Shared Pi skills use the local
 [project context](docs/engineering/PROJECT_CONTEXT.md), with no copied suite or required Jev enrollment.
 
-Prerequisites: Docker with Compose `up --wait` support, Bash, Git, Python 3.9+, OpenSSL and curl. PHP, Composer
-and Node run in containers. On native Linux, select your non-root `APP_UID` and `APP_GID` as described in
+Prerequisites: Docker with Compose `up --wait` support, Bash, Git, OpenSSL and curl. The runtime wrappers bootstrap
+an exact, checksum-verified PHP CLI on macOS or Linux (arm64 or x86_64). No system PHP or Python is needed for
+startup, inspection or shutdown. The first invocation downloads the CLI; Composer, Node and application PHP
+still run in containers. Build, planning and the separate `bin/ingress` command still require Python 3.9+. On native Linux, select your non-root `APP_UID` and `APP_GID` as described in
 [Build guidance](docs/engineering/BUILD.md#preparation-and-isolation). `./bin/prepare` starts its own checkout
 and runs `./bin/doctor`; `./bin/prepare --gate-only` prepares PHP and locked Composer dependencies without
 starting the local browser stack. Bare `./bin/up` and `./bin/down` target main. In a registered worktree use
@@ -167,8 +169,9 @@ policies. A separate host-owned table can enable `search` on its `TablePolicy` a
 
 ### Private local services
 
-The developer stack runs MySQL, Redis, Mercure and Mailpit without host ports. Redis is opt-in, and account
-publication is disabled. Startup applies existing account migrations but does not create a user or send mail.
+Only Nginx publishes a host port, bound to loopback. Nginx, PHP, assets, Mercure and Mailpit share the checkout's
+app network. PHP also joins the internal account network with MySQL and Redis; Nginx never joins it. Redis is
+opt-in, and account publication is disabled. Startup applies existing account migrations but does not create a user or send mail.
 See [local account setup](docs/engineering/LOCAL_ACCOUNT.md) for explicit migration, administration and mail capture.
 
 ### Local account API

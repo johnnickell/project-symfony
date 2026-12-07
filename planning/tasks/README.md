@@ -17,7 +17,7 @@ Read [CONVENTIONS.md](../CONVENTIONS.md) and the actual TASK before execution.
 | 10 | [TASK-00010 — Adopt Symfony Flex and safe local web diagnostics](00010-TASK.md) | [TICKET-00015 — Adopt standard Symfony setup and safe local web diagnostics](../tickets/00015-TICKET.md) | done | — | https://github.com/johnnickell/project-symfony/pull/49 |
 | 11 | [TASK-00011 — Move the React workspace to client/](00011-TASK.md) | [TICKET-00015 — Adopt standard Symfony setup and safe local web diagnostics](../tickets/00015-TICKET.md) | done | — | https://github.com/johnnickell/project-symfony/pull/52 |
 | 14 | [TASK-00014 — Move the database layout without replaying migrations](00014-TASK.md) | [TICKET-00016 — Prepare the isolated local runtime and database layout](../tickets/00016-TICKET.md) | done | — | https://github.com/johnnickell/project-symfony/pull/54 |
-| 15 | [TASK-00015 — Start two isolated HTTPS checkouts with private services](00015-TASK.md) | [TICKET-00016 — Prepare the isolated local runtime and database layout](../tickets/00016-TICKET.md) | done | — | https://github.com/johnnickell/project-symfony/pull/55 |
+| 15 | [TASK-00015 — Start two isolated HTTPS checkouts with private services](00015-TASK.md) | [TICKET-00016 — Prepare the isolated local runtime and database layout](../tickets/00016-TICKET.md) | done | — | https://github.com/johnnickell/project-symfony/pull/57 |
 | 16 | [TASK-00016 — Move account persistence to Doctrine ORM without weakening writes](00016-TASK.md) | [TICKET-00017 — Preserve account data and first-admin setup with Doctrine ORM](../tickets/00017-TICKET.md) | ready-for-agent | —; execution authorization missing | — |
 | 17 | [TASK-00017 — Prove first-admin setup resumes safely after interruption](00017-TASK.md) | [TICKET-00017 — Preserve account data and first-admin setup with Doctrine ORM](../tickets/00017-TICKET.md) | ready-for-agent | [TASK-00016 — Move account persistence to Doctrine ORM without weakening writes](00016-TASK.md); execution authorization missing; unfinished TASK-00016 | — |
 | 18 | [TASK-00018 — Move the existing account API to Symfony Security without changing its contract](00018-TASK.md) | [TICKET-00018 — Preserve the account API behind Symfony Security](../tickets/00018-TICKET.md) | ready-for-agent | —; execution authorization missing | — |
@@ -30,7 +30,7 @@ Read [CONVENTIONS.md](../CONVENTIONS.md) and the actual TASK before execution.
 | — | [TASK-00013 — Isolate task worktrees from main Docker containers](00013-TASK.md) | — | ready-for-agent | —; execution authorization missing | — |
 | — | [TASK-00022 — Open checkout-local mail from the sidebar over Fight ingress](00022-TASK.md) | — | ready-for-agent | —; execution authorization missing | — |
 | — | [TASK-00023 — Keep Symfony account capabilities available with deploy-supplied configuration](00023-TASK.md) | — | needs-triage | —; execution authorization missing | — |
-| — | [TASK-00024 — Remove the remaining Python dependency from Symfony tooling](00024-TASK.md) | — | ready-for-agent | [TASK-00015 — Start two isolated HTTPS checkouts with private services](00015-TASK.md); execution authorization missing; unfinished TASK-00015 | — |
+| — | [TASK-00024 — Remove the remaining Python dependency from Symfony tooling](00024-TASK.md) | — | ready-for-agent | [TASK-00015 — Start two isolated HTTPS checkouts with private services](00015-TASK.md); execution authorization missing | — |
 <!-- /planning:records -->
 
 TASK-00001 completed the bootstrap and [verified cutover](00001-TASK.md#cutover-and-closeout). General routing now

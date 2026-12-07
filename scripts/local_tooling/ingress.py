@@ -1,11 +1,16 @@
 """Operate shared HTTPS for this framework's own registered worktree."""
 import argparse
+import os
 from pathlib import Path
 import subprocess
 import sys
 
-from .preparation import resolve
-from .resources import Hold, require
+from .resources import Hold, query, require
+
+
+def runtime_query(root, *args):
+    env = {key: value for key, value in os.environ.items() if key != 'COMPOSE_PROJECT_NAME'}
+    return query([root / 'bin/runtime', *args], root, env=env)
 
 
 def main():
@@ -16,15 +21,16 @@ def main():
     parser.add_argument('--certificate-action', choices=('setup', 'renew', 'restore', 'status', 'remove'))
     args = parser.parse_args()
 
-    from .ingress_client import supplier as discover
-    supplier = args.supplier or discover()
+    root = Path.cwd().resolve()
+    discovered = runtime_query(root, 'ingress-supplier') if args.supplier is None else None
+    supplier = args.supplier or (Path(discovered) if discovered else None)
     require(supplier is not None, 'Select --supplier or install a local ingress supplier first')
     require(supplier.is_absolute() and supplier == supplier.resolve()
-            and (supplier / 'scripts/local_ingress.py').is_file(), 'Select an exact Fight Agent OS supplier checkout')
-    root = Path.cwd().resolve()
-    canonical = resolve(root)[0]
-    selector = args.worktree or (str(root) if args.action != 'herd-config' and root != canonical else None)
-    safe, checkout, _, _ = resolve(root, selector)
+            and (supplier / 'bin/ingress').is_file(), 'Select an exact Fight Agent OS supplier checkout')
+    selected = runtime_query(root, 'selection', *(['--worktree', args.worktree] if args.worktree else []))
+    safe = Path(selected['main'])
+    checkout = Path(selected['checkout'])
+    selector = args.worktree or (str(root) if args.action != 'herd-config' and root != safe else None)
     command = [supplier / 'bin/ingress', args.action, '--consumer-root', str(safe)]
     if args.action == 'herd-config':
         require(not args.worktree, 'Herd config includes all registered previews for this framework')

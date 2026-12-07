@@ -16,8 +16,8 @@ if [ ! -e .env ]; then cp -n .env.example .env; fi
 ./bin/build                        # Canonical run; no need for the focused pass first
 ```
 
-Prerequisites: Docker with Compose v2 supporting `up --wait`, Bash, host Python 3.9+ and Git. Host PHP/Composer
-are not required. `./bin/prepare --gate-only` starts only the checkout-owned `api`, waits for its FastCGI ping,
+Prerequisites: Docker Compose supporting `up --wait`, Bash, Python 3.9+ for the host build and planning steps,
+and Git. The runtime wrapper bootstraps [pinned host PHP](LOCAL_TOOLING.md); no system PHP or Composer is required. `./bin/prepare --gate-only` starts only the checkout-owned `api`, waits for its FastCGI ping,
 and installs the Composer lock with dev tools and allowed plugins. Hosted CI uses this preparation before the
 full gate. `./bin/prepare` without the flag starts the [local HTTPS stack](LOCAL_ACCOUNT.md#prepare-the-account-services)
 and requires the retained UI archive. Neither path runs `composer update` or shares vendor files.
