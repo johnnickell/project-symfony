@@ -11,8 +11,8 @@ function failPreparation(string $message): never
     exit(1);
 }
 
-if (PHP_VERSION !== '8.5.12') {
-    failPreparation('Expected patched CLI PHP 8.5.12; got ' . PHP_VERSION . '.');
+if (PHP_VERSION !== '8.5.13') {
+    failPreparation('Expected pinned CLI PHP 8.5.13; got ' . PHP_VERSION . '.');
 }
 
 if (ini_get('session.upload_progress.enabled') !== '0') {
@@ -62,14 +62,14 @@ $fpm = [];
 exec('php-fpm -i 2>&1', $fpm, $exit);
 $fpmInfo = implode("\n", $fpm);
 
-if ($exit !== 0 || !preg_match('/^PHP Version => 8\.5\.12$/m', $fpmInfo)) {
-    failPreparation('Expected patched FPM PHP 8.5.12.');
+if ($exit !== 0 || !preg_match('/^PHP Version => 8\.5\.13$/m', $fpmInfo)) {
+    failPreparation('Expected pinned FPM PHP 8.5.13.');
 }
 
 if (!preg_match('/^session\.upload_progress\.enabled => Off => Off$/m', $fpmInfo)) {
     failPreparation('FPM session.upload_progress.enabled must be Off before request parsing.');
 }
 
-printf("CLI PHP %s; FPM PHP 8.5.12; session upload progress Off in both\n", PHP_VERSION);
+printf("CLI PHP %s; FPM PHP 8.5.13; session upload progress Off in both\n", PHP_VERSION);
 printf("Xdebug %s; active coverage mode; required extensions loaded\n", phpversion('xdebug'));
 printf("Dependencies: %s/vendor; Composer platform requirements checked next\n", dirname(__DIR__));

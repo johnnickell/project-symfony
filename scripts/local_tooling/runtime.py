@@ -1,12 +1,14 @@
 """Explicit checkout-scoped Compose operations; shared caches are never pruned."""
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 
-from .preparation import resolve
+from .preparation import identity, resolve
 from .resources import Hold, native_ids, query, registrations, require, run, text, write_private
 
 
@@ -23,15 +25,17 @@ def selected(root, selector=None, main=False, removed=False):
         selector = str(root)
     safe, checkout, project, entry = resolve(root, selector, removed)
     isolated = checkout != safe
-    if not isolated:
-        project = configuration(root)['project']
+    project = os.environ.get('COMPOSE_PROJECT_NAME') or identity(safe, checkout)
+    require(re.fullmatch(r'[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?', project),
+            'COMPOSE_PROJECT_NAME must be one lowercase DNS label (letters, digits, hyphens)')
     return safe, checkout, project, entry, isolated
 
 
 def compose(root, selector=None, main=False):
     safe, checkout, project, entry, isolated = selected(root, selector, main)
     require(checkout.is_dir(), 'Selected source is absent')
-    for relative in ('vendor', 'var', 'client/node_modules'):
+    guard(safe, checkout, project)
+    for relative in ('vendor', 'var', 'client/node_modules', 'public/dist'):
         base = checkout / relative
         require(not base.is_symlink() and (not base.exists() or base.is_dir()), 'Mutable tree must belong to this checkout: ' + relative)
         if base.exists():
@@ -47,9 +51,13 @@ def compose(root, selector=None, main=False):
     env['FIGHT_PROJECT'] = project
     env['FIGHT_UID'] = str(os.getuid())
     env['FIGHT_GID'] = str(os.getgid())
-    # Keep explicit configuration independent of ambient overrides and .env discovery.
+    env['FIGHT_WRITER_UID'] = str(os.getuid())
+    env['FIGHT_WRITER_GID'] = str(os.getgid())
+    dotenv = checkout / '.env'
+    require(not dotenv.is_symlink(), 'Compose environment must belong to this checkout')
+    # Keep explicit configuration independent of ambient file selection.
     args = ['docker', 'compose', '--project-directory', str(checkout), '--project-name', project,
-            '--env-file', str(checkout / '.env') if not isolated and (checkout / '.env').is_file() else '/dev/null',
+            '--env-file', str(dotenv) if dotenv.is_file() else '/dev/null',
             '--file', str(checkout / 'compose.yaml')]
     # Include optional services in the ownership model without enabling them on startup.
     model = query([*args, '--profile', '*', 'config', '--format=json'], checkout, env)
@@ -61,10 +69,6 @@ def compose(root, selector=None, main=False):
         settings = {'labels': {'io.fight.checkout': str(checkout)}}
         if value.get('build'):
             settings['image'] = project + '-' + name
-        if isolated and value.get('ports'):
-            settings['ports'] = '!override ' + json.dumps([
-                {'target': port['target'], 'published': '0', 'host_ip': '127.0.0.1',
-                 'protocol': port.get('protocol', 'tcp')} for port in value['ports']])
         mounts = []
         for mount in value.get('volumes', []):
             if mount['type'] == 'bind':
@@ -80,7 +84,7 @@ def compose(root, selector=None, main=False):
     for name, settings in services.items():
         override.append('  ' + name + ':')
         for key, value in settings.items():
-            override.append('    ' + key + ': ' + (value if key == 'ports' else json.dumps(value)))
+            override.append('    ' + key + ': ' + json.dumps(value))
     for group in ('volumes', 'networks'):
         if model.get(group):
             override.append(group + ':')
@@ -89,10 +93,24 @@ def compose(root, selector=None, main=False):
                              '    labels: ' + json.dumps({'io.fight.checkout': str(checkout)})]
     state = safe / 'var/worktrees' / project
     require(state.resolve() == state, 'Runtime configuration alias refused')
-    write_private(state / 'override.yaml', '\n'.join(override) + '\n')
-    write_private(state / 'locator.json', json.dumps({**entry, 'project': project}) + '\n')
+    locator = state / 'locator.json'
+    state.mkdir(parents=True, exist_ok=True)
+    record = json.dumps({**entry, 'project': project}) + '\n'
+    try:
+        with locator.open('x') as stream:
+            stream.write(record)
+    except FileExistsError:
+        require(not locator.is_symlink() and json.loads(locator.read_text())['path'] == str(checkout),
+                'Runtime project locator belongs to another checkout')
+        if locator.read_text() != record:
+            write_private(locator, record)
+    override_path = state / 'override.yaml'
+    rendered = '\n'.join(override) + '\n'
+    require(not override_path.is_symlink(), 'Runtime override alias refused')
+    if not override_path.exists() or override_path.read_text() != rendered:
+        write_private(override_path, rendered)
     args += ['--file', str(state / 'override.yaml')]
-    return args, env, (safe, checkout, project, entry, isolated)
+    return args, env, (safe, checkout, project, entry, isolated), model
 
 
 def container_inventory(root):
@@ -143,14 +161,20 @@ def image_tags(root, project):
     return expected & set(text(['docker', 'image', 'ls', '--format', '{{.Repository}}:{{.Tag}}'], root).splitlines())
 
 
-def down(root, selector=None):
+def down(root, selector=None, discard=False):
     safe, checkout, project, entry, isolated = selected(root, selector, main=True, removed=True)
     legacy = configuration(root).get('legacy_down', [])
     if legacy:
         run([*legacy, str(checkout)], root)
-    guard(safe, checkout, project)
-    # A source-free model uses native project labels for orphan discovery. No secrets or live source needed.
     state = safe / 'var/worktrees' / project
+    locator = state / 'locator.json'
+    require(state.resolve() == state and not locator.is_symlink() and (not locator.exists()
+            or json.loads(locator.read_text())['path'] == str(checkout)), 'Runtime project locator belongs to another checkout')
+    guard(safe, checkout, project)
+    if discard:
+        require(isolated, 'Main volumes are not disposable through worktree retirement')
+        print('Explicit retirement: deleting named volumes for ' + project + ' at ' + str(checkout), flush=True)
+    # A source-free model uses native project labels for orphan discovery. No secrets or live source needed.
     if not state.exists() and not any(native_ids(safe, kind, project)
                                       for kind in ('containers', 'networks', 'volumes')) and not (isolated and image_tags(root, project)):
         print('Runtime already absent; shared images and caches retained', flush=True)
@@ -161,8 +185,6 @@ def down(root, selector=None):
     write_private(cleanup, json.dumps({'services': {}, 'name': project}) + '\n')
     command = ['docker', 'compose', '--project-directory', str(safe), '--project-name', project,
                '--env-file', '/dev/null', '--file', str(cleanup), 'down', '--remove-orphans']
-    if isolated:
-        command.append('--volumes')
     run(command, safe, env=environment())
     # Native Compose omits labeled plain `docker run` jobs such as docs previews.
     # Requalify ownership before retiring the exact remaining project containers.
@@ -176,19 +198,20 @@ def down(root, selector=None):
             run(['docker', 'container', 'rm', *remaining], safe)
     # Empty models cannot enumerate declared volumes/networks: retire remaining exact native objects.
     for kind in ('networks', 'volumes'):
-        if kind == 'volumes' and not isolated:
+        if kind == 'volumes' and not discard:
             continue
         for resource in native_ids(safe, kind, project):
             guard(safe, checkout, project)
             run(['docker', kind[:-1], 'rm', resource], safe)
     for kind in ('containers', 'networks', 'volumes'):
-        if kind != 'volumes' or isolated:
+        if kind != 'volumes' or discard:
             require(not native_ids(safe, kind, project), 'Remaining project resources: ' + kind)
-    if isolated:
+    if discard:
         for tag in sorted(image_tags(root, project)):
             run(['docker', 'image', 'rm', tag], safe)
         require(not image_tags(root, project), 'Remaining task image tags')
-    print('Runtime retired; shared images and build caches retained', flush=True)
+    print(('Runtime retired' if discard else 'Runtime stopped; named volumes, keys and local images retained')
+          + '; shared images and build caches retained', flush=True)
 
 
 def main(root):
@@ -196,7 +219,11 @@ def main(root):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('action', choices=('up', 'down', 'docker', 'inspect', 'finish', 'image-name'))
     parser.add_argument('--worktree')
-    parser.add_argument('--build-only', action='store_true')
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument('--build-only', action='store_true')
+    modes.add_argument('--gate-only', action='store_true', help='Prepare only the PHP service for the canonical gate')
+    if sys.argv[1:2] == ['down']:
+        parser.add_argument('--volumes', action='store_true', help='Explicitly discard the selected worktree runtime data')
     parser.add_argument('--task', help='Actual TASK identity for an enrolled new worktree')
     parser.add_argument('--outcome')
     parser.add_argument('--published-oid')
@@ -208,13 +235,19 @@ def main(root):
         return 0
     if args.action == 'down':
         require(not argv, 'Unexpected down arguments')
-        down(root, args.worktree)
+        require(not args.volumes or args.worktree, 'Explicit volume retirement requires --worktree')
+        down(root, args.worktree, discard=args.volumes)
         return 0
     if args.action == 'finish':
         require(not argv and args.worktree and args.outcome and args.published_oid and args.pr,
                 'finish requires --worktree, --outcome, --published-oid and --pr')
         from .worktrunk import remove
         from .publication import published
+        require(not os.environ.get('COMPOSE_PROJECT_NAME'), 'Retire an explicit project override separately before finish')
+        safe, checkout, project, _, _ = selected(root, args.worktree, removed=True)
+        down(root, args.worktree)
+        require(not native_ids(safe, 'volumes', project) and not image_tags(safe, project),
+                'Runtime storage or images remain; inspect and explicitly retire the named worktree before finish')
         def delivery(safe, checkout, ref):
             outcome = Path(args.outcome).resolve()
             require(outcome.is_file() and checkout not in outcome.parents,
@@ -236,33 +269,41 @@ def main(root):
                 options += ['--mount', 'type=bind,source=' + common + ',target=' + common + ',readonly']
             argv = ['run', *options, *argv[1:]]
         return subprocess.run(['docker', *argv], cwd=root).returncode
-    command, env, selection = compose(root, args.worktree, main=args.action == 'up')
+    if args.action == 'docker':
+        options = argv[1:]
+        while options[:1] == ['--profile'] and len(options) > 1:
+            options = options[2:]
+        require(options and not options[0].startswith('-'),
+                'Compose project and files are selected by the wrapper, not native global flags')
+    command, env, selection, model = compose(root, args.worktree, main=args.action == 'up')
     safe, checkout, project, entry, isolated = selection
     guard(safe, checkout, project)
     if args.action == 'up':
         require(not argv, 'Unexpected up arguments')
-        provider, registered = None, None
-        if configuration(root).get('https_preview'):
-            from .ingress_client import ensure
-            provider, registered = ensure(safe, checkout, args.task)
-        prepare = configuration(root).get('startup', [])
-        for directory in configuration(root).get('directories', []):
+        from .local_stack import healthy, phase, start
+        for directory in configuration(checkout).get('directories', []):
             (checkout / directory).mkdir(parents=True, exist_ok=True)
-        if prepare:
-            run(prepare, checkout, env=env)
-        # Local gate evidence binds the immutable image ID. Avoid timestamped
-        # attestation indexes replacing that ID when all executable layers match.
-        run([*command, 'build', '--pull'], checkout,
-            env={**env, 'BUILDX_NO_DEFAULT_ATTESTATIONS': '1'})
-        setup = configuration(root).get('setup', [])
-        if setup:
-            run(setup, checkout, env=env)
-        if not args.build_only:
-            run([*command, 'up', '--detach', '--no-build', '--wait', '--wait-timeout', '120'], checkout, env=env)
-            if registered is not None:
-                from .ingress_client import preview
+        if args.gate_only or args.build_only:
+            phase(checkout, {**env, 'BUILDX_NO_DEFAULT_ATTESTATIONS': '1'}, command,
+                  'pinned image preparation', 'build', '--pull', 'api', *(() if args.gate_only else ('server',)))
+            if args.gate_only:
+                phase(checkout, env, command, 'gate FPM readiness', 'up', '--detach', '--no-build', '--wait',
+                      '--wait-timeout', '120', 'api', logs=('api',))
+                healthy(checkout, env, command, 'api')
+        else:
+            legacy = ('fight-wt-' + hashlib.sha256((str(safe) + '\0' + str(checkout)).encode()).hexdigest()[:12]
+                      if isolated else 'project-symfony')
+            require(legacy == project or legacy + '_account-database' not in native_ids(safe, 'volumes', legacy),
+                    'Existing database uses project ' + legacy + '; reconcile its state before choosing a new project')
+            start(checkout, project, env, command, model['services']['server'], container_inventory(safe),
+                  project + '_account-database' in native_ids(safe, 'volumes', project))
+        if args.task:
+            require(not args.gate_only, 'Shared preview selection does not apply to gate-only preparation')
+            from .ingress_client import ensure, preview
+            provider, registered = ensure(safe, checkout, args.task)
+            require(registered is not None, 'An explicit shared preview requires an enrolled supplier')
+            if not args.build_only:
                 preview(provider, safe, checkout)
-            print('Compose ready: ' + project + '; inspect published ports with ./bin/runtime docker compose ps', flush=True)
     elif args.action == 'inspect':
         print(json.dumps({'checkout': str(checkout), 'project': project,
             'resources': {kind: native_ids(safe, kind, project) for kind in ('containers', 'networks', 'volumes')}}))
