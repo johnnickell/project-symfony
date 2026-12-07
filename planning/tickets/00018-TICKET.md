@@ -2,7 +2,7 @@
 id: TICKET-00018
 epic: EPIC-00005
 title: Preserve the account API behind Symfony Security
-status: ready-for-agent
+status: done
 approved: yes
 blocked_by:
 ---
@@ -37,10 +37,10 @@ Use the existing account API and a checkout-owned HTTPS environment. The ORM tra
 <!-- planning:children -->
 | Order | Record | Parent | Status | Blockers / gates | PR |
 | --- | --- | --- | --- | --- | --- |
-| 18 | [TASK-00018 — Move the existing account API to Symfony Security without changing its contract](../tasks/00018-TASK.md) | [TICKET-00018 — Preserve the account API behind Symfony Security](00018-TICKET.md) | ready-for-human | — | — |
+| 18 | [TASK-00018 — Move the existing account API to Symfony Security without changing its contract](../tasks/00018-TASK.md) | [TICKET-00018 — Preserve the account API behind Symfony Security](00018-TICKET.md) | done | — | https://github.com/johnnickell/project-symfony/pull/59 |
 <!-- /planning:children -->
 
 ## Progress and closeout
 
 John approved the complete one-TASK plan. Build authorized implementation in the isolated checkout recorded in
-[TASK-00018](../tasks/00018-TASK.md#coordination). Independent acceptance remains pending.
+[TASK-00018](../tasks/00018-TASK.md#coordination).
