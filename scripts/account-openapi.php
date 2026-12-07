@@ -83,7 +83,7 @@ $local = (new Serializer())->deserialize(json_encode([
     'openapi' => '3.1.0',
     'info' => [
         'title' => 'Symfony Starter local account API',
-        'version' => '0.1.0',
+        'version' => '1.0.0',
         'description' => 'Local only, on the exact same HTTPS origin. When sent, browser Fetch Metadata must '
             .'describe a same-origin request. No production or cross-origin access.'
     ],

@@ -11,7 +11,7 @@ blocked_by: TICKET-00015
 
 ## Outcome
 
-A developer can prepare the [local starter](../epics/00005-EPIC.md) with checkout-owned HTTPS and storage, and migrate the named account database without breaking existing migration history. Apply [WF-002](../wayfinder/tickets/WF-002-local-development-runtime-contract.md) and the [WF-004 layout decision](../wayfinder/tickets/WF-004-doctrine-persistence-bootstrap-contract.md#resolution).
+A developer can run the [Symfony project template](../epics/00005-EPIC.md) locally with checkout-owned HTTPS and storage, and migrate the named account database without breaking existing migration history. Apply [WF-002](../wayfinder/tickets/WF-002-local-development-runtime-contract.md) and the [WF-004 layout decision](../wayfinder/tickets/WF-004-doctrine-persistence-bootstrap-contract.md#resolution).
 
 ## Use cases and contracts
 
@@ -39,7 +39,7 @@ Reuse the Flex and frontend layout work without changing it. Provide runtime con
 <!-- planning:children -->
 | Order | Record | Parent | Status | Blockers / gates | PR |
 | --- | --- | --- | --- | --- | --- |
-| 14 | [TASK-00014 — Move the database layout without replaying migrations](../tasks/00014-TASK.md) | [TICKET-00016 — Prepare the isolated local runtime and database layout](00016-TICKET.md) | ready-for-agent | —; execution authorization missing | — |
+| 14 | [TASK-00014 — Move the database layout without replaying migrations](../tasks/00014-TASK.md) | [TICKET-00016 — Prepare the isolated local runtime and database layout](00016-TICKET.md) | ready-for-human | — | — |
 | 15 | [TASK-00015 — Start two isolated HTTPS checkouts with private services](../tasks/00015-TASK.md) | [TICKET-00016 — Prepare the isolated local runtime and database layout](00016-TICKET.md) | ready-for-agent | —; execution authorization missing | — |
 <!-- /planning:children -->
 
@@ -47,4 +47,4 @@ Reuse the Flex and frontend layout work without changing it. Provide runtime con
 
 John approved the complete two-TASK split: [TASK-00014](../tasks/00014-TASK.md) for the database layout and
 [TASK-00015](../tasks/00015-TASK.md) for the isolated HTTPS runtime. Prefer the layout first without making it a
-blocker for the runtime. Both inherit the TICKET-00015 gate and await execution authorization and checkout selection.
+blocker for the runtime. The TASK records own their execution authorization and checkout selection.

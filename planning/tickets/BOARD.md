@@ -83,7 +83,7 @@ T-00004 retains its separate Fight Common 2.0 evidence gate. It is not a TASK or
 ## Wayfinder Review
 
 No unblocked Wayfinder interview remains. WF-001 through WF-010 are closed, and
-[EPIC-00005 — Complete the local Symfony AccessControl starter](../epics/00005-EPIC.md) has approved requirement
+[EPIC-00005 — Complete AccessControl for the Symfony project template](../epics/00005-EPIC.md) has approved requirement
 and TASK plans. This adds no implementation authority and does not change [TASK-00009](../tasks/00009-TASK.md)'s
 approved scope.
 
@@ -108,7 +108,6 @@ approved scope.
 <!-- planning:waiting -->
 | Order | Record | Parent | Status | Blockers / gates | PR |
 | --- | --- | --- | --- | --- | --- |
-| 14 | [TASK-00014 — Move the database layout without replaying migrations](../tasks/00014-TASK.md) | [TICKET-00016 — Prepare the isolated local runtime and database layout](00016-TICKET.md) | ready-for-agent | —; execution authorization missing | — |
 | 15 | [TASK-00015 — Start two isolated HTTPS checkouts with private services](../tasks/00015-TASK.md) | [TICKET-00016 — Prepare the isolated local runtime and database layout](00016-TICKET.md) | ready-for-agent | —; execution authorization missing | — |
 | 16 | [TASK-00016 — Move account persistence to Doctrine ORM without weakening writes](../tasks/00016-TASK.md) | [TICKET-00017 — Preserve account data and first-admin setup with Doctrine ORM](00017-TICKET.md) | ready-for-agent | —; execution authorization missing; unfinished TICKET-00016 | — |
 | 17 | [TASK-00017 — Prove first-admin setup resumes safely after interruption](../tasks/00017-TASK.md) | [TICKET-00017 — Preserve account data and first-admin setup with Doctrine ORM](00017-TICKET.md) | ready-for-agent | [TASK-00016 — Move account persistence to Doctrine ORM without weakening writes](../tasks/00016-TASK.md); execution authorization missing; unfinished TASK-00016; unfinished TICKET-00016 | — |
@@ -125,7 +124,7 @@ approved scope.
 <!-- planning:human -->
 | Order | Record | Parent | Status | Blockers / gates | PR |
 | --- | --- | --- | --- | --- | --- |
-| — | None | — | — | — | — |
+| 14 | [TASK-00014 — Move the database layout without replaying migrations](../tasks/00014-TASK.md) | [TICKET-00016 — Prepare the isolated local runtime and database layout](00016-TICKET.md) | ready-for-human | — | — |
 <!-- /planning:human -->
 
 ## Needs Info
