@@ -1,45 +1,64 @@
+x-php: &php
+  working_dir: /app
+  volumes:
+    - ./:/app
+    - ./etc/docker/fpm/local.ini:/usr/local/etc/php/conf.d/local.ini:ro
+  tmpfs:
+    - /app/var/account/admin
+    - /app/var/local-runtime
+  networks:
+    - app-network
+    - account-network
+    - support-network
+
+x-health: &health
+  interval: 5s
+  timeout: 3s
+  retries: 24
+
 services:
   api:
+    <<: *php
     build:
       context: ./etc/docker/fpm
       args:
         APP_UID: "${APP_UID:-1000}"
         APP_GID: "${APP_GID:-1000}"
     restart: unless-stopped
-    tty: true
-    working_dir: /app
     healthcheck:
-      test: ["CMD-SHELL", "test -s /tmp/php-fpm.pid && kill -0 $$(cat /tmp/php-fpm.pid)"]
-      interval: 2s
-      timeout: 2s
-      retries: 15
-    volumes:
-      - ./:/app
-      - ./etc/docker/fpm/local.ini:/usr/local/etc/php/conf.d/local.ini
-    tmpfs:
-      - /app/var/account/admin
-    networks:
-      - app-network
-      - account-network
+      <<: *health
+      test: ["CMD-SHELL", "SCRIPT_NAME=/fpm-ping SCRIPT_FILENAME=/fpm-ping REQUEST_METHOD=GET cgi-fcgi -bind -connect 127.0.0.1:9000 | grep -qx pong"]
+
+  cli:
+    <<: *php
+    profiles: [tools]
+    image: "${FIGHT_PROJECT}-api"
+    entrypoint: []
 
   server:
     build: ./etc/docker/nginx
     ports:
-      - "127.0.0.1:${HTTP_PORT:-18083}:80"
+      - "127.0.0.1:${HTTPS_PORT:-18083}:8443"
+    environment:
+      LOCAL_APP_ENV: "${APP_ENV:-local}"
+      LOCAL_APP_DEBUG: "${APP_DEBUG:-}"
+      LOCAL_REQUESTED_ORIGIN: "${APP_ORIGIN:-}"
     restart: unless-stopped
-    tty: true
     volumes:
       - ./public:/app/public:ro
-      - ./etc/docker/nginx/conf.d/:/etc/nginx/conf.d/
+      - ./etc/docker/nginx/conf.d/app.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./var/local-runtime/edge.conf:/etc/nginx/conf.d/edge.conf:ro
+      - ./var/local-runtime/tls:/run/local-tls:ro
     networks:
       - app-network
+      - support-network
     depends_on:
       api:
         condition: service_healthy
 
   database:
-    profiles: [account]
-    image: mysql:8.4.13@sha256:8c233bad33d520a7aae1c1e619c3a9775f4a1ba2d463d692fada04ec7f40be00
+    image: mysql:8.4.13@sha256:dda33f32f0a2dce4cdbf3ffc3ea4db2a99d8f3fa4f22ad41986995f5b9fa46e5
+    restart: unless-stopped
     command: ["--transaction-isolation=READ-COMMITTED", "--default-time-zone=+00:00"]
     environment:
       MYSQL_ROOT_PASSWORD_FILE: /run/secrets/account_root_password
@@ -51,44 +70,112 @@ services:
       - account_root_password
       - account_database_password
     healthcheck:
+      <<: *health
       test: ["CMD-SHELL", "MYSQL_PWD=$$(cat /run/secrets/account_database_password) mysql --protocol=TCP --host=127.0.0.1 --user=symfony_app --database=symfony_account --batch --skip-column-names --execute='SELECT 1'"]
-      interval: 3s
-      timeout: 3s
-      retries: 30
     volumes:
       - account-database:/var/lib/mysql
     networks:
       - account-network
 
-  mailpit:
-    profiles: [account]
-    image: axllent/mailpit:v1.31.6@sha256:23fe39e81bde596a918000b3135c0f85dc8bb4c9ea6be274b051143f3e300387
-    command: ["--ignore-duplicate-ids"]
+  redis:
+    image: redis:8.2.12-bookworm@sha256:b5f8ef9acac81e0c2fde20f83f69e9c7dc6491f9a8e21c1f7e2cad20605edfa3
+    restart: unless-stopped
+    command:
+      - sh
+      - -ec
+      - |
+        umask 077
+        { printf 'appendonly yes\nrequirepass '; cat /run/secrets/redis_password; } > /tmp/local-redis.conf
+        chown redis:redis /tmp/local-redis.conf
+        exec docker-entrypoint.sh redis-server /tmp/local-redis.conf
+    secrets:
+      - redis_password
     healthcheck:
-      test: ["CMD", "/mailpit", "readyz"]
-      interval: 3s
-      timeout: 3s
-      retries: 10
+      <<: *health
+      test: ["CMD-SHELL", "REDISCLI_AUTH=$$(cat /run/secrets/redis_password) redis-cli PING | grep -qx PONG"]
+    volumes:
+      - redis-data:/data
     networks:
       - account-network
+
+  mercure:
+    image: dunglas/mercure:v0.24.2@sha256:916834e499613d475e9ad5118cd2349875338f52d99d65b58aeff82f97ccb0c6
+    restart: unless-stopped
+    environment:
+      SERVER_NAME: ':80'
+      MERCURE_EXTRA_DIRECTIVES: |
+        transport bolt {
+          path /data/mercure.db
+        }
+    entrypoint:
+      - sh
+      - -ec
+      - |
+        export MERCURE_PUBLISHER_JWT_KEY=$$(cat /run/secrets/hub_publisher)
+        export MERCURE_SUBSCRIBER_JWT_KEY=$$(cat /run/secrets/hub_subscriber)
+        exec caddy run --config /etc/caddy/Caddyfile --adapter caddyfile
+    secrets:
+      - hub_publisher
+      - hub_subscriber
+    healthcheck:
+      <<: *health
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:2019/mercure/health/ready"]
+    volumes:
+      - hub-data:/data
+    networks:
+      - support-network
+
+  assets:
+    profiles: [tools]
+    image: node:24.23.0-bookworm@sha256:9a870218441ce75f25e49dff2ab2a8eefd47004b77da810b4b51986adf4cffcc
+    user: "${FIGHT_WRITER_UID:-1000}:${FIGHT_WRITER_GID:-1000}"
+    working_dir: /app/client
+    command: ["sh", "-ec", "node verify-pack.mjs && npm ci --cache ../var/cache/npm && npm run build"]
+    volumes:
+      - ./client:/app/client
+      - ./public/dist:/app/public/dist
+      - ./vendor/johnnickell/fight-common:/app/vendor/johnnickell/fight-common:ro
+      - ./var/cache/account-pack:/app/var/cache/account-pack:ro
+      - ./var/cache/npm:/app/var/cache/npm
+    networks:
+      - app-network
+
+  mailpit:
+    image: axllent/mailpit:v1.31.6@sha256:23fe39e81bde596a918000b3135c0f85dc8bb4c9ea6be274b051143f3e300387
+    restart: unless-stopped
+    command: ["--ignore-duplicate-ids", "--database", "/data/mailpit.db"]
+    environment:
+      MP_WEBROOT: /_mail/
+    healthcheck:
+      <<: *health
+      test: ["CMD", "/mailpit", "readyz"]
+    volumes:
+      - mail-data:/data
+    networks:
+      - support-network
 
 secrets:
   account_root_password:
     file: ./var/account/admin/mysql-root
   account_database_password:
     file: ./var/account/mysql-app
+  redis_password:
+    file: ./var/local-runtime/redis.key
+  hub_publisher:
+    file: ./var/local-runtime/hub-publisher.key
+  hub_subscriber:
+    file: ./var/local-runtime/hub-subscriber.key
 
 volumes:
   account-database:
-    labels:
-      project-symfony.checkout: "${PROJECT_SYMFONY_CHECKOUT:-${PWD}}"
+  redis-data:
+  hub-data:
+  mail-data:
 
 networks:
   account-network:
     internal: true
-    labels:
-      project-symfony.checkout: "${PROJECT_SYMFONY_CHECKOUT:-${PWD}}"
+  support-network:
+    internal: true
   app-network:
     driver: bridge
-    labels:
-      project-symfony.checkout: "${PROJECT_SYMFONY_CHECKOUT:-${PWD}}"

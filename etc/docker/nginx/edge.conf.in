@@ -1,0 +1,43 @@
+map $http_host $checkout_authority {
+    default 0;
+    "@HOST@:@PORT@" 1;
+}
+
+server {
+    listen 8443 ssl default_server;
+    ssl_reject_handshake on;
+    return 421;
+}
+
+server {
+    listen 8443 ssl;
+    server_name @HOST@;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_certificate /run/local-tls/leaf.pem;
+    ssl_certificate_key /run/local-tls/key.pem;
+    root /app/public;
+    access_log off;
+    if ($checkout_authority = 0) { return 421; }
+
+    location ^~ /dist/ { try_files $uri =404; }
+    location = /.well-known/mercure {
+        limit_except GET { deny all; }
+        proxy_pass http://mercure:80;
+        proxy_buffering off;
+        proxy_read_timeout 120s;
+        access_log off;
+    }
+    location ^~ /_mail/ {
+        @MAIL_GATE@
+        proxy_pass http://mailpit:8025;
+        access_log off;
+    }
+    location / {
+        include /etc/nginx/fastcgi_params;
+        fastcgi_param SCRIPT_FILENAME /app/public/index.php;
+        fastcgi_param APP_ENV @ENV@;
+        @DEBUG_PARAM@
+        fastcgi_param APP_ORIGIN https://@HOST@:@PORT@;
+        fastcgi_pass api:9000;
+    }
+}

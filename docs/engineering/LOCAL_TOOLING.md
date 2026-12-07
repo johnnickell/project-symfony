@@ -1,41 +1,44 @@
 # Local Docker, worktrees and build evidence
 
-Use these commands when preparing, validating or retiring this repository. Python 3, Git, Docker with native
-Compose v2 `!override` support, and the target's normal dependency access are prerequisites. Worktrunk is needed
+Use these commands when preparing, validating or retiring this repository. Python 3, Git, Docker Compose with
+`up --wait` support, and normal dependency access are prerequisites. Local HTTPS also uses OpenSSL and curl. Worktrunk is needed
 only for guarded source removal and must support `remove --foreground --format=json --yes`.
 
 ## Select the checkout
 
 `bin/up` and `bin/down` without a selector always operate on the canonical main checkout. From an isolated
 registered worktree, explicitly select it for lifecycle commands. Tooling, Composer and focused wrappers inside
-that worktree select its project automatically. Do not set ambient `COMPOSE_FILE` or `COMPOSE_PROJECT_NAME` to
-choose a target; the wrapper selects files, project and environment explicitly.
+that worktree select it automatically. The wrapper selects its Compose files. `COMPOSE_PROJECT_NAME` is an
+optional explicit resource-name override, not a checkout selector; use it consistently for all wrappers.
 
 ```sh
 ./bin/up                                      # Main stack
-./bin/down                                    # Main down, named data volumes retained
+./bin/down                                    # Main down, data and keys retained
 ./bin/up --worktree /absolute/registered/path  # One isolated stack
-./bin/down --worktree /absolute/registered/path
+./bin/up --worktree /absolute/registered/path --logs  # Follow after readiness
+./bin/down --worktree /absolute/registered/path  # Worktree down, data and keys retained
 ```
 
-Git registrations resolve paths, branches and unambiguous short names. Ambiguity fails before effects. Each
-worktree's project hashes the canonical repository and exact checkout path, so branches may change without
-renaming its resources. Worktree ports bind dynamically on loopback; inspect the actual published port with
-`./bin/runtime docker compose ps`. Compose health is not proof of an application/browser journey. No shared
-ingress enrollment, custom DNS, certificate enrollment, database migrations or imported main data is implicit.
-Already-enrolled local projects maintain their host binding and HTTPS preview during startup as described below.
+Git registrations resolve paths, branches and unambiguous short names. The default project hashes the canonical
+checkout path, so a branch change does not rename resources. Set `HTTPS_PORT` explicitly for simultaneous
+checkouts. Inspect the actual loopback port with `./bin/runtime docker compose ps`. Start with
+[local account setup](LOCAL_ACCOUNT.md) for pinned dependencies, migration, private services and explicit trust.
+Startup never imports data, DNS or trust from main. If it reports an existing database under the former project
+name, stop and reconcile that project's volume and credentials. Reusing its exact name is an explicit override,
+not a volume move; preserve the old origin binding for inspection before switching origins.
 
 From the selected isolated checkout prepare dependencies/runtime with:
 
 ```sh
-./bin/up --worktree "$PWD"
-./bin/composer install --no-interaction --prefer-dist --no-progress
+./bin/prepare
 ./bin/build
 ./bin/build --force                           # Deliberate fresh application gate
 ./bin/exec php --version
 ./bin/runtime inspect
 ```
 
+Plain `up` returns after readiness. Add `--logs` to follow the selected project's logs only after successful
+startup. Ctrl+C stops following, not the stack. `--logs` cannot be combined with `--build-only` or `--gate-only`.
 `bin/up --worktree PATH --build-only` builds images without starting the stack. This repository's tooling
 service is `api`. Composer/quality commands retain the local project's dependency and coverage policy.
 Main and worktrees have separate images, networks, source mounts and generated output. Composer retains its explicit root version; Git/planning commands remain on the host and no common Git metadata is mounted into this project’s service.
@@ -43,10 +46,17 @@ Main and worktrees have separate images, networks, source mounts and generated o
 ## Two caches with different lifetimes
 
 Docker's ordinary shared builder retains downloaded layers and build cache across worktrees. Lifecycle down
-never runs a machine-wide prune, clears a shared builder or force-removes an immutable image ID. Isolated down
-removes only reserved task image tags, project containers, private networks and disposable named volumes.
-Main down preserves named data volumes. Unknown resource labels and foreign consumers, including stopped
-containers, hold the affected teardown instead of being treated as disposable.
+never runs a machine-wide prune, clears a shared builder or force-removes an immutable image ID. Ordinary down
+removes only the project's containers and private networks; it retains images and named volumes for restart.
+Unknown resource labels and foreign consumers, including stopped containers, hold teardown.
+
+If an older local image lacks a checkout label, its existing container may be the only proof of ownership.
+`bin/down` and lifecycle commands through `bin/runtime docker compose` refuse to remove or replace those
+containers. While they still exist, run the exact `up --worktree PATH --build-only` command printed by the wrapper (including the project
+name). It rebuilds both tags with checkout labels without restarting services or changing keys or data. Then
+retry `down` or the original command. Gate-only preparation builds only `api`, so it does not replace this
+upgrade for both tags. An unlabeled tag without a matching container, including a legacy build-only tag, is
+still unresolved: retain it and inspect its provenance. A matching project name or locator is not proof.
 
 A normal `bin/build` first runs offline planning validation freshly. The checkout-local `var/build.json` points
 to the original successful full-gate receipt and log under ignored `.runs/build/`. Reuse requires identical
@@ -75,9 +85,26 @@ required for this explicitly authorized rollout.
 
 ## Retire Docker before source
 
-The single `bin/runtime finish` command below runs public `bin/down --worktree PATH` first. Repeating it uses
-native Docker inventories; unavailable inventory is an error. Preserve the locator until source retirement.
-Do not delete source with raw Git/rm, force Worktrunk or bypass its hooks.
+Ordinary `down` is not data disposal. After verifying which worktree owns the state and that it may be lost,
+explicitly retire its Docker volumes and image tags using the supported worktree wrapper:
+
+```sh
+./bin/down --worktree /absolute/registered/path --volumes
+```
+
+This deletes the selected worktree's MySQL, Redis, hub and mail volumes. It does not delete keys, source or
+shared images. Never use it for ordinary shutdown. Native ownership checks remain active and image tags must
+carry the selected checkout's build label. Upgrade verified older images as described above before retirement.
+Do not run overlapping builds and retirement for the same project.
+
+For an explicitly named project, set its exact `COMPOSE_PROJECT_NAME` when invoking `down --volumes`.
+Successful explicit retirement clears that alternate project's generated locator and config; ordinary down does
+not. The default locator remains until source retirement. Unset `COMPOSE_PROJECT_NAME` before `bin/runtime finish`.
+Finish holds source while an alternate locator, checkout-owned Docker resource, default project image tag, or
+legacy Compose image with an unresolved owner remains. This includes build-only projects with no containers.
+Canonical main must support this runtime identity before that guard
+can verify the new resources; retain source if the canonical wrapper is still on the old identity. Do not delete
+source with raw Git/rm, force Worktrunk or bypass its hooks.
 
 After required independent acceptance, exact publication verification and durable outcome recording, run from
 the canonical safe checkout:
@@ -115,10 +142,9 @@ application or QA environments use the Docker-first path above.
 
 ## Local QA and shared HTTPS
 
-Prepare dependencies and start the exact isolated checkout using the commands above. For a browser smoke
-check, use the loopback URL reported by `./bin/runtime docker compose ps`. To preview the same running
-checkout through shared HTTPS, run from that checkout with an absolute path to a Fight Agent OS supplier
-checkout that supports framework previews.
+For a browser check, use the checkout-owned HTTPS origin printed by startup, with its verified certificate.
+An optional shared preview is separate and is not an account origin. To prepare it, use a Fight Agent OS
+supplier checkout that supports framework previews.
 
 ```sh
 ./bin/ingress certificate --certificate-action setup --supplier "$supplier"
@@ -168,13 +194,11 @@ Enroll this app's chosen `local.{domain}` explicitly using the supplier's
 starter does not choose a public domain for its users. DNS, trust and project leaf
 preparation remain separate explicit operator operations.
 
-Once enrolled, `bin/up --worktree /exact/path --task TASK-NNNNN` updates the shared
-local registry, including build-only preparation. Existing bindings remain stable;
-new worktrees may infer a TASK only from `feature/task-NNNNN-*` and its actual record.
-Normal startup then connects the running app through its exact HTTPS preview.
-Main uses its explicitly assigned base name. Missing configured supplier, certificate
-or routing prerequisites fail clearly. No fallback origin, silent CA enrollment,
-shared service restart or database import occurs.
+When explicitly requested with `bin/up --worktree /exact/path --task TASK-NNNNN`, an enrolled developer can
+also update the shared registry and preview. This option applies to build-only preparation without starting a
+preview. Ordinary local HTTPS startup does not touch the supplier. Missing supplier, certificate or routing
+prerequisites for a requested preview fail clearly. There is no fallback origin, silent CA enrollment, shared
+service restart or database import.
 
 `bin/ingress` can use the same discovery pointer when `--supplier` is omitted.
 The supplier's local-domain preview/remove operation retires bindings explicitly

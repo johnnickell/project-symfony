@@ -7,7 +7,7 @@ from .resources import registrations, require
 
 
 def identity(safe, checkout):
-    return 'fight-wt-' + hashlib.sha256((str(safe) + '\0' + str(checkout)).encode()).hexdigest()[:12]
+    return 'symfony-' + hashlib.sha256(str(checkout).encode()).hexdigest()[:12]
 
 
 def resolve(root, selector=None, removed=False):
