@@ -117,6 +117,7 @@ approved scope.
 | 21 | [TASK-00021 — Publish approved account events and refresh authorized views](../tasks/00021-TASK.md) | [TICKET-00020 — Refresh account views through private Mercure events](00020-TICKET.md) | ready-for-agent | [TASK-00020 — Qualify private Mercure subscriptions before publishing account data](../tasks/00020-TASK.md); execution authorization missing; unfinished TASK-00020; unfinished TICKET-00016 | — |
 | — | [TASK-00013 — Isolate task worktrees from main Docker containers](../tasks/00013-TASK.md) | — | ready-for-agent | —; execution authorization missing | — |
 | — | [TASK-00022 — Open checkout-local mail from the sidebar over Fight ingress](../tasks/00022-TASK.md) | — | ready-for-agent | —; execution authorization missing | — |
+| — | [TASK-00024 — Remove the remaining Python dependency from Symfony tooling](../tasks/00024-TASK.md) | — | ready-for-agent | [TASK-00015 — Start two isolated HTTPS checkouts with private services](../tasks/00015-TASK.md); execution authorization missing; unfinished TASK-00015 | — |
 <!-- /planning:waiting -->
 
 ## Human Action
