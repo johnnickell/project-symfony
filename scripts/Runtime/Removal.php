@@ -18,11 +18,11 @@ final class Removal
         $path = $checkout->path;
         Native::require($root === $main && $checkout->isolated() && !Native::beneath(getcwd(), $path),
             'Run finish from the canonical safe checkout, never on main or the current worktree');
-        // This is also the full effect of the only admitted Worktrunk removal hook.
-        Native::run([$main.'/bin/down', '--worktree', $path], $main);
-        $docker->requireRetired();
-
         try {
+            // Use the same non-discard teardown as bin/down, the only admitted Worktrunk removal hook.
+            $docker->down(false, beforeConfigWrite: static fn () => self::checkFinishConfig($checkout));
+            $docker->requireRetired();
+
             return self::finishSource($checkout, $docker, $oid, $outcome, $pr);
         } catch (RuntimeException $error) {
             throw new RuntimeException('Finish incomplete at '.$path.': '.$error->getMessage(), previous: $error);
@@ -34,6 +34,7 @@ final class Removal
         $main = $checkout->main;
         $path = $checkout->path;
         $state = $checkout->state();
+        $configRoot = self::checkFinishConfig($checkout);
         $locator = $checkout->locator();
         $parent = $main.'/.runs/worktrees';
         Native::require(dirname($path) === $parent && Native::canonical($path) === $path,
@@ -43,9 +44,19 @@ final class Removal
         $source = SourceProtection::deliveryRoot($path);
         $absent = ['project' => $checkout->project, 'eligible_closeout' => true, 'source_absent' => true,
             'registration_absent' => true, 'runtime_absent' => true, 'config_absent' => true];
-        if ($entry === null && $source === null && !Native::exists($state)) {
-            echo Native::json([...$absent, 'already_absent' => true, 'branch_outcome' => 'not_observed'])."\n";
-            return 0;
+        if ($entry === null && $source === null) {
+            if ($configRoot !== null && @scandir($state) === ['.', '..']) {
+                // An interruption after unlinking the locator leaves no ref identity. Only rmdir is eligible.
+                Native::require(!in_array($path, array_column($entries(), 'path'), true) && !Native::exists($path)
+                    && Native::canonical($path) === $path && self::checkFinishConfig($checkout) === $configRoot,
+                    'Source, registration or empty generated config changed: '.$state);
+                Native::require(@rmdir($state), 'Source and registration absent; cannot retire empty generated config: '.$state);
+                Native::require(!Native::exists($state), 'Generated config remains: '.$state);
+            }
+            if (!Native::exists($state)) {
+                echo Native::json([...$absent, 'already_absent' => true, 'branch_outcome' => 'not_observed'])."\n";
+                return 0;
+            }
         }
         $record = is_file($locator) ? Native::decode(Native::read($locator)) : [];
         $started = $record['finish'] ?? null;
@@ -74,7 +85,6 @@ final class Removal
         Native::require($durable !== false && is_file($durable) && !Native::beneath($durable, $path) && !Native::beneath($durable, $state),
             'Record final outcomes outside disposable source and generated config first');
         self::published($main, $oid, $ref, $pr);
-        self::checkFinishConfig($checkout);
 
         if ($started === null) {
             Native::require($entry !== null && !$entry['prunable'] && $source !== null,
@@ -104,6 +114,7 @@ final class Removal
         $docker->requireRetired();
         if ($source !== null) {
             if ($started === null) {
+                Native::require(self::checkFinishConfig($checkout) === $configRoot, 'Generated config directory changed: '.$state);
                 $record = ['path' => $path, 'branch' => $branch, 'project' => $checkout->project,
                     'finish' => ['oid' => $oid, 'source' => $source, 'admin' => $admin]];
                 $json = Native::json($record)."\n";
@@ -112,6 +123,7 @@ final class Removal
                 } else {
                     Native::newFile($locator, $json);
                 }
+                $configRoot = self::checkFinishConfig($checkout);
             }
             $recheck(true, true, true);
             SourceProtection::deliveryMounts($path, $main);
@@ -122,10 +134,13 @@ final class Removal
             try {
                 [$exit, , $error] = Native::process(['/bin/rm', '-r', $boundary, '--', $path], $main, capture: true, noInput: true);
             } catch (RuntimeException $error) {
-                throw new RuntimeException('Native removal may be partial; Git registration, ref and config not retired', previous: $error);
+                throw new RuntimeException('Runtime retired; native removal may be partial; Git registration, ref and config not retired. '
+                    .$error->getMessage(), previous: $error);
             }
-            Native::require($exit === 0 && $error === '' && !Native::exists($path),
-                'Native removal may be partial (exit '.$exit.'); Git registration, ref and config not retired');
+            if ($exit !== 0 || $error !== '' || Native::exists($path)) {
+                $detail = $error === '' ? '' : '; native stderr (escaped): '.addcslashes(rtrim($error, "\n"), "\\\0..\37\177..\377");
+                throw new RuntimeException('Runtime retired; native removal may be partial (exit '.$exit.'); Git registration, ref and config not retired'.$detail);
+            }
         }
         if ($entry !== null) {
             $recheck(true, false, true);
@@ -139,17 +154,13 @@ final class Removal
         }
         $recheck(false, false, false);
         $docker->requireRetired();
-        self::checkFinishConfig($checkout);
+        Native::require(self::checkFinishConfig($checkout) === $configRoot,
+            'Source, registration and ref absent; generated config directory changed: '.$state);
         foreach ([$state.'/down.json', $state.'/override.yaml', $locator] as $file) {
             Native::require(!Native::exists($file) || @unlink($file), 'Source, registration and ref absent; cannot retire generated config: '.$file);
         }
-        if (Native::exists($state) && !@rmdir($state)) {
-            // Keep the exact identity for retry when the directory itself rejects removal.
-            if (!Native::exists($locator)) {
-                Native::newFile($locator, Native::json($record)."\n");
-            }
-            throw new RuntimeException('Cannot retire generated config directory: '.$state);
-        }
+        Native::require(!Native::exists($state) || @rmdir($state),
+            'Source, registration and ref absent; cannot retire generated config directory: '.$state);
         Native::require(!Native::exists($state), 'Generated config remains: '.$state);
         echo Native::json([...$absent, 'ref' => $ref, 'branch_outcome' => $refPresent ? 'deleted' : 'already_absent'])."\n";
 
@@ -189,20 +200,27 @@ final class Removal
         return '';
     }
 
-    private static function checkFinishConfig(Checkout $checkout): void
+    private static function checkFinishConfig(Checkout $checkout): ?array
     {
         $state = $checkout->state();
-        if (!Native::exists($state)) {
-            return;
+        SourceProtection::deliveryMounts($state, $checkout->main);
+        foreach ([$checkout->main.'/var', dirname($state)] as $parent) {
+            SourceProtection::deliveryRoot($parent);
         }
         $root = SourceProtection::deliveryRoot($state);
-        SourceProtection::deliveryMounts($state, $checkout->main);
+        if ($root === null) {
+            return null;
+        }
         foreach (new FilesystemIterator($state, FilesystemIterator::SKIP_DOTS) as $entry) {
+            $info = @lstat($entry->getPathname());
             Native::require(in_array($entry->getFilename(), ['down.json', 'override.yaml', 'locator.json'], true)
-                && $entry->isFile() && !$entry->isLink() && $entry->getOwner() === posix_getuid(),
+                && is_array($info) && ($info['mode'] & 0170000) === 0100000 && $info['uid'] === posix_getuid()
+                && $info['dev'] === $root['device'] && $info['nlink'] === 1,
                 'Unqualified generated config retained: '.$entry->getPathname());
         }
         Native::require(SourceProtection::deliveryRoot($state) === $root, 'Generated config directory changed: '.$state);
+
+        return $root;
     }
 
     public static function fixture(string $root, string $selector, string $oid): int

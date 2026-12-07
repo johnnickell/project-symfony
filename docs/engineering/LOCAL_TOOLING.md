@@ -129,21 +129,23 @@ The remote PR branch is never removed.
 
 Finish holds on active consumers, nested independent Git work, path aliases, foreign owners, unsupported entries
 and unknown or foreign mounts. It inspects effective pre/post-remove hooks in both canonical and target contexts.
-Only absent hooks or the exact repository Docker-down hook in `.config/wt.toml` qualify. The explicit first
-`bin/down` performs that hook's effect; unknown or changed hooks hold source without suppressing Docker down.
-A canonical checkout missing the supported `bin/down` must adopt it through normal delivery.
+Only absent hooks or the exact repository Docker-down hook in `.config/wt.toml` qualify. Finish uses the same
+Docker teardown as `bin/down` before touching source. It checks the exact config storage before writing there;
+unqualified storage holds teardown writes. Unknown or changed hooks still hold source after Docker teardown.
 
 On macOS and Linux, finish checks metadata without reading dependency contents and makes one native recursive
 removal of the qualified source. It stays on the filesystem and unlinks symlinks without touching their targets.
 Checks are snapshots, not locks: stop work and consumers before running finish. A native refusal may leave some
-source already removed. Finish does not clear protections or move partial source to trash. It leaves Git and
-config alone until source is absent, then removes the exact Git registration, compare-deletes the local ref and
-retires its generated config. Verify source, registration, local ref, runtime and config separately.
+source already removed. The error includes escaped native diagnostics, including the refused entry when the OS
+reports it. Finish does not clear protections or move partial source to trash. It does not retire Git or config
+until source is absent, then removes the exact Git registration, compare-deletes the local ref and retires its
+generated config. Verify source, registration, local ref, runtime and config separately.
 
 After a hold, inspect the reported path and state. Reconcile only the named problem, then repeat with the same
 original absolute path, outcome, OID and PR. Do not recreate the worktree or retry through a branch name. The
-existing runtime locator retains the original identity until closeout succeeds. A repeat after complete retirement
-is harmless. Main, QA refs, fixtures and ordinary down do not use this delivery exception.
+existing runtime locator retains the original identity until the final config cleanup. If only the exact empty,
+owned config directory remains, finish can remove it without inferring or touching a Git ref. A repeat after
+complete retirement is harmless. Main, QA refs, fixtures and ordinary down do not use this delivery exception.
 
 ## Runtime-free qualification fixtures
 
