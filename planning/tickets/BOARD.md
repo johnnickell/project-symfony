@@ -124,7 +124,7 @@ approved scope.
 <!-- planning:human -->
 | Order | Record | Parent | Status | Blockers / gates | PR |
 | --- | --- | --- | --- | --- | --- |
-| 14 | [TASK-00014 — Move the database layout without replaying migrations](../tasks/00014-TASK.md) | [TICKET-00016 — Prepare the isolated local runtime and database layout](00016-TICKET.md) | ready-for-human | — | — |
+| — | None | — | — | — | — |
 <!-- /planning:human -->
 
 ## Needs Info
@@ -157,6 +157,7 @@ approved scope.
 | 8 | [TASK-00008 — Align Behavioral Evidence and Symfony Diagnostics](../tasks/00008-TASK.md) | [T-00012 — Align Behavioral Tests and Framework Diagnostics](00012-TICKET.md) | done | [TASK-00007 — Align Homepage Presentation and Owned PHP Conventions](../tasks/00007-TASK.md) | https://github.com/johnnickell/project-symfony/pull/46 |
 | 10 | [TASK-00010 — Adopt Symfony Flex and safe local web diagnostics](../tasks/00010-TASK.md) | [TICKET-00015 — Adopt standard Symfony setup and safe local web diagnostics](00015-TICKET.md) | done | — | https://github.com/johnnickell/project-symfony/pull/49 |
 | 11 | [TASK-00011 — Move the React workspace to client/](../tasks/00011-TASK.md) | [TICKET-00015 — Adopt standard Symfony setup and safe local web diagnostics](00015-TICKET.md) | done | — | https://github.com/johnnickell/project-symfony/pull/52 |
+| 14 | [TASK-00014 — Move the database layout without replaying migrations](../tasks/00014-TASK.md) | [TICKET-00016 — Prepare the isolated local runtime and database layout](00016-TICKET.md) | done | — | https://github.com/johnnickell/project-symfony/pull/54 |
 | — | [TASK-00003 — Require Patched PHP Runtimes](../tasks/00003-TASK.md) | — | done | — | https://github.com/johnnickell/project-symfony/pull/20 |
 | — | [TASK-00009 — Integrate the packed shared account frontend with Symfony](../tasks/00009-TASK.md) | [TICKET-00014 — Run the shared account and administration UI against Symfony](00014-TICKET.md) | done | — | https://github.com/johnnickell/project-symfony/pull/40 |
 | — | [TASK-00012 — Separate planning readiness from execution authorization](../tasks/00012-TASK.md) | — | done | — | https://github.com/johnnickell/project-symfony/pull/44 |
