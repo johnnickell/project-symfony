@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Adapter\Account\Persistence;
 
+use App\Adapter\Account\Persistence\AccountRows;
 use App\Adapter\Account\Persistence\DbalRefreshSessionRepository;
 use App\Adapter\Account\Persistence\DbalUserRepository;
 use App\Adapter\Account\Persistence\StoredUser;
@@ -33,6 +34,7 @@ use Fight\Common\Domain\Value\Internet\EmailAddress;
 use LogicException;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\UsesClass;
+use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use UnexpectedValueException;
 
@@ -42,8 +44,11 @@ use UnexpectedValueException;
 #[CoversClass(DbalUserRepository::class)]
 #[CoversClass(StoredUser::class)]
 #[UsesClass(DbalRefreshSessionRepository::class)]
+#[UsesClass(AccountRows::class)]
 final class DbalUserRepositoryTest extends TestCase
 {
+    use MappedAccountRows;
+
     private const string ID = '018bcfe5-6800-7000-8000-000000000011';
 
     private const string ROLE = '018bcfe5-6800-7000-8000-000000000012';
@@ -84,13 +89,29 @@ final class DbalUserRepositoryTest extends TestCase
     }
 
     /**
+     * Does not reuse identity authority after the stored row disappears
+     */
+    public function testExactLookupDoesNotCacheTheUser(): void
+    {
+        $connection = $this->createStub(Connection::class);
+        $connection->method('executeQuery')->willReturn(
+            $this->databaseResult(StoredUser::state(self::pending())),
+            $this->databaseResult()
+        );
+        $repository = $this->repository($connection);
+        $id = UserId::fromString(self::ID);
+        self::assertTrue($repository->getById($id)?->getId()->equals($id));
+        self::assertNull($repository->getById($id));
+    }
+
+    /**
      * Refuses malformed stored Role assignments
      */
     public function testMalformedStoredRoleListFailsClosed(): void
     {
         $connection = $this->createStub(Connection::class);
-        $connection->method('fetchAssociative')->willReturn(
-            ['role_ids' => '[17]'] + StoredUser::state(self::pending())
+        $connection->method('executeQuery')->willReturn(
+            $this->databaseResult(['role_ids' => '[17]'] + StoredUser::state(self::pending()))
         );
         $this->expectException(UnexpectedValueException::class);
 
@@ -524,7 +545,7 @@ final class DbalUserRepositoryTest extends TestCase
      * Builds the repository using only collaborators on the supplied account connection
      */
     private function repository(
-        Connection $connection,
+        Connection&Stub $connection,
         ?RoleRepository $roles = null,
         ?PasswordResetGrantRepository $resets = null
     ): DbalUserRepository {
@@ -532,7 +553,8 @@ final class DbalUserRepositoryTest extends TestCase
             $connection,
             new DbalRefreshSessionRepository($connection),
             $roles ?? $this->createStub(RoleRepository::class),
-            new PasswordResetRevocationService($resets ?? $this->createStub(PasswordResetGrantRepository::class))
+            new PasswordResetRevocationService($resets ?? $this->createStub(PasswordResetGrantRepository::class)),
+            $this->mappedRows($connection)
         );
     }
 

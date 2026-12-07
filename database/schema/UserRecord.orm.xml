@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<doctrine-mapping xmlns="http://doctrine-project.org/schemas/orm/doctrine-mapping">
+    <entity name="App\Adapter\Account\Persistence\UserRecord" table="account_user" read-only="true">
+        <indexes><index name="account_user_created" columns="created_at,id"/></indexes>
+        <id name="id" type="ascii_string" length="36" column-definition="CHAR(36) CHARACTER SET ascii COLLATE ascii_bin"/>
+        <field name="email" type="string" length="254" column-definition="VARBINARY(254) NOT NULL"/>
+        <field name="pendingEmail" column="pending_email" type="string" length="254" nullable="true" column-definition="VARBINARY(254)"/>
+        <field name="state" type="ascii_string" length="18"/>
+        <field name="passwordHash" column="password_hash" type="string" length="255" nullable="true" column-definition="VARBINARY(255)"/>
+        <field name="authenticationVersion" column="authentication_version" type="bigint"/>
+        <field name="authRevision" column="auth_revision" type="bigint"/>
+        <field name="canonicalRevision" column="canonical_revision" type="bigint"/>
+        <field name="reservationRevision" column="reservation_revision" type="bigint"/>
+        <field name="assignmentRevision" column="assignment_revision" type="bigint"/>
+        <field name="roleIds" column="role_ids" type="json"/>
+        <field name="createdAt" column="created_at" type="datetime_immutable" column-definition="DATETIME(6) NOT NULL"/>
+        <field name="updatedAt" column="updated_at" type="datetime_immutable" column-definition="DATETIME(6) NOT NULL"/>
+    </entity>
+</doctrine-mapping>

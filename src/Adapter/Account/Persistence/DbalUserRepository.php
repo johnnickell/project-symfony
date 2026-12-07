@@ -42,7 +42,8 @@ final readonly class DbalUserRepository implements UserRepository
         private Connection $connection,
         private DbalRefreshSessionRepository $sessions,
         private RoleRepository $roles,
-        private PasswordResetRevocationService $passwordResets
+        private PasswordResetRevocationService $passwordResets,
+        private AccountRows $rows
     ) {
     }
 
@@ -84,7 +85,10 @@ final readonly class DbalUserRepository implements UserRepository
      */
     public function getById(UserId $id): ?User
     {
-        return $this->find('SELECT * FROM account_user WHERE id = ?', $id->toString());
+        /** @var UserRow|null $row */
+        $row = $this->rows->fetch(UserRecord::class, 'r.id = :value', $id->toString())[0] ?? null;
+
+        return $row === null ? null : StoredUser::fromRow($row);
     }
 
     /**

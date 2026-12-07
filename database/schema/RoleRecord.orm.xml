@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<doctrine-mapping xmlns="http://doctrine-project.org/schemas/orm/doctrine-mapping">
+    <entity name="App\Adapter\Account\Persistence\RoleRecord" table="account_role" read-only="true">
+        <indexes><index name="account_role_created" columns="created_at,id"/></indexes>
+        <id name="id" type="ascii_string" length="36" column-definition="CHAR(36) CHARACTER SET ascii COLLATE ascii_bin"/>
+        <field name="name" type="string" length="255" unique="true" column-definition="VARBINARY(255) NOT NULL"/>
+        <field name="managed" type="boolean"/>
+        <field name="createdAt" column="created_at" type="datetime_immutable" column-definition="DATETIME(6) NOT NULL"/>
+        <field name="updatedAt" column="updated_at" type="datetime_immutable" column-definition="DATETIME(6) NOT NULL"/>
+        <field name="revision" type="ascii_string" length="46"/>
+        <field name="permissionIds" column="permission_ids" type="json"/>
+    </entity>
+</doctrine-mapping>

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Adapter\Account\Persistence;
 
+use App\Adapter\Account\Persistence\AccountRows;
 use App\Adapter\Account\Persistence\DbalCatalog;
 use App\Adapter\Account\Persistence\DbalPermissionRepository;
 use App\Adapter\Account\Persistence\DbalRoleRepository;
@@ -12,6 +13,7 @@ use Closure;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
+use Doctrine\DBAL\Result;
 use Fight\AccessControl\Domain\AccessControl\Permission\Permission;
 use Fight\AccessControl\Domain\AccessControl\Permission\PermissionId;
 use Fight\AccessControl\Domain\AccessControl\Permission\PermissionName;
@@ -25,18 +27,22 @@ use Fight\Common\Domain\Repository\Pagination;
 use LogicException;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\UsesClass;
+use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use UnexpectedValueException;
 
 /**
  * Class DbalCatalogTest
  */
+#[CoversClass(AccountRows::class)]
 #[CoversClass(DbalCatalog::class)]
 #[CoversClass(DbalPermissionRepository::class)]
 #[CoversClass(DbalRoleRepository::class)]
 #[UsesClass(DbalUserRepository::class)]
 final class DbalCatalogTest extends TestCase
 {
+    use MappedAccountRows;
+
     private const string ROLE = '018bcfe5-6800-7000-8000-000000000021';
 
     private const string PERMISSION = '018bcfe5-6800-7000-8000-000000000022';
@@ -55,7 +61,15 @@ final class DbalCatalogTest extends TestCase
         $roleRow = self::roleRow($role);
         $permissionRow = self::permissionRow($permission);
         $connection = $this->createStub(Connection::class);
-        $connection->method('fetchAssociative')->willReturn($roleRow, $permissionRow, false);
+        $connection->method('executeQuery')->willReturn(
+            $this->databaseResult($roleRow),
+            $this->databaseResult($permissionRow),
+            $this->databaseResult(),
+            $this->databaseResult($roleRow),
+            $this->databaseResult($roleRow),
+            $this->databaseResult($permissionRow),
+            $this->databaseResult($permissionRow)
+        );
         $connection->method('fetchAllAssociative')->willReturnCallback(
             static function (string $sql, array $params = []) use ($roleRow, $permissionRow): array {
                 if (str_contains($sql, 'ORDER BY name DESC, id ASC LIMIT ? OFFSET ?')) {
@@ -73,7 +87,7 @@ final class DbalCatalogTest extends TestCase
                 return str_contains($sql, 'account_role') ? [$roleRow] : [$permissionRow];
             }
         );
-        [$roles, $permissions] = self::repositories($connection);
+        [$roles, $permissions] = $this->repositories($connection);
 
         self::assertSame(true, $roles->getByName($role->getName())?->hasSameState($role));
         $current = $permissions->getByName($permission->getName());
@@ -100,7 +114,7 @@ final class DbalCatalogTest extends TestCase
     public function testSearchIsNotASortField(): void
     {
         $this->expectException(DomainException::class);
-        [, $permissions] = self::repositories($this->createStub(Connection::class));
+        [, $permissions] = $this->repositories($this->createStub(Connection::class));
         $permissions->getAll(Pagination::strict(1, 1, ['search' => 'ASC']));
     }
 
@@ -110,7 +124,7 @@ final class DbalCatalogTest extends TestCase
     public function testPageSizeIsBounded(): void
     {
         $this->expectException(DomainException::class);
-        [$roles] = self::repositories($this->createStub(Connection::class));
+        [$roles] = $this->repositories($this->createStub(Connection::class));
         $roles->getAll(Pagination::strict(1, 101));
     }
 
@@ -121,8 +135,10 @@ final class DbalCatalogTest extends TestCase
     {
         $role = self::role();
         $connection = $this->createStub(Connection::class);
-        $connection->method('fetchAssociative')->willReturn(['permission_ids' => '[15]'] + self::roleRow($role));
-        [$roles] = self::repositories($connection);
+        $connection->method('executeQuery')->willReturn($this->databaseResult(
+            ['permission_ids' => '[15]'] + self::roleRow($role)
+        ));
+        [$roles] = $this->repositories($connection);
         $this->expectException(UnexpectedValueException::class);
         $roles->getById($role->getId());
     }
@@ -134,10 +150,10 @@ final class DbalCatalogTest extends TestCase
     {
         $permission = self::permission(false);
         $connection = $this->createStub(Connection::class);
-        $connection->method('fetchAssociative')->willReturn(
+        $connection->method('executeQuery')->willReturn($this->databaseResult(
             ['tier' => PermissionTier::SUPER_ADMIN_ONLY->value] + self::permissionRow($permission)
-        );
-        [, $permissions] = self::repositories($connection);
+        ));
+        [, $permissions] = $this->repositories($connection);
         $this->expectException(UnexpectedValueException::class);
         $permissions->getById($permission->getId());
     }
@@ -147,7 +163,7 @@ final class DbalCatalogTest extends TestCase
      */
     public function testValidationRequiresTheAccountTransaction(): void
     {
-        [$roles] = self::repositories($this->createStub(Connection::class));
+        [$roles] = $this->repositories($this->createStub(Connection::class));
         $this->expectException(LogicException::class);
         $roles->validateCurrent(self::role());
     }
@@ -160,7 +176,7 @@ final class DbalCatalogTest extends TestCase
         $connection = $this->createStub(Connection::class);
         $connection->method('isTransactionActive')->willReturn(true);
         $connection->method('fetchOne')->willReturn(false);
-        [$roles] = self::repositories($connection);
+        [$roles] = $this->repositories($connection);
         $this->expectException(LogicException::class);
         $roles->validatePermissionReference(self::permission()->getId());
     }
@@ -177,7 +193,7 @@ final class DbalCatalogTest extends TestCase
         $connection->expects($this->exactly(2))->method('fetchOne')->with(
             $this->stringContains('FOR UPDATE')
         )->willReturn(1);
-        $connection->method('fetchAllAssociative')->willReturn([self::permissionRow($permission)]);
+        $connection->method('executeQuery')->willReturn($this->databaseResult(self::permissionRow($permission)));
         $connection->method('transactional')->willReturnCallback(static fn(Closure $write) => $write());
         $connection->expects($this->exactly(3))->method('insert')->willReturnCallback(
             static function (string $table, array $data) use ($role): int {
@@ -194,7 +210,7 @@ final class DbalCatalogTest extends TestCase
                 return 1;
             }
         );
-        [$roles, $permissions] = self::repositories($connection);
+        [$roles, $permissions] = $this->repositories($connection);
         $permissions->add($permission);
         $roles->add($role);
     }
@@ -210,7 +226,8 @@ final class DbalCatalogTest extends TestCase
         $connection->method('transactional')->willThrowException(
             $this->createStub(UniqueConstraintViolationException::class)
         );
-        [$roles] = self::repositories($connection);
+        $connection->method('executeQuery')->willReturn($this->databaseResult());
+        [$roles] = $this->repositories($connection);
         $this->expectException(RoleConflictException::class);
         $roles->add(self::role());
     }
@@ -234,9 +251,9 @@ final class DbalCatalogTest extends TestCase
         $connection = $this->createMock(Connection::class);
         $connection->method('isTransactionActive')->willReturn(true);
         $connection->method('fetchOne')->willReturn(1);
-        $connection->method('fetchAllAssociative')->willReturn([self::permissionRow($permission)]);
+        $connection->method('executeQuery')->willReturn($this->databaseResult(self::permissionRow($permission)));
         $connection->expects($this->never())->method('insert');
-        [$roles] = self::repositories($connection);
+        [$roles] = $this->repositories($connection);
         $this->expectException(RoleConflictException::class);
         $roles->add($role);
     }
@@ -250,13 +267,13 @@ final class DbalCatalogTest extends TestCase
         $connection = $this->createStub(Connection::class);
         $connection->method('isTransactionActive')->willReturn(true);
         $connection->method('fetchOne')->willReturn(1);
-        $connection->method('fetchAssociative')->willReturn(
-            self::permissionRow($permission),
-            self::permissionRow($permission),
-            ['updated_at' => '2026-12-02 12:00:01.000000'] + self::permissionRow($permission),
-            false
+        $connection->method('executeQuery')->willReturn(
+            $this->databaseResult(self::permissionRow($permission)),
+            $this->databaseResult(self::permissionRow($permission)),
+            $this->databaseResult(['updated_at' => '2026-12-02 12:00:01.000000'] + self::permissionRow($permission)),
+            $this->databaseResult()
         );
-        [$roles] = self::repositories($connection);
+        [$roles] = $this->repositories($connection);
         self::assertTrue($roles->validatePermissionReference($permission->getId()));
         self::assertTrue($roles->validateCustomPermissionGrant($permission));
         self::assertFalse($roles->validateCustomPermissionGrant($permission));
@@ -274,24 +291,25 @@ final class DbalCatalogTest extends TestCase
         $connection = $this->createMock(Connection::class);
         $connection->method('isTransactionActive')->willReturn(true);
         $connection->method('fetchOne')->willReturn(1);
-        $connection->method('fetchAssociative')->willReturn(
-            self::roleRow(self::role()),
-            $row,
-            $row,
-            $row,
-            $row
+        $connection->method('executeQuery')->willReturnCallback(
+            function (string $sql) use ($row): Result {
+                static $reads = 0;
+                if (str_contains($sql, 'account_permission')) {
+                    return $this->databaseResult();
+                }
+
+                return $this->databaseResult(++$reads === 1 ? self::roleRow(self::role()) : $row);
+            }
         );
         $attempt = 0;
         $duplicate = $this->createStub(UniqueConstraintViolationException::class);
-        $connection->expects($this->exactly(2))->method('update')->with('account_role', [
-            'name'           => 'ROLE_RENAMED',
-            'updated_at'     => '2026-12-02 12:00:00.123456',
-            'revision'       => $renamed->getRevision()->toString(),
-            'permission_ids' => '[]'
-        ], ['id' => self::ROLE])->willReturnCallback(static function () use (&$attempt, $duplicate): int {
+        $connection->expects($this->exactly(2))->method('executeStatement')->with(
+            $this->stringContains('UPDATE account_role'),
+            ['ROLE_RENAMED', '2026-12-02 12:00:00.123456', $renamed->getRevision()->toString(), '[]', self::ROLE]
+        )->willReturnCallback(static function () use (&$attempt, $duplicate): int {
             return ++$attempt === 1 ? 1 : throw $duplicate;
         });
-        [$roles] = self::repositories($connection);
+        [$roles] = $this->repositories($connection);
 
         self::assertFalse($roles->replace($role, $renamed));
         self::assertTrue($roles->replace($role, $role));
@@ -309,9 +327,16 @@ final class DbalCatalogTest extends TestCase
         $connection = $this->createMock(Connection::class);
         $connection->method('isTransactionActive')->willReturn(true);
         $connection->method('fetchOne')->willReturn(1, 1, 1, false, 1);
-        $connection->method('fetchAssociative')->willReturn(self::roleRow($role), self::roleRow($role), false);
-        $connection->expects($this->once())->method('delete')->with('account_role', ['id' => self::ROLE]);
-        [$roles] = self::repositories($connection);
+        $connection->method('executeQuery')->willReturn(
+            $this->databaseResult(self::roleRow($role)),
+            $this->databaseResult(self::roleRow($role)),
+            $this->databaseResult()
+        );
+        $connection->expects($this->once())->method('executeStatement')->with(
+            'DELETE FROM account_role WHERE id = ?',
+            [self::ROLE]
+        );
+        [$roles] = $this->repositories($connection);
         self::assertFalse($roles->remove($role));
         self::assertTrue($roles->remove($role));
         self::assertFalse($roles->remove($role));
@@ -333,10 +358,15 @@ final class DbalCatalogTest extends TestCase
         $connection = $this->createMock(Connection::class);
         $connection->method('isTransactionActive')->willReturn(true);
         $connection->method('fetchOne')->willReturn(1);
-        $connection->method('fetchAssociative')->willReturn(false, $row, $row, $row, $row);
-        $connection->expects($this->never())->method('update');
-        $connection->expects($this->never())->method('delete');
-        [, $permissions] = self::repositories($connection);
+        $connection->method('executeQuery')->willReturn(
+            $this->databaseResult(),
+            $this->databaseResult($row),
+            $this->databaseResult($row),
+            $this->databaseResult($row),
+            $this->databaseResult($row)
+        );
+        $connection->expects($this->never())->method('executeStatement');
+        [, $permissions] = $this->repositories($connection);
 
         self::assertFalse($permissions->replace($permission, $permission));
         self::assertTrue($permissions->replace($permission, $permission));
@@ -361,18 +391,30 @@ final class DbalCatalogTest extends TestCase
         $connection->method('fetchOne')->willReturnCallback(
             static fn(string $sql): int|false => str_contains($sql, 'JSON_CONTAINS') ? false : 1
         );
-        $connection->method('fetchAssociative')->willReturn(self::permissionRow($permission));
+        $connection->method('executeQuery')->willReturnCallback(
+            fn(): Result => $this->databaseResult(self::permissionRow($permission))
+        );
         $attempt = 0;
         $duplicate = $this->createStub(UniqueConstraintViolationException::class);
-        $connection->expects($this->exactly(2))->method('update')->with('account_permission', [
-            'name'       => 'MANAGE_USERS',
-            'tier'       => 'ADMIN_SAFE',
-            'updated_at' => '2026-12-02 12:00:00.123456'
-        ], ['id' => self::PERMISSION])->willReturnCallback(static function () use (&$attempt, $duplicate): int {
-            return ++$attempt === 1 ? throw $duplicate : 1;
-        });
-        $connection->expects($this->once())->method('delete')->with('account_permission', ['id' => self::PERMISSION]);
-        [, $permissions] = self::repositories($connection);
+        $connection->expects($this->exactly(3))->method('executeStatement')->willReturnCallback(
+            static function (string $sql, array $parameters) use (&$attempt, $duplicate): int {
+                if (++$attempt === 3) {
+                    self::assertSame('DELETE FROM account_permission WHERE id = ?', $sql);
+                    self::assertSame([self::PERMISSION], $parameters);
+
+                    return 1;
+                }
+
+                self::assertStringContainsString('UPDATE account_permission', $sql);
+                self::assertSame(
+                    ['MANAGE_USERS', 'ADMIN_SAFE', '2026-12-02 12:00:00.123456', self::PERMISSION],
+                    $parameters
+                );
+
+                return $attempt === 1 ? throw $duplicate : 1;
+            }
+        );
+        [, $permissions] = $this->repositories($connection);
         self::assertFalse($permissions->replace($permission, $replacement));
         self::assertTrue($permissions->replace($permission, $replacement));
         self::assertTrue($permissions->remove($permission));
@@ -383,11 +425,12 @@ final class DbalCatalogTest extends TestCase
      *
      * @return array{DbalRoleRepository, DbalPermissionRepository}
      */
-    private static function repositories(Connection $connection): array
+    private function repositories(Connection&Stub $connection): array
     {
-        $permissions = new DbalPermissionRepository($connection);
+        $rows = $this->mappedRows($connection);
+        $permissions = new DbalPermissionRepository($connection, $rows);
 
-        return [new DbalRoleRepository($connection, $permissions), $permissions];
+        return [new DbalRoleRepository($connection, $permissions, $rows), $permissions];
     }
 
     /**
