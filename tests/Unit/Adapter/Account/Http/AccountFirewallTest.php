@@ -27,6 +27,7 @@ use Fight\AccessControl\Domain\AccessControl\User\UserId;
 use Fight\Common\Adapter\Http\Error\SafeHttpErrorPolicy;
 use Fight\Common\Application\Error\Exception\AuthenticationRequired;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use RuntimeException;
@@ -158,15 +159,109 @@ final class AccountFirewallTest extends TestCase
     }
 
     /**
-     * Preserves password-change origin refusal even before a live identity is established
+     * Rejects password-change admission before asking the principal provider for authority
      */
-    public function testReportsPasswordChangeAdmissionBeforeBearerChallenge(): void
+    #[DataProvider('passwordChangeDenials')]
+    public function testRejectsPasswordChangeBeforeResolvingPrincipal(?string $origin, string $peer, int $status): void
     {
-        $auth = $this->authenticator(static fn (): never => throw new PrincipalResolutionException());
-        $request = Request::create(self::ORIGIN.'/api/v1/auth/password/change', 'POST');
+        $calls = 0;
+        $auth = $this->authenticator(static function () use (&$calls): never {
+            ++$calls;
+            throw new PrincipalResolutionException();
+        });
+        $request = Request::create(self::ORIGIN.'/api/v1/auth/password/change', 'POST', server: [
+            'CONTENT_TYPE' => 'application/json',
+            'REMOTE_ADDR'  => $peer
+        ], content: '{}');
+        if ($origin !== null) {
+            $request->headers->set('Origin', $origin);
+        }
+
         $request->attributes->set('_route', 'account_password_change');
 
-        self::assertSame(403, $auth->onAuthenticationFailure($request, new AuthenticationException())->getStatusCode());
+        try {
+            $auth->authenticate($request);
+            self::fail('Authentication should not proceed.');
+        } catch (AuthenticationException $authenticationException) {
+            $response = $auth->onAuthenticationFailure($request, $authenticationException);
+            self::assertSame($status, $response->getStatusCode());
+            self::assertNull($response->headers->get('WWW-Authenticate'));
+            self::assertSame($status === 429 ? '60' : null, $response->headers->get('Retry-After'));
+            self::assertSame(0, $calls);
+        }
+    }
+
+    /**
+     * Supplies ordinary admission refusals at transport, budget and input boundaries
+     *
+     * @return iterable<string, array{?string, string, int}>
+     */
+    public static function passwordChangeDenials(): iterable
+    {
+        yield 'origin required' => [null, '127.0.0.1', 403];
+        yield 'trusted peer required for rate budget' => [self::ORIGIN, '', 429];
+        yield 'password fields required' => [self::ORIGIN, '127.0.0.1', 400];
+    }
+
+    /**
+     * Keeps admission outages distinct from credential refusals without passing private causes to Security
+     */
+    #[DataProvider('admissionOutages')]
+    public function testSanitizesPasswordChangeAdmissionFailure(bool $storageUnavailable, int $status): void
+    {
+        $db = $this->createStub(Connection::class);
+        $error = new RuntimeException('private admission failure');
+        $request = new class extends Request {
+            public bool $bodyUnavailable = false;
+
+            /**
+             * Simulates an unexpected failure while reading the request body
+             */
+            public function getContent(bool $asResource = false)
+            {
+                if ($this->bodyUnavailable) {
+                    throw new RuntimeException('private admission failure');
+                }
+
+                return parent::getContent($asResource);
+            }
+        };
+        $request->initialize(attributes: ['_route' => 'account_password_change'], server: [
+            'HTTPS'          => 'on',
+            'HTTP_HOST'      => 'account.example.test',
+            'HTTP_ORIGIN'    => self::ORIGIN,
+            'REQUEST_METHOD' => 'POST',
+            'CONTENT_TYPE'   => 'application/json',
+            'REMOTE_ADDR'    => '127.0.0.1'
+        ]);
+        if ($storageUnavailable) {
+            $db->method('executeStatement')->willThrowException($error);
+        } else {
+            $request->bodyUnavailable = true;
+        }
+
+        $auth = $this->authenticator(static fn (): never => throw new PrincipalResolutionException(), $db);
+
+        try {
+            $auth->authenticate($request);
+            self::fail('Authentication should not proceed.');
+        } catch (AuthenticationException $authenticationException) {
+            self::assertNull($authenticationException->getPrevious()?->getPrevious());
+            $response = $auth->onAuthenticationFailure($request, $authenticationException);
+            self::assertSame($status, $response->getStatusCode());
+            self::assertStringNotContainsString('private admission failure', (string) $response->getContent());
+        }
+    }
+
+    /**
+     * Supplies storage and unexpected request-read failures
+     *
+     * @return iterable<string, array{bool, int}>
+     */
+    public static function admissionOutages(): iterable
+    {
+        yield 'storage unavailable' => [true, 503];
+        yield 'request read failed' => [false, 500];
     }
 
     /**
@@ -196,12 +291,12 @@ final class AccountFirewallTest extends TestCase
      *
      * @phpstan-param Closure(): AuthenticatedUserPrincipal $principals
      */
-    private function authenticator(Closure $principals): AccountBearerAuthenticator
+    private function authenticator(Closure $principals, ?Connection $db = null): AccountBearerAuthenticator
     {
         $clock = $this->createStub(Clock::class);
         $transport = new CookieMutationAdmission(self::ORIGIN, str_repeat('k', 32));
         $attempts = new AccountAuthAttempts(
-            new DbalAccountAuthAttempts($this->createStub(Connection::class), $clock),
+            new DbalAccountAuthAttempts($db ?? $this->createStub(Connection::class), $clock),
             str_repeat('a', 64)
         );
 

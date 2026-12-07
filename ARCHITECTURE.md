@@ -94,10 +94,12 @@ verified claims from the Symfony identity rather than reading the Authorization 
 
 Activation and reset use exact-origin, bounded JSON with the nonce proof and a purpose-specific link credential.
 The reset request charges endpoint, peer and pseudonymous email budgets together and dispatches through the configured
-command bus. It returns one acknowledgement without identifying an account or sending mail. Password change uses
-exact-origin JSON and the current bearer principal, not a cookie or a body target. All three password-setting paths
-check unmodified Unicode structure and the same pinned local corpus before package work. The package owns grant
-redemption, activation with an ordinary session, and atomic password replacement, session revocation and audit.
+command bus. It returns one acknowledgement without identifying an account or sending mail. For password change,
+the firewall checks exact-origin JSON, charges the rate budget and validates the bounded body before resolving the
+bearer principal. The Action reuses that input and takes the target from the principal, not a cookie or body field.
+All three password-setting paths check unmodified Unicode structure and the same pinned local corpus before
+package work. The package owns grant redemption, activation with an ordinary session, and atomic password
+replacement, session revocation and audit.
 Completed reset and change issue no token; reset clears a browser cookie only if it belongs to the target account.
 
 In `local`, Symfony binds the account EntityManager, audit writer and refresh-session repository to the same

@@ -10,6 +10,8 @@ use Fight\AccessControl\Domain\AccessControl\Authorization\Exception\PrincipalRe
 use Fight\Common\Application\Error\Exception\AuthenticationRequired;
 use Fight\Common\Application\Error\Exception\InvalidInput;
 use Fight\Common\Application\Error\Exception\PermissionDenied;
+use Fight\Common\Application\Error\Exception\RateLimitExceeded;
+use Fight\Common\Application\Error\Exception\ServiceUnavailable;
 use RuntimeException;
 use SensitiveParameter;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
@@ -59,6 +61,10 @@ final class AccountBearerAuthenticator extends AbstractAuthenticator
      */
     public function authenticate(#[SensitiveParameter] Request $request): Passport
     {
+        if ($request->attributes->get('_route') === 'account_password_change') {
+            $this->admitPasswordChange($request);
+        }
+
         try {
             if (in_array($request->getRealMethod(), ['GET', 'HEAD'], true)) {
                 $this->transport->assertRead($request, $request->attributes->get('_account_read_with_query') === true);
@@ -89,20 +95,12 @@ final class AccountBearerAuthenticator extends AbstractAuthenticator
     }
 
     /**
-     * Returns the safe account error and preserves password-change admission order
+     * Returns the safe account error without rerunning admission
      */
     public function onAuthenticationFailure(
         #[SensitiveParameter] Request $request,
         AuthenticationException $exception
     ): Response {
-        if ($request->attributes->get('_route') === 'account_password_change') {
-            try {
-                $this->input->changePassword($request);
-            } catch (Throwable $failure) {
-                return $this->responder->respond($failure);
-            }
-        }
-
         return $this->responder->respond($exception->getPrevious() ?? new AuthenticationRequired());
     }
 
@@ -117,6 +115,25 @@ final class AccountBearerAuthenticator extends AbstractAuthenticator
             && str_starts_with((string) $event->getRequest()->attributes->get('_route'), 'account_')
         ) {
             $event->setResponse($this->responder->respond(new PermissionDenied()));
+        }
+    }
+
+    /**
+     * Runs password-change admission before resolving live bearer authority
+     */
+    private function admitPasswordChange(#[SensitiveParameter] Request $request): void
+    {
+        try {
+            $this->input->changePassword($request);
+        } catch (InvalidInput | PermissionDenied | RateLimitExceeded $failure) {
+            throw new AuthenticationException(previous: $failure);
+        } catch (ServiceUnavailable $failure) {
+            // Keep the response category and retry hint, not the internal storage exception that Security could log.
+            throw new AuthenticationException(previous: new ServiceUnavailable(
+                retryDelaySeconds: $failure->retryDelaySeconds()
+            ));
+        } catch (Throwable) {
+            throw new AuthenticationException(previous: new RuntimeException('Password change admission unavailable.'));
         }
     }
 }
