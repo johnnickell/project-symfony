@@ -29,6 +29,7 @@ Read [CONVENTIONS.md](../CONVENTIONS.md) and the actual TASK before execution.
 | — | [TASK-00012 — Separate planning readiness from execution authorization](00012-TASK.md) | — | done | — | https://github.com/johnnickell/project-symfony/pull/44 |
 | — | [TASK-00013 — Isolate task worktrees from main Docker containers](00013-TASK.md) | — | ready-for-agent | —; execution authorization missing | — |
 | — | [TASK-00022 — Open checkout-local mail from the sidebar over Fight ingress](00022-TASK.md) | — | ready-for-agent | —; execution authorization missing | — |
+| — | [TASK-00023 — Keep Symfony account capabilities available with deploy-supplied configuration](00023-TASK.md) | — | needs-triage | —; execution authorization missing | — |
 <!-- /planning:records -->
 
 TASK-00001 completed the bootstrap and [verified cutover](00001-TASK.md#cutover-and-closeout). General routing now
