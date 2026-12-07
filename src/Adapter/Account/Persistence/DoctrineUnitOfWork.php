@@ -10,16 +10,16 @@ use Fight\Common\Application\Repository\TransactionalUnitOfWork;
 use LogicException;
 
 /**
- * Class AccountUnitOfWork
+ * Class DoctrineUnitOfWork
  *
- * Flushes the account EntityManager before the owning connection commits.
+ * Flushes the EntityManager before the owning connection commits.
  */
-final readonly class AccountUnitOfWork implements TransactionalUnitOfWork
+final readonly class DoctrineUnitOfWork implements TransactionalUnitOfWork
 {
     private DbalTransactionalUnitOfWork $transaction;
 
     /**
-     * Constructs AccountUnitOfWork
+     * Constructs DoctrineUnitOfWork
      */
     public function __construct(private EntityManagerInterface $manager)
     {

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Adapter\Account\Persistence;
 
-use App\Adapter\Account\Persistence\AccountUnitOfWork;
+use App\Adapter\Account\Persistence\DoctrineUnitOfWork;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use Fight\Common\Adapter\Persistence\Doctrine\Exception\DbalTransactionOutcomeUncertain;
@@ -14,10 +14,10 @@ use PHPUnit\Framework\TestCase;
 use RuntimeException;
 
 /**
- * Class AccountUnitOfWorkTest
+ * Class DoctrineUnitOfWorkTest
  */
-#[CoversClass(AccountUnitOfWork::class)]
-final class AccountUnitOfWorkTest extends TestCase
+#[CoversClass(DoctrineUnitOfWork::class)]
+final class DoctrineUnitOfWorkTest extends TestCase
 {
     /**
      * Flushes pending changes before committing on the same connection
@@ -46,7 +46,7 @@ final class AccountUnitOfWorkTest extends TestCase
                 $steps[] = 'flush';
             }
         );
-        $work = new AccountUnitOfWork($manager);
+        $work = new DoctrineUnitOfWork($manager);
 
         self::assertSame('saved', $work->commitTransactional(static function () use (&$steps): string {
             $steps[] = 'operation';
@@ -71,7 +71,7 @@ final class AccountUnitOfWorkTest extends TestCase
         $manager->expects($this->once())->method('flush')->willThrowException($failure);
         $manager->expects($this->once())->method('clear');
         $this->expectExceptionObject($failure);
-        new AccountUnitOfWork($manager)->commitTransactional(static fn(): string => 'not committed');
+        new DoctrineUnitOfWork($manager)->commitTransactional(static fn(): string => 'not committed');
     }
 
     /**
@@ -88,7 +88,7 @@ final class AccountUnitOfWorkTest extends TestCase
         $manager->method('getConnection')->willReturn($connection);
         $manager->expects($this->once())->method('flush');
         $manager->expects($this->once())->method('clear');
-        $work = new AccountUnitOfWork($manager);
+        $work = new DoctrineUnitOfWork($manager);
 
         try {
             $work->commitTransactional(static fn(): string => 'unknown');
