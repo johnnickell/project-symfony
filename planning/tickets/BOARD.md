@@ -108,6 +108,7 @@ approved scope.
 <!-- planning:waiting -->
 | Order | Record | Parent | Status | Blockers / gates | PR |
 | --- | --- | --- | --- | --- | --- |
+| 1 | [TASK-00026 — Port Agent OS's guarded dependency removal to Symfony](../tasks/00026-TASK.md) | — | ready-for-agent | —; execution authorization missing | — |
 | 17 | [TASK-00017 — Prove first-admin setup resumes safely after interruption](../tasks/00017-TASK.md) | [TICKET-00017 — Preserve account data and first-admin setup with Doctrine ORM](00017-TICKET.md) | ready-for-agent | [TASK-00016 — Move account persistence to Doctrine ORM without weakening writes](../tasks/00016-TASK.md); execution authorization missing | — |
 | 19 | [TASK-00019 — Recover pending account email with Symfony Scheduler](../tasks/00019-TASK.md) | [TICKET-00019 — Recover pending account email on a schedule](00019-TICKET.md) | ready-for-agent | —; execution authorization missing | — |
 | 20 | [TASK-00020 — Qualify private Mercure subscriptions before publishing account data](../tasks/00020-TASK.md) | [TICKET-00020 — Refresh account views through private Mercure events](00020-TICKET.md) | ready-for-agent | —; execution authorization missing | — |
