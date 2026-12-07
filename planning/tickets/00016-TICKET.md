@@ -2,7 +2,7 @@
 id: TICKET-00016
 epic: EPIC-00005
 title: Prepare the isolated local runtime and database layout
-status: ready-for-agent
+status: done
 approved: yes
 blocked_by: TICKET-00015
 ---
@@ -40,7 +40,7 @@ Reuse the Flex and frontend layout work without changing it. Provide runtime con
 | Order | Record | Parent | Status | Blockers / gates | PR |
 | --- | --- | --- | --- | --- | --- |
 | 14 | [TASK-00014 — Move the database layout without replaying migrations](../tasks/00014-TASK.md) | [TICKET-00016 — Prepare the isolated local runtime and database layout](00016-TICKET.md) | done | — | https://github.com/johnnickell/project-symfony/pull/54 |
-| 15 | [TASK-00015 — Start two isolated HTTPS checkouts with private services](../tasks/00015-TASK.md) | [TICKET-00016 — Prepare the isolated local runtime and database layout](00016-TICKET.md) | ready-for-human | — | — |
+| 15 | [TASK-00015 — Start two isolated HTTPS checkouts with private services](../tasks/00015-TASK.md) | [TICKET-00016 — Prepare the isolated local runtime and database layout](00016-TICKET.md) | done | — | https://github.com/johnnickell/project-symfony/pull/55 |
 <!-- /planning:children -->
 
 ## Progress and closeout
