@@ -83,7 +83,7 @@ SH;
         }
     }
 
-    public static function check(string $checkout, string $main): void
+    public static function checkConsumers(string $checkout, string $main): void
     {
         $ids = Native::lines(Native::run(['docker', 'ps', '-aq'], $main, capture: true));
         foreach ($ids === [] ? [] : Native::query(['docker', 'inspect', ...$ids], $main) as $container) {
@@ -103,13 +103,55 @@ SH;
         if (trim($out) !== '') {
             self::readonlyDockerHandles(trim($out), $main);
         }
-        $device = stat(dirname($checkout))['dev'];
+    }
+
+    public static function checkMounts(string $checkout): void
+    {
         if (PHP_OS_FAMILY === 'Linux') {
             foreach (Native::lines(trim(Native::read('/proc/self/mountinfo'))) as $line) {
                 $mount = preg_replace_callback('/\\\\([0-7]{3})/', static fn (array $m): string => chr(octdec($m[1])), explode(' ', $line)[4]);
                 Native::require(!Native::beneath($mount, $checkout), 'Nested mount retained');
             }
         }
+    }
+
+    public static function checkDependencyEntries(string $main, array $paths): void
+    {
+        if (PHP_OS_FAMILY !== 'Darwin') {
+            return;
+        }
+        // Keep arguments below the native limit for ordinary install paths.
+        foreach (array_chunk($paths, 64) as $batch) {
+            if (!self::plainDarwinEntries($main, $batch)) {
+                foreach ($batch as $path) {
+                    Native::require(self::plainDarwinEntries($main, [$path]),
+                        'Dependency filesystem protection or native inspection failure: '.$path);
+                }
+            }
+        }
+    }
+
+    private static function plainDarwinEntries(string $main, array $paths): bool
+    {
+        [$exit, $flags, $error] = Native::process(['/usr/bin/stat', '-f', '%f', ...$paths], $main, capture: true);
+        if ($exit !== 0 || $error !== '' || $flags !== str_repeat("0\n", count($paths))) {
+            return false;
+        }
+        [$exit, $listing, $error] = Native::process(['/bin/ls', '-blden', ...$paths], $main, capture: true);
+        if ($exit !== 0 || $error !== '' || !str_ends_with($listing, "\n")) {
+            return false;
+        }
+        // Escaped pathnames cannot masquerade as extra records; any ACL adds a marker or a record.
+        $lines = Native::lines(substr($listing, 0, -1));
+        return count($lines) === count($paths)
+            && array_all($lines, static fn (string $line): bool => preg_match('/^[dl-][rwxstST-]{9}@?\s/', $line) === 1);
+    }
+
+    public static function check(string $checkout, string $main): void
+    {
+        self::checkConsumers($checkout, $main);
+        $device = stat(dirname($checkout))['dev'];
+        self::checkMounts($checkout);
         $tree = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($checkout, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::SELF_FIRST);
         $check = static function (string $path) use ($checkout, $main, $device): void {
             if ($path !== $checkout && is_dir($path) && !is_link($path)) {

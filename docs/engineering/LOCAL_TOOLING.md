@@ -121,10 +121,20 @@ the canonical safe checkout:
 ```
 
 The outcome must survive outside disposable source. Finish invokes down first and checks the exact live PR,
-ref and published OID. The shared guarded remover then requires clean tracked/untracked source, no active source consumers and no filesystem protections.
-All ignored files inside the delivered task checkout are disposable, including dependency installs and
-build output. Save anything needed for delivery in the PR or surviving outcome before running finish. It rechecks effective
-pre/post-remove hooks in both canonical and target contexts. Only absent hooks or the exact repository hook
+ref and published OID. Save anything needed from the checkout in the PR or surviving outcome before running
+finish: the delivered checkout's ignored files are disposable.
+
+For a registered delivered `feature/*` worktree, finish retires the Git-ignored `client/node_modules/` and
+`vendor/` installs before the ordinary guarded Worktrunk removal. Missing roots are harmless. Finish qualifies
+clean source, effective hooks, active consumers and dependency metadata without reading dependency file contents.
+It holds on tracked or nested Git entries, path aliases, foreign owners or filesystems, unsupported entries and
+native protections. It rechecks qualification before each root, then uses one native recursive removal per root
+that does not cross filesystems or follow symlinks to their targets. These checks are snapshots, not locks. A hold
+stops further removal and names any roots already retired or possibly partially removed. Inspect the actual
+state before retrying with the same original absolute path. This step does not apply to main, QA or fixtures.
+
+Before removing the remaining source, finish still checks cleanliness, consumers and filesystem protections.
+It checks effective pre/post-remove hooks in both canonical and target contexts. Only absent hooks or the exact repository hook
 in `.config/wt.toml` are admitted; unknown/user/changed hooks retain source without suppressing Docker down.
 Native per-invocation consent never persists trust or skips a hook. A canonical checkout missing the supported
 `bin/down` must adopt it through normal delivery before removal; do not patch an active main checkout to

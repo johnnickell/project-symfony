@@ -167,6 +167,16 @@ final class Removal
         foreach (['--yes', '--foreground', '--format'] as $option) {
             Native::require(str_contains($help, $option), 'Installed Worktrunk lacks qualified noninteractive removal support');
         }
+        if ($present && $delivery !== null && str_starts_with($branch, 'feature/')) {
+            require_once __DIR__.'/DependencyRetirement.php';
+            $recheck = static function () use ($main, $path, $ref, $checkSource, $delivery): void {
+                $checkSource();
+                self::hooks($main, $path, false);
+                $delivery($ref);
+            };
+            $recheck();
+            DependencyRetirement::retire($checkout, $recheck);
+        }
         if ($present) {
             SourceProtection::check($path, $main);
         }
