@@ -30,6 +30,7 @@ Read [CONVENTIONS.md](../CONVENTIONS.md) and the actual TASK before execution.
 | — | [TASK-00013 — Isolate task worktrees from main Docker containers](00013-TASK.md) | — | ready-for-agent | —; execution authorization missing | — |
 | — | [TASK-00022 — Open checkout-local mail from the sidebar over Fight ingress](00022-TASK.md) | — | ready-for-agent | —; execution authorization missing | — |
 | — | [TASK-00023 — Keep Symfony account capabilities available with deploy-supplied configuration](00023-TASK.md) | — | needs-triage | —; execution authorization missing | — |
+| — | [TASK-00024 — Remove the remaining Python dependency from Symfony tooling](00024-TASK.md) | — | ready-for-agent | [TASK-00015 — Start two isolated HTTPS checkouts with private services](00015-TASK.md); execution authorization missing; unfinished TASK-00015 | — |
 <!-- /planning:records -->
 
 TASK-00001 completed the bootstrap and [verified cutover](00001-TASK.md#cutover-and-closeout). General routing now
