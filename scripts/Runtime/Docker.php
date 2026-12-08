@@ -166,7 +166,7 @@ final readonly class Docker
         return $resources;
     }
 
-    public function down(bool $discard): void
+    public function down(bool $discard, ?callable $beforeConfigWrite = null): void
     {
         $checkout = $this->checkout;
         $main = $checkout->main;
@@ -181,9 +181,16 @@ final readonly class Docker
         if ($discard) {
             echo 'Explicit retirement: deleting named volumes for '.$checkout->project.' at '.$checkout->path."\n";
         }
-        if (!is_dir($state) && !array_filter($this->resources()) && $this->images($checkout->project) === []) {
+        // Finish may be resuming after the final locator unlink; do not refill an empty directory just to run down.
+        $hasConfig = is_dir($state) && ($beforeConfigWrite === null || @scandir($state) !== ['.', '..']);
+        if (!$hasConfig && !array_filter($this->resources()) && $this->images($checkout->project) === []) {
             echo 'No runtime resources for project '.$checkout->project."; shared images and caches retained\n";
             return;
+        }
+        if ($beforeConfigWrite !== null) {
+            // guard() just verified ownership of the exact containers this teardown will remove.
+            $retiring = array_column(array_filter($containers, fn (array $container): bool => ($container['Config']['Labels'][self::PROJECT] ?? null) === $checkout->project), 'Id');
+            $beforeConfigWrite($retiring);
         }
         Native::mkdir($state);
         $cleanup = $state.'/down.json';

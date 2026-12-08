@@ -92,6 +92,9 @@ function runRuntime(array $arguments): int
         }
         $override = getenv('COMPOSE_PROJECT_NAME');
         Native::require($override === false || $override === '', 'Retire an explicit project override separately before finish');
+        foreach (['GIT_DIR', 'GIT_WORK_TREE', 'GIT_COMMON_DIR', 'GIT_NAMESPACE'] as $key) {
+            Native::require(getenv($key) === false || getenv($key) === '', 'Unset '.$key.' before finish; Git must select the exact repository');
+        }
     }
     Native::require(!isset($options['volumes']) || $selector !== null, 'Explicit volume retirement requires --worktree');
     Native::require(count(array_intersect_key($options, array_flip(['gate-only', 'build-only', 'logs']))) <= 1,
@@ -114,8 +117,7 @@ function runRuntime(array $arguments): int
         return 0;
     }
     if ($action === 'finish') {
-        $docker->down(false);
-        $docker->requireRetired();
+        Native::require($selector === $checkout->path, 'Finish requires the exact original absolute worktree path');
         require_once __DIR__.'/Runtime/SourceProtection.php';
         require_once __DIR__.'/Runtime/Removal.php';
         return Removal::finish($root, $checkout, $docker, $options['published-oid'], $options['outcome'], $options['pr']);

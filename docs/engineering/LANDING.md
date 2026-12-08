@@ -59,16 +59,19 @@ remote heads. Planning checks stay offline.
 Publication, current authored/generated handoff synchronization and eligible local resource retirement are
 separate required obligations. Apply the resolved provider's `docs/engineering/LANDING.md` cleanup-only intake,
 inventory/preservation, live-consumer, Git/Docker retirement and postcondition/resume sections (TASK-00534 plus
-qualified TASK-00537) with Symfony's gates. Remove eligible clean inactive isolated worktrees/local refs only
-with exact publication/merge proof and zero unpublished commits, from a safe checkout, without force. Removal
-is not the final tool operation: verify filesystem/registration/ref absence and retained data/evidence/runtime.
+qualified TASK-00537) with Symfony's gates. Use Symfony's [Docker-first finish](LOCAL_TOOLING.md#retire-docker-before-source)
+for exact proven delivery of an inactive, disposable registered feature worktree. There must be no unpublished
+commits; local edits and ordinary untracked or ignored files are disposable only under that contract. Other
+cleanup retains its existing cleanliness and preservation requirements. Verify filesystem, registration, local ref,
+runtime and generated config separately, and confirm retained data and evidence.
 
 Verified merged cleanup-only needs no metadata correction PR or repeated acceptance gate. Discover orphan stacks
 independently of registered worktrees, corroborating paths/source/topology/data ownership rather than names.
 After the worker exits continue from the safe checkout with original model/ledger/authority, preserving active
 coordinators. Positively qualify Docker VM read-only sharing using all containers (including stopped), parent
 mounts, host cwd/writers and stable preservation manifests. Unknown readers hold; never shut down the shared VM.
-Preserve active/dirty/shared resources, independent reports, credentials and durable data. Capture exact
+Preserve active/shared resources, dirty source outside the verified delivery exception, independent reports,
+credentials and durable data. Capture exact
 creating-container mounts and named/image-anonymous volume creation provenance before creator removal.
 Inventory created versus merely used/shared containers, networks, volumes, images and caches with size, discard
 authority, dependencies and disposition. Reobserve exact identity and all consumers, including stopped ones,
