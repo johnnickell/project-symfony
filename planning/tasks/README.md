@@ -33,6 +33,7 @@ Read [CONVENTIONS.md](../CONVENTIONS.md) and the actual TASK before execution.
 | — | [TASK-00023 — Keep Symfony account capabilities available with deploy-supplied configuration](00023-TASK.md) | — | needs-triage | —; execution authorization missing | — |
 | — | [TASK-00024 — Remove the remaining Python dependency from Symfony tooling](00024-TASK.md) | — | ready-for-agent | [TASK-00015 — Start two isolated HTTPS checkouts with private services](00015-TASK.md); execution authorization missing | — |
 | — | [TASK-00025 — Keep Symfony account navigation in one React document](00025-TASK.md) | — | ready-for-agent | —; execution authorization missing | — |
+| — | [TASK-00027 — Use Fight's enrolled hostname for Symfony startup](00027-TASK.md) | — | ready-for-agent | —; execution authorization missing | — |
 <!-- /planning:records -->
 
 TASK-00001 completed the bootstrap and [verified cutover](00001-TASK.md#cutover-and-closeout). General routing now
