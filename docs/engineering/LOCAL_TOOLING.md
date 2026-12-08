@@ -135,10 +135,11 @@ and unknown or foreign mounts. It inspects effective pre/post-remove hooks in bo
 Only absent hooks or the exact repository Docker-down hook in `.config/wt.toml` qualify. Finish uses the same
 Docker teardown as `bin/down` before touching source. It checks the exact generated config path before writing
 or removing it, even when only an empty directory remains. Unqualified storage or an unrelated consumer holds
-teardown writes. A container binding a parent directory also holds when an observable path points into the config,
-including a relative argument from its working directory or a path through a symlink. A parent bind alone does
-not hold if the visible references can be checked and do not use this config. Stop the reported consumer before
-retrying. Unknown or changed hooks still hold source after Docker teardown.
+teardown writes. Before touching generated config or removing source, finish checks containers that bind a
+parent directory of the affected path. It holds if an observable reference points into that path, including a
+relative argument from the process working directory or a path through a symlink. It also holds if the required
+references cannot be inspected. Stop the reported consumer before retrying. Unknown or changed hooks still
+hold source after Docker teardown.
 
 On macOS and Linux, finish checks metadata without reading dependency contents and makes one native recursive
 removal of the qualified source. It stays on the filesystem and unlinks symlinks without touching their targets.

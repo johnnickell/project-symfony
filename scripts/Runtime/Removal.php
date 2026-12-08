@@ -113,7 +113,7 @@ final class Removal
         if ($source !== null) {
             SourceProtection::deliveryMounts($path, $main);
             SourceProtection::deliveryTree($path, $source['device']);
-            SourceProtection::checkConsumers($path, $main);
+            SourceProtection::checkConsumers($path, $main, resolveParentReferences: true);
         }
         // Native rm may unlink the gitfile even when removal fails elsewhere. Inspect the actual target hooks on retry.
         $targetEnv = $source !== null && !Native::exists($path.'/.git')

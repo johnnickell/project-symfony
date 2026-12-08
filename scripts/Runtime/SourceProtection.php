@@ -16,7 +16,7 @@ final class SourceProtection
         $relative = ltrim(substr($checkout, strlen($source)), '/');
         Native::require($container['State']['Running'], 'Parent source mount requires live consumer qualification');
         if ($resolveReferences) {
-            self::checkParentReferences($container, $mount['Destination'], $relative, $main);
+            self::checkParentReferences($container, $mount['Destination'], $relative, $main, $checkout);
             return;
         }
         $target = rtrim($mount['Destination'], '/').'/'.$relative;
@@ -46,7 +46,7 @@ SH;
         Native::require($exit === 0, 'Parent-mounted container process visibility unavailable with configured identity: '.$id);
     }
 
-    private static function checkParentReferences(array $container, string $destination, string $relative, string $main): void
+    private static function checkParentReferences(array $container, string $destination, string $relative, string $main, string $path): void
     {
         // Walk each path argument inside the container, without executing shell text or exporting process data.
         $checkArgs = <<<'SH'
@@ -124,12 +124,12 @@ for process in /proc/[0-9]*; do
 done
 SH;
         $config = $container['Config'];
-        [$exit] = Native::process(['docker', 'exec', $container['Id'], 'sh', '-c', $inspect, 'config-consumer-check',
+        [$exit] = Native::process(['docker', 'exec', $container['Id'], 'sh', '-c', $inspect, 'parent-consumer-check',
             $checkArgs, $destination, $relative, $config['WorkingDir'] ?: '/', ...($config['Entrypoint'] ?? []), ...($config['Cmd'] ?? [])],
             $main, capture: true, timeout: 60);
         $id = substr($container['Id'], 0, 12);
-        Native::require($exit !== 255, 'Parent-mounted container consumes generated config: '.$id);
-        Native::require($exit === 0, 'Parent-mounted container config references cannot be qualified: '.$id);
+        Native::require($exit !== 255, 'Parent-mounted container consumes '.$path.': '.$id);
+        Native::require($exit === 0, 'Parent-mounted container references to '.$path.' cannot be qualified: '.$id);
     }
 
     private static function readonlyDockerHandles(string $output, string $main): void
