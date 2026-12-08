@@ -20,8 +20,11 @@ final class Removal
             'Run finish from the canonical safe checkout, never on main or the current worktree');
         try {
             // Use the same non-discard teardown as bin/down, the only admitted Worktrunk removal hook.
-            $docker->down(false, beforeConfigWrite: static function (array $retiring) use ($checkout): void {
+            $docker->down(false, beforeConfigWrite: static function (array $retiring) use ($checkout, $outcome): void {
                 $configRoot = self::checkFinishConfig($checkout);
+                if (Native::exists($outcome)) {
+                    self::survivingOutcome($outcome, [$checkout->state()]);
+                }
                 self::checkConfigConsumers($checkout, 'Teardown not run; no source or Git changes in this attempt', $retiring, allowMissing: $configRoot === null);
             });
             $docker->requireRetired();
@@ -85,11 +88,6 @@ final class Removal
         $refPresent = self::refOid($main, $ref) !== '';
         $recheck($entry !== null, $source !== null, $refPresent);
         Native::require($entry !== null ? $refPresent : $source === null, 'Source/ref/registration mismatch; retain remaining state');
-        $durable = realpath($outcome);
-        Native::require($durable !== false && is_file($durable) && !Native::beneath($durable, $path) && !Native::beneath($durable, $state),
-            'Record final outcomes outside disposable source and generated config first');
-        self::published($main, $oid, $ref, $pr);
-
         if ($started === null) {
             Native::require($entry !== null && !$entry['prunable'] && $source !== null,
                 'No qualified start for the partial checkout; retain source/ref/config');
@@ -106,6 +104,12 @@ final class Removal
                 }
             }
         }
+        $refStorage = Native::lines(Native::run(['git', 'rev-parse', '--path-format=absolute',
+            '--git-path', $ref, '--git-path', 'logs/'.$ref, '--git-path', 'packed-refs', '--git-path', 'reftable'], $main, capture: true));
+        Native::require(count($refStorage) === 4, 'Cannot locate local Git ref storage');
+        $retirementTargets = [$path, $state, $admin, ...$refStorage];
+        $evidence = self::survivingOutcome($outcome, $retirementTargets);
+        self::published($main, $oid, $ref, $pr);
         if ($source !== null) {
             SourceProtection::deliveryMounts($path, $main);
             SourceProtection::deliveryTree($path, $source['device']);
@@ -118,6 +122,7 @@ final class Removal
         $docker->requireRetired();
         Native::require(self::checkFinishConfig($checkout) === $configRoot, 'Generated config directory changed: '.$state);
         self::checkConfigConsumers($checkout, 'Runtime retired; no source or Git changes in this attempt', allowMissing: $configRoot === null);
+        Native::require(self::survivingOutcome($outcome, $retirementTargets) === $evidence, 'Required outcome changed: '.$outcome);
         if ($source !== null) {
             if ($started === null) {
                 $record = ['path' => $path, 'branch' => $branch, 'project' => $checkout->project,
@@ -170,9 +175,36 @@ final class Removal
         Native::require(!Native::exists($state) || @rmdir($state),
             'Source, registration and ref absent; cannot retire generated config directory: '.$state);
         Native::require(!Native::exists($state), 'Generated config remains: '.$state);
+        Native::require(self::survivingOutcome($outcome, $retirementTargets) === $evidence,
+            'Retirement targets are absent, but the required outcome changed: '.$outcome);
         echo Native::json([...$absent, 'ref' => $ref, 'branch_outcome' => $refPresent ? 'deleted' : 'already_absent'])."\n";
 
         return 0;
+    }
+
+    /** @param list<string> $retirementTargets */
+    private static function survivingOutcome(string $outcome, array $retirementTargets): array
+    {
+        clearstatcache(true);
+        $absolute = str_starts_with($outcome, '/') ? $outcome : getcwd().'/'.$outcome;
+        $info = @stat($absolute);
+        Native::require(realpath($absolute) === $absolute && is_array($info) && ($info['mode'] & 0170000) === 0100000,
+            'Required outcome must be an existing, unaliased file: '.$outcome);
+        // Compare physical ancestors as well as names, including case aliases on macOS.
+        $ancestors = [];
+        for ($path = $absolute; $path !== '/'; $path = dirname($path)) {
+            $entry = @stat($path);
+            Native::require(is_array($entry), 'Cannot verify required outcome path: '.$path);
+            $ancestors[] = [$entry['dev'], $entry['ino']];
+        }
+        foreach ($retirementTargets as $target) {
+            $entry = @stat($target);
+            Native::require(!Native::beneath($absolute, $target)
+                && ($entry === false || !in_array([$entry['dev'], $entry['ino']], $ancestors, true)),
+                'Required outcome would not survive retirement of '.$target.': '.$outcome);
+        }
+
+        return [$info['dev'], $info['ino']];
     }
 
     private static function linkedAdmin(Checkout $checkout): string
@@ -236,7 +268,7 @@ final class Removal
     {
         $state = $checkout->state();
         try {
-            SourceProtection::checkConsumers($state, $checkout->main, $retiring, $allowMissing);
+            SourceProtection::checkConsumers($state, $checkout->main, $retiring, $allowMissing, resolveParentReferences: true);
         } catch (RuntimeException $error) {
             throw new RuntimeException($progress.'. No further changes to generated config at '.$state.': '.$error->getMessage(), previous: $error);
         }

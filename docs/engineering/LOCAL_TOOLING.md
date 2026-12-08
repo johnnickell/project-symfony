@@ -122,9 +122,12 @@ the canonical safe checkout:
 
 Run finish only for a disposable registered `feature/*` worktree directly under the canonical `.runs/worktrees/`.
 Commit and push anything worth keeping, or move it outside the worktree first. Local edits, ordinary untracked
-files and ignored files (including installs) are disposable. The required outcome must survive outside both
-source and generated config. Finish invokes down first and verifies the live PR, ref and published OID. A ready
-open PR with the exact remote head, or a verified merged PR, qualifies; check status does not affect cleanup.
+files and ignored files (including installs) are disposable. Save the required outcome as a regular file at an
+unaliased path outside the worktree, generated config and Git retirement targets. Use the canonical checkout's
+`.runs/tasks/<TASK-ID>/runs/<run-id>/` for this evidence, not the worktree's Git administration or local ref
+storage. Finish checks that the same outcome file survives. It invokes down first and verifies the live PR, ref
+and published OID. A ready open PR with the exact remote head, or a verified merged PR, qualifies; check status
+does not affect cleanup.
 The remote PR branch is never removed.
 
 Finish holds on active consumers, nested independent Git work, path aliases, foreign owners, unsupported entries
@@ -132,8 +135,10 @@ and unknown or foreign mounts. It inspects effective pre/post-remove hooks in bo
 Only absent hooks or the exact repository Docker-down hook in `.config/wt.toml` qualify. Finish uses the same
 Docker teardown as `bin/down` before touching source. It checks the exact generated config path before writing
 or removing it, even when only an empty directory remains. Unqualified storage or an unrelated consumer holds
-teardown writes. Let the consumer release the reported path before retrying. Unknown or changed hooks still hold
-source after Docker teardown.
+teardown writes. A container binding a parent directory also holds when an observable path points into the config,
+including a relative argument from its working directory or a path through a symlink. A parent bind alone does
+not hold if the visible references can be checked and do not use this config. Stop the reported consumer before
+retrying. Unknown or changed hooks still hold source after Docker teardown.
 
 On macOS and Linux, finish checks metadata without reading dependency contents and makes one native recursive
 removal of the qualified source. It stays on the filesystem and unlinks symlinks without touching their targets.
@@ -144,7 +149,8 @@ until source is absent, then removes the exact Git registration, compare-deletes
 generated config. Verify source, registration, local ref, runtime and config separately.
 
 After a hold, inspect the reported path and state. Reconcile only the named problem, then repeat with the same
-original absolute path, outcome, OID and PR. Do not recreate the worktree or retry through a branch name. The
+original absolute worktree path, OID and PR. If the outcome was rejected, record it at a surviving path before
+retrying. Do not recreate the worktree or retry through a branch name. The
 existing runtime locator retains the original identity until the final config cleanup. If only the exact empty,
 owned config directory remains, finish can remove it without inferring or touching a Git ref. A repeat after
 complete retirement is harmless. Main, QA refs, fixtures and ordinary down do not use this delivery exception.
