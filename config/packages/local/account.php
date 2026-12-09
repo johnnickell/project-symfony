@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
 
 return static function (ContainerConfigurator $container): void {
+    $container->extension('framework', ['scheduler' => true]);
     $container->parameters()->set('env(ACCOUNT_DATABASE_PASSWORD_FILE)', '%kernel.project_dir%/var/account/mysql-app');
     $account = [
         'driver'         => 'pdo_mysql',

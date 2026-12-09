@@ -38,10 +38,10 @@ The committed-work and Mailpit lane already exists. Qualify the scheduled path a
 <!-- planning:children -->
 | Order | Record | Parent | Status | Blockers / gates | PR |
 | --- | --- | --- | --- | --- | --- |
-| 19 | [TASK-00019 — Recover pending account email with Symfony Scheduler](../tasks/00019-TASK.md) | [TICKET-00019 — Recover pending account email on a schedule](00019-TICKET.md) | ready-for-agent | —; execution authorization missing | — |
+| 19 | [TASK-00019 — Recover pending account email with Symfony Scheduler](../tasks/00019-TASK.md) | [TICKET-00019 — Recover pending account email on a schedule](00019-TICKET.md) | ready-for-human | — | — |
 <!-- /planning:children -->
 
 ## Progress and closeout
 
-John approved the complete one-TASK plan in [TASK-00019](../tasks/00019-TASK.md). Execution authorization and
-checkout selection remain pending.
+John approved the complete one-TASK plan in [TASK-00019](../tasks/00019-TASK.md). The TASK records execution
+authorization and checkout selection.

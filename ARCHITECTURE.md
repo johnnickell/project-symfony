@@ -143,8 +143,17 @@ that message remains in the catcher; this is not exactly-once mail. The manual `
 invitation and password-reset work from their repositories. It dispatches exact generation identities through the
 configured command bus. Package handlers commit the delivery claim, call Mailpit outside the transaction, then
 commit the outcome and its restricted audit evidence. Expiry and retries use the package state machine. The CLI
-reports dispatches, not delivery success; an interrupted run does not undo earlier commits. No synchronous mail
-subscriber or email-change binding is installed.
+reports dispatches, not delivery success; an interrupted run does not undo earlier commits. The opt-in local
+Symfony Scheduler worker runs that same command in a fresh process each UTC minute. A checkout-local file lock
+fences competing workers, and ticks that fall during a scan are discarded. Restart starts from the current
+schedule and rediscovers committed work, not missed ticks. Scheduler progress is separate from provider results.
+No synchronous mail subscriber or email-change binding is installed.
+
+```text
+Local operator ─────────────────────────────────────────┐
+Symfony Scheduler → checkout lock → one UTC minute tick ─┴→ bounded local CLI
+    → committed work lookup → package claim → checkout Mailpit → package outcome
+```
 
 First-administrator bootstrap is a separate, explicitly confirmed `local` console operation. It commits the only
 allowed identity and message IDs in the same transaction as the human-only managed catalog and its audit. The

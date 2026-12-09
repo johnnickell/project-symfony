@@ -31,7 +31,7 @@ ENV XDEBUG_MODE=coverage \
 RUN apt-get update \
     && apt-get install --no-install-recommends --yes ca-certificates curl libexpat1 libfcgi-bin libpcre2-8-0 openssh-client perl zlib1g unzip libicu-dev libzip-dev \
     && docker-php-ext-configure intl \
-    && docker-php-ext-install intl pdo_mysql zip \
+    && docker-php-ext-install intl pcntl pdo_mysql zip \
     && pecl install xdebug-3.5.3 \
     && docker-php-ext-enable xdebug \
     && rm -rf /var/lib/apt/lists/*

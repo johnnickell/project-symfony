@@ -120,12 +120,48 @@ For a port change, stop the checkout and confirm the new origin before explicitl
 to retain the original port before changing it. Do not just overwrite the binding. A TLS certificate expiring or
 missing one half needs explicit replacement or recovery while the stack is down. Ordinary restart never rolls keys.
 
-## Deliver and read captured mail
+## Schedule local email recovery
+
+Start the optional worker from the same `local` checkout after verifying readiness above. Normal `prepare` and
+`up` do not start it. It uses checkout-owned MySQL and Mailpit; there is no host listener or Redis job queue.
+
+```sh
+./bin/console --env=local --no-debug debug:scheduler account_delivery
+./bin/runtime docker compose up -d --no-build --no-deps account-worker
+./bin/runtime docker compose ps -a account-worker
+./bin/runtime docker compose logs --timestamps --since 3m account-worker
+```
+
+Expect a `scan started` and `scan completed` pair on the next UTC minute, even if there is no work. A running
+container or `debug:scheduler` listing alone is not readiness. Treat no progress for two minutes as stale;
+check for an unfinished scan, a stopped worker or another consumer holding this checkout's schedule lock.
+A `scan failed` line means the CLI did not finish successfully. Check the verified origin and private services,
+then reconcile persisted delivery status. `scan completed` does not mean the provider delivered any mail.
+The worker suppresses child output and logs neither credentials nor provider diagnostics.
+
+The worker uses a checkout-local file lock; keep one worker and leave the lock file alone. Ticks during a
+scan are skipped. After interruption the next minute scans persisted eligible work; missed ticks are not replayed.
+
+### Stop the worker or run a manual batch
+
+Before changing origin, running a manual batch or stopping the stack, ask only this worker to stop:
+
+```sh
+./bin/runtime docker compose kill --signal SIGTERM account-worker
+./bin/runtime docker compose ps -a account-worker
+```
+
+This sends a graceful stop request without a forced-kill deadline. If a scan is running, wait for it to finish
+and for `ps -a` to show the worker exited before stopping its dependencies. If it does not exit, do not assume
+that nothing was sent; inspect its state and reconcile persisted status before attempting recovery.
+
+Run `./bin/console --env=local app:account:deliver --no-interaction` from the same checkout to recover one batch
+manually. Missing, invalid or different origins stop delivery. The written binding is not proof of ongoing
+listener health; rerun the readiness check before delivery if anything changed. No HTTP or shared preview fallback is used.
+
+## Read captured mail
 
 [Bootstrap](../../README.md#invite-the-first-local-administrator) or create synthetic work only after readiness.
-Run `./bin/console --env=local app:account:deliver --no-interaction` from the same checkout. Missing,
-invalid or different origins stop delivery. The written binding is not proof of ongoing listener health;
-rerun the readiness check before delivery if anything changed. No HTTP or shared preview fallback is used.
 
 A batch dispatches at most 25 expired and 25 due entries per kind. Counts do not confirm capture; after
 interruption, reconcile status instead of blindly replaying. Mailpit SMTP stays on the checkout's app
@@ -159,7 +195,8 @@ read -r -p 'Capture ID from that list: ' capture
 ' "$capture" "$recipient"
 ```
 
-Stop with `./bin/down --worktree "$PWD"` (or bare `./bin/down` for main). Named data volumes, TLS and keys stay
+After [stopping the worker](#stop-the-worker-or-run-a-manual-batch) if it is running, stop the stack with
+`./bin/down --worktree "$PWD"` (or bare `./bin/down` for main). Named data volumes, TLS and keys stay
 for restart. If shutdown reports an older image, follow the [image upgrade steps](LOCAL_TOOLING.md#two-caches-with-different-lifetimes)
 before removing its containers. [Explicit worktree retirement](LOCAL_TOOLING.md#retire-docker-before-source) is
 different and can delete named volumes. Neither operation should change another checkout.
