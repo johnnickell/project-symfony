@@ -28,7 +28,7 @@ number across live and archive ticket files. No legacy identity is reused, renam
 | — | [TICKET-00016 — Prepare the isolated local runtime and database layout](00016-TICKET.md) | [EPIC-00005 — Complete AccessControl for the Symfony project template](../epics/00005-EPIC.md) | done | [TICKET-00015 — Adopt standard Symfony setup and safe local web diagnostics](00015-TICKET.md) | — |
 | — | [TICKET-00017 — Preserve account data and first-admin setup with Doctrine ORM](00017-TICKET.md) | [EPIC-00005 — Complete AccessControl for the Symfony project template](../epics/00005-EPIC.md) | ready-for-agent | [TICKET-00016 — Prepare the isolated local runtime and database layout](00016-TICKET.md) | — |
 | — | [TICKET-00018 — Preserve the account API behind Symfony Security](00018-TICKET.md) | [EPIC-00005 — Complete AccessControl for the Symfony project template](../epics/00005-EPIC.md) | done | — | — |
-| — | [TICKET-00019 — Recover pending account email on a schedule](00019-TICKET.md) | [EPIC-00005 — Complete AccessControl for the Symfony project template](../epics/00005-EPIC.md) | ready-for-agent | — | — |
+| — | [TICKET-00019 — Recover pending account email on a schedule](00019-TICKET.md) | [EPIC-00005 — Complete AccessControl for the Symfony project template](../epics/00005-EPIC.md) | done | — | — |
 | — | [TICKET-00020 — Refresh account views through private Mercure events](00020-TICKET.md) | [EPIC-00005 — Complete AccessControl for the Symfony project template](../epics/00005-EPIC.md) | ready-for-agent | [TICKET-00016 — Prepare the isolated local runtime and database layout](00016-TICKET.md) | — |
 <!-- /planning:records -->
 
