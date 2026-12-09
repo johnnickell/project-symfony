@@ -34,6 +34,15 @@ services:
     image: "${FIGHT_PROJECT}-api"
     entrypoint: []
 
+  account-worker:
+    <<: *php
+    profiles: [account-worker]
+    image: "${FIGHT_PROJECT}-api"
+    init: true
+    entrypoint: ["php", "scripts/console.php", "--env=local", "--no-debug", "messenger:consume", "scheduler_account_delivery", "--no-interaction"]
+    environment:
+      XDEBUG_MODE: "off"
+
   server:
     build: ./etc/docker/nginx
     ports:

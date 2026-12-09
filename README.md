@@ -238,7 +238,8 @@ write one synthetic email address to
 `./bin/console --env=local app:account:bootstrap --confirm --no-interaction`. The CLI reserves that exact canonical
 address for this database, installs the scoped managed roles and permissions, and verifies the saved invitation,
 assignment and corresponding audit records. It never sets a password or sends the invitation itself. Run the
-[separate delivery worker](docs/engineering/LOCAL_ACCOUNT.md#deliver-and-read-captured-mail) with the verified origin.
+[optional scheduler](docs/engineering/LOCAL_ACCOUNT.md#schedule-local-email-recovery) or the
+[one-shot delivery command](docs/engineering/LOCAL_ACCOUNT.md#stop-the-worker-or-run-a-manual-batch) with the verified origin.
 
 If bootstrap is interrupted, keep the same configured address and rerun the command to reconcile committed work.
 A different address or an unrelated existing account cannot take over the reservation. Bootstrap does not issue

@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Adapter\Account\AccountClock;
 use App\Adapter\Account\Console\BootstrapFirstAdminCommand;
 use App\Adapter\Account\Console\DeliverAccountCredentialsCommand;
+use App\Adapter\Account\Delivery\AccountDeliverySchedule;
 use App\Adapter\Account\Delivery\MailpitCredentialDelivery;
 use App\Adapter\Account\Delivery\RandomActivationCredentialGenerator;
 use App\Adapter\Account\Delivery\RandomPasswordResetCredentialGenerator;
@@ -136,8 +137,13 @@ use Fight\Common\Application\Auth\Security\TokenDecoder;
 use Fight\Common\Application\Auth\Security\TokenEncoder;
 use Fight\Common\Application\Repository\TransactionalUnitOfWork;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
+use Symfony\Component\HttpKernel\Log\Logger;
+use Symfony\Component\Lock\LockFactory;
+use Symfony\Component\Lock\LockInterface;
+use Symfony\Component\Lock\Store\FlockStore;
 use Symfony\Component\Mailer\Transport;
 use Symfony\Component\Mailer\Transport\TransportInterface;
+use Symfony\Component\Process\Process;
 
 use function Symfony\Component\DependencyInjection\Loader\Configurator\closure;
 use function Symfony\Component\DependencyInjection\Loader\Configurator\inline_service;
@@ -378,4 +384,18 @@ return static function (ContainerConfigurator $container): void {
     $services->set(DeliverAccountCredentialsCommand::class)->autowire()->autoconfigure()
         ->arg('$origin', '%env(default::APP_ORIGIN)%')
         ->arg('$verifiedOrigin', '%env(default::APP_VERIFIED_ACCOUNT_ORIGIN)%');
+
+    $services->set(AccountDeliverySchedule::class)->autoconfigure()->args([
+        inline_service(LockInterface::class)
+            ->factory([inline_service(LockFactory::class)->args([
+                inline_service(FlockStore::class)->args(['%kernel.project_dir%/var/account'])
+            ]), 'createLock'])
+            ->args(['account-delivery-schedule', null]),
+        service('clock'),
+        inline_service(Process::class)->args([
+            ['php', 'scripts/console.php', '--env=local', '--no-debug', 'app:account:deliver', '--no-interaction'],
+            '%kernel.project_dir%', null, null, null
+        ])->call('disableOutput'),
+        inline_service(Logger::class)->args(['info', 'php://stderr'])
+    ]);
 };
