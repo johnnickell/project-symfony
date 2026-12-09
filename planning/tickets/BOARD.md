@@ -108,6 +108,7 @@ approved scope.
 <!-- planning:waiting -->
 | Order | Record | Parent | Status | Blockers / gates | PR |
 | --- | --- | --- | --- | --- | --- |
+| 1 | [TASK-00028 — Qualify the Symfony PHP standards on a real entry point](../tasks/00028-TASK.md) | — | ready-for-agent | —; execution authorization missing | — |
 | 17 | [TASK-00017 — Prove first-admin setup resumes safely after interruption](../tasks/00017-TASK.md) | [TICKET-00017 — Preserve account data and first-admin setup with Doctrine ORM](00017-TICKET.md) | ready-for-agent | [TASK-00016 — Move account persistence to Doctrine ORM without weakening writes](../tasks/00016-TASK.md); execution authorization missing | — |
 | 20 | [TASK-00020 — Qualify private Mercure subscriptions before publishing account data](../tasks/00020-TASK.md) | [TICKET-00020 — Refresh account views through private Mercure events](00020-TICKET.md) | ready-for-agent | —; execution authorization missing | — |
 | 21 | [TASK-00021 — Publish approved account events and refresh authorized views](../tasks/00021-TASK.md) | [TICKET-00020 — Refresh account views through private Mercure events](00020-TICKET.md) | ready-for-agent | [TASK-00020 — Qualify private Mercure subscriptions before publishing account data](../tasks/00020-TASK.md); execution authorization missing; unfinished TASK-00020 | — |
