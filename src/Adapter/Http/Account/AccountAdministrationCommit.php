@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace App\Adapter\Http\Account;
 
 use App\Adapter\Http\Security\Account\ProtectedAccountAccess;
+use App\Adapter\Persistence\Account\AccountRows;
 use App\Adapter\Persistence\Account\DbalCatalog;
 use App\Adapter\Persistence\Account\GuardedAccountCommit;
+use App\Adapter\Persistence\Account\RefreshSessionRecord;
+use App\Adapter\Persistence\Account\UserRecord;
 use Closure;
 use Doctrine\DBAL\Connection;
 use Fight\AccessControl\Domain\AccessControl\Authorization\AuthenticatedUserPrincipal;
@@ -28,6 +31,7 @@ final readonly class AccountAdministrationCommit
      */
     public function __construct(
         private Connection $connection,
+        private AccountRows $rows,
         private ProtectedAccountAccess $access,
         private GuardedAccountCommit $commit,
         private CommandBus $commands
@@ -49,9 +53,7 @@ final readonly class AccountAdministrationCommit
             DbalCatalog::lock($this->connection);
             if (
                 !$this->lockUser($actor->getUserId())
-                || $this->connection->fetchOne('SELECT id FROM account_refresh_session WHERE id = ? FOR UPDATE', [
-                    $actor->getRefreshSessionId()->toString()
-                ]) === false
+                || !$this->rows->lockId(RefreshSessionRecord::class, $actor->getRefreshSessionId()->toString())
             ) {
                 throw new AuthenticationRequired();
             }
@@ -75,8 +77,6 @@ final readonly class AccountAdministrationCommit
      */
     public function lockUser(UserId $id): bool
     {
-        return $this->connection->fetchOne('SELECT id FROM account_user WHERE id = ? FOR UPDATE', [
-            $id->toString()
-        ]) !== false;
+        return $this->rows->lockId(UserRecord::class, $id->toString());
     }
 }

@@ -11,10 +11,12 @@ use App\Adapter\Http\Responder\Api\IssueInvitationResponder;
 use App\Adapter\Http\Security\Account\AccountAuthAttempts;
 use App\Adapter\Http\Security\Account\CookieMutationAdmission;
 use App\Adapter\Http\Security\Account\ProtectedAccountAccess;
+use App\Adapter\Persistence\Account\AccountRows;
 use App\Adapter\Persistence\Account\DbalAccountAuthAttempts;
 use App\Adapter\Persistence\Account\DbalCatalog;
 use App\Adapter\Persistence\Account\GuardedAccountCommit;
 use App\Application\Account\HumanAccountPolicy;
+use App\Tests\Unit\Adapter\Persistence\Account\MappedAccountRows;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Fight\AccessControl\Application\AccessControl\Timing\Service\Clock;
@@ -59,6 +61,7 @@ use Symfony\Component\HttpFoundation\Request;
  */
 #[CoversClass(AccountAuthAttempts::class)]
 #[CoversClass(AccountAuthInput::class)]
+#[CoversClass(AccountRows::class)]
 #[CoversClass(CookieMutationAdmission::class)]
 #[CoversClass(DbalAccountAuthAttempts::class)]
 #[CoversClass(DbalCatalog::class)]
@@ -70,6 +73,8 @@ use Symfony\Component\HttpFoundation\Request;
 #[CoversClass(ProtectedAccountAccess::class)]
 final class InvitationIssuanceTest extends TestCase
 {
+    use MappedAccountRows;
+
     private const string ORIGIN = 'https://account.example.test';
 
     /**
@@ -91,8 +96,10 @@ final class InvitationIssuanceTest extends TestCase
         $commands->expects($this->never())->method('execute');
         $roles = $this->createStub(RoleRepository::class);
         $uow = $this->createStub(TransactionalUnitOfWork::class);
+        $db = $this->createStub(Connection::class);
         $issue = new InvitationIssuance(
-            $this->createStub(Connection::class),
+            $db,
+            $this->mappedRows($db),
             new GuardedAccountCommit($uow),
             $this->policy($roles),
             $access,
@@ -185,10 +192,6 @@ final class InvitationIssuanceTest extends TestCase
                 return $scenario === 'bootstrap reserved' ? 1 : false;
             }
 
-            if ($scenario === 'session gone' && str_contains($sql, 'account_refresh_session')) {
-                return false;
-            }
-
             return !str_contains($sql, 'account_audit') || $scenario !== 'audit missing' ? 1 : false;
         });
         $target = null;
@@ -248,7 +251,23 @@ final class InvitationIssuanceTest extends TestCase
                 )
             };
         });
-        $issue = new InvitationIssuance($db, $commit, $policy, $access, $users, $roles, $commands, $queries, $clock);
+        $missingId = match ($scenario) {
+            'actor gone'   => $actor->getUserId()->toString(),
+            'session gone' => $actor->getRefreshSessionId()->toString(),
+            default        => null
+        };
+        $issue = new InvitationIssuance(
+            $db,
+            $this->mappedIdLocks($db, $missingId),
+            $commit,
+            $policy,
+            $access,
+            $users,
+            $roles,
+            $commands,
+            $queries,
+            $clock
+        );
         $body = ['email' => 'Person@Example.test', 'mode' => $elevated ? 'super_admin' : 'ordinary'];
         if ($elevated) {
             $body['confirm_super_admin'] = true;
@@ -283,6 +302,7 @@ final class InvitationIssuanceTest extends TestCase
         yield ['target changed', 503, 'unconfirmed', 'unconfirmed'];
         yield ['bootstrap reserved', 409, null, null];
         yield ['role changed', 409, null, null];
+        yield ['actor gone', 401, null, null];
         yield ['session gone', 401, null, null];
         yield ['bearer changed', 403, null, null];
         yield ['elevation removed', 403, null, null];

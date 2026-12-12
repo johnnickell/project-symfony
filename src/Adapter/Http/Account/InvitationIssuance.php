@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace App\Adapter\Http\Account;
 
 use App\Adapter\Http\Security\Account\ProtectedAccountAccess;
+use App\Adapter\Persistence\Account\AccountRows;
 use App\Adapter\Persistence\Account\DbalCatalog;
 use App\Adapter\Persistence\Account\GuardedAccountCommit;
+use App\Adapter\Persistence\Account\RefreshSessionRecord;
+use App\Adapter\Persistence\Account\UserRecord;
 use App\Application\Account\HumanAccountPolicy;
 use Doctrine\DBAL\Connection;
 use Fight\AccessControl\Application\AccessControl\Timing\Service\Clock;
@@ -53,6 +56,7 @@ final readonly class InvitationIssuance
      */
     public function __construct(
         private Connection $connection,
+        private AccountRows $rows,
         private GuardedAccountCommit $commit,
         private HumanAccountPolicy $policy,
         private ProtectedAccountAccess $access,
@@ -130,14 +134,12 @@ final readonly class InvitationIssuance
         bool $assigning
     ): void {
         DbalCatalog::lock($this->connection);
-        $actor = $principal->getUserId()->toString();
-        $session = $principal->getRefreshSessionId()->toString();
-        $lockedActor = $this->connection->fetchOne('SELECT id FROM account_user WHERE id = ? FOR UPDATE', [$actor]);
-        $lockedSession = $this->connection->fetchOne(
-            'SELECT id FROM account_refresh_session WHERE id = ? FOR UPDATE',
-            [$session]
+        $lockedActor = $this->rows->lockId(UserRecord::class, $principal->getUserId()->toString());
+        $lockedSession = $this->rows->lockId(
+            RefreshSessionRecord::class,
+            $principal->getRefreshSessionId()->toString()
         );
-        if ($lockedActor === false || $lockedSession === false) {
+        if (!$lockedActor || !$lockedSession) {
             throw new AuthenticationRequired();
         }
 
@@ -169,11 +171,8 @@ final readonly class InvitationIssuance
             return;
         }
 
-        $locked = $this->connection->fetchOne(
-            'SELECT id FROM account_user WHERE id = ? FOR UPDATE',
-            [$target->toString()]
-        );
-        $user = $locked === false ? null : $this->pendingTarget($target, $email);
+        $lockedTarget = $this->rows->lockId(UserRecord::class, $target->toString());
+        $user = $lockedTarget ? $this->pendingTarget($target, $email) : null;
         if ($user === null || $user->getRoleIds() !== [] || $user->getAuthorizationAssignmentRevision() !== 0) {
             throw new StateConflict();
         }

@@ -15,12 +15,15 @@ use App\Adapter\Http\Security\Account\AccountAuthAttempts;
 use App\Adapter\Http\Security\Account\AccountCookies;
 use App\Adapter\Http\Security\Account\CookieMutationAdmission;
 use App\Adapter\Http\Security\Account\ProtectedAccountAccess;
+use App\Adapter\Persistence\Account\AccountRows;
 use App\Adapter\Persistence\Account\DbalAccountAuthAttempts;
 use App\Adapter\Persistence\Account\DbalCatalog;
 use App\Adapter\Persistence\Account\GuardedAccountCommit;
 use App\Application\Account\HumanAccountPolicy;
+use App\Tests\Unit\Adapter\Persistence\Account\MappedAccountRows;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Result;
 use Fight\AccessControl\Application\AccessControl\Timing\Service\Clock;
 use Fight\AccessControl\Domain\AccessControl\Audit\AuditEvidenceRepository;
 use Fight\AccessControl\Domain\AccessControl\Audit\SystemId;
@@ -60,6 +63,7 @@ use Symfony\Component\HttpFoundation\Request;
 #[CoversClass(AccountAuthInput::class)]
 #[CoversClass(AccountAuthAttempts::class)]
 #[CoversClass(AccountCookies::class)]
+#[CoversClass(AccountRows::class)]
 #[CoversClass(ChangeUserLifecycleAction::class)]
 #[CoversClass(ChangeUserRoleAction::class)]
 #[CoversClass(CookieMutationAdmission::class)]
@@ -73,6 +77,8 @@ use Symfony\Component\HttpFoundation\Request;
 #[CoversClass(UserLifecycleOperation::class)]
 final class UserAdministrationTest extends TestCase
 {
+    use MappedAccountRows;
+
     private const string ORIGIN = 'https://user-admin.example.test';
 
     /**
@@ -129,6 +135,8 @@ final class UserAdministrationTest extends TestCase
         self::assertSame(409, $wrong->handle($request(), UserId::generate()->toString(), 'disable')->getStatusCode());
         [$unlocked] = $this->actions($target, null, $actor, null, unlocked: $actor->getUserId());
         self::assertSame(401, $unlocked->handle($request(), $id, 'disable')->getStatusCode());
+        [$sessionGone] = $this->actions($target, null, $actor, null, unlocked: $actor->getRefreshSessionId());
+        self::assertSame(401, $sessionGone->handle($request(), $id, 'disable')->getStatusCode());
         [$replaced] = $this->actions($target, null, $actor, null, later: $this->principal('DISABLE_USERS'));
         self::assertSame(403, $replaced->handle($request(), $id, 'disable')->getStatusCode());
         $withoutRights = new AuthenticatedUserPrincipal(
@@ -260,7 +268,7 @@ final class UserAdministrationTest extends TestCase
         AuthenticatedUserPrincipal $actor,
         ?string $expected,
         ?AuthenticatedUserPrincipal $later = null,
-        ?UserId $unlocked = null,
+        UserId|RefreshSessionId|null $unlocked = null,
         bool $otherAdmin = true
     ): array {
         $reads = 0;
@@ -276,26 +284,56 @@ final class UserAdministrationTest extends TestCase
         $roles->method('getById')->willReturn($role);
         $connection = $this->createStub(Connection::class);
         $connection->method('isTransactionActive')->willReturn(true);
-        $connection->method('fetchOne')->willReturnCallback(
-            static fn(string $sql, array $params = []): mixed => match (true) {
-                str_contains($sql, 'JSON_CONTAINS') && !$otherAdmin                 => false,
-                $unlocked !== null && ($params[0] ?? null) === $unlocked->toString() => false,
-                default                                                           => 1
+        $locks = [];
+        $connection->method('fetchOne')->willReturnCallback(static function (string $sql) use (
+            $otherAdmin,
+            &$locks
+        ): int|false {
+            if (str_contains($sql, 'account_catalog_fence')) {
+                $locks[] = 'catalog';
+            }
+
+            return !str_contains($sql, 'JSON_CONTAINS') || $otherAdmin ? 1 : false;
+        });
+        $connection->method('executeQuery')->willReturnCallback(
+            function (string $sql, array $params) use ($unlocked, &$locks): Result {
+                self::assertMatchesRegularExpression(
+                    '/^SELECT \w+\.id AS \w+ FROM \w+ \w+ WHERE \w+\.id = \? FOR UPDATE$/',
+                    $sql
+                );
+                $id = $params[0];
+                $locks[] = $id;
+
+                if ($id === $unlocked?->toString()) {
+                    return $this->scalarResult();
+                }
+
+                return $this->projectedResult($sql, ['id' => $id]);
             }
         );
         $work = $this->createStub(TransactionalUnitOfWork::class);
         $work->method('commitTransactional')->willReturnCallback(static fn(callable $operation): mixed => $operation());
         $guard = new GuardedAccountCommit($work);
         $bus = $this->createStub(CommandBus::class);
-        $bus->method('execute')->willReturnCallback(static function (Command $command) use ($guard, $expected): void {
-            $guard->commitTransactional(static function () use ($command, $expected): void {
+        $bus->method('execute')->willReturnCallback(static function (Command $command) use (
+            $guard,
+            $expected,
+            $actor,
+            $target,
+            &$locks
+        ): void {
+            $guard->commitTransactional(static function () use ($command, $expected, $actor, $target, &$locks): void {
                 self::assertNotNull($expected, 'A denied command must not reach the business mutation.');
                 self::assertInstanceOf($expected, $command);
+                self::assertSame([
+                    'catalog', $actor->getUserId()->toString(), $actor->getRefreshSessionId()->toString(),
+                    $target->getId()->toString()
+                ], $locks);
             });
         });
         $administration = new UserAdministration(
             $connection,
-            new AccountAdministrationCommit($connection, $access, $guard, $bus),
+            new AccountAdministrationCommit($connection, $this->mappedRows($connection), $access, $guard, $bus),
             new HumanAccountPolicy(
                 $this->createStub(PermissionRepository::class),
                 $roles,

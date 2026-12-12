@@ -16,6 +16,7 @@ use App\Adapter\Http\Security\Account\CookieMutationAdmission;
 use App\Adapter\Http\Security\Account\ProtectedAccountAccess;
 use App\Adapter\Persistence\Account\DbalAccountAuthAttempts;
 use App\Adapter\Persistence\Account\GuardedAccountCommit;
+use App\Tests\Unit\Adapter\Persistence\Account\MappedAccountRows;
 use Closure;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
@@ -64,6 +65,8 @@ use Throwable;
 #[CoversClass(AccountAdministrationCommit::class)]
 final class CustomRoleMutationTest extends TestCase
 {
+    use MappedAccountRows;
+
     private const string ORIGIN = 'https://symfony-role-unit.example.test';
 
     private const string REVISION = '61cb9549-f18a-4a3e-8ea7-799c1ae52f72:1';
@@ -327,7 +330,7 @@ final class CustomRoleMutationTest extends TestCase
         return new ChangeCustomRoleAction(
             $access,
             $input,
-            new AccountAdministrationCommit($db, $access, $commit, $bus),
+            new AccountAdministrationCommit($db, $this->mappedIdLocks($db), $access, $commit, $bus),
             $queries,
             new AccountCatalogResponder(),
             new SessionResponder(new AccountCookies(), $clock, new SafeHttpErrorPolicy())

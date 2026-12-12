@@ -53,6 +53,19 @@ final readonly class AccountRows
     }
 
     /**
+     * Acquires a row lock by ID without reading other columns
+     *
+     * @param class-string $record
+     */
+    public function lockId(string $record, string $id): bool
+    {
+        $query = $this->query($record)->select('r.id')->where('r.id = :id')->setParameter('id', $id)->getQuery();
+        $query->setLockMode(LockMode::PESSIMISTIC_WRITE);
+
+        return $query->getScalarResult() !== [];
+    }
+
+    /**
      * Reads fresh projections using the existing row serializers' column names
      *
      * @phpstan-param class-string $record

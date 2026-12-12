@@ -18,6 +18,7 @@ use App\Adapter\Persistence\Account\DbalAccountAuthAttempts;
 use App\Adapter\Persistence\Account\DbalCatalog;
 use App\Adapter\Persistence\Account\DbalFirstAdminProgress;
 use App\Adapter\Persistence\Account\GuardedAccountCommit;
+use App\Tests\Unit\Adapter\Persistence\Account\MappedAccountRows;
 use ArrayObject;
 use Closure;
 use DateTimeImmutable;
@@ -70,6 +71,8 @@ use Symfony\Component\HttpFoundation\Request;
 #[CoversClass(SessionResponder::class)]
 final class InvitationRecoveryTest extends TestCase
 {
+    use MappedAccountRows;
+
     private const string ORIGIN = 'https://invitation.example.test';
 
     /**
@@ -271,7 +274,7 @@ final class InvitationRecoveryTest extends TestCase
         $db->method('isTransactionActive')->willReturn(true);
         $db->method('fetchOne')->willReturn('present');
 
-        return new AccountAdministrationCommit($db, $access, $guard, $commands);
+        return new AccountAdministrationCommit($db, $this->mappedIdLocks($db), $access, $guard, $commands);
     }
 
     /**

@@ -53,6 +53,22 @@ trait MappedAccountRows
     }
 
     /**
+     * Builds mapped rows with synthetic identities for ID-only locks
+     */
+    private function mappedIdLocks(Connection&Stub $connection, ?string $missingId = null): AccountRows
+    {
+        $connection->method('executeQuery')->willReturnCallback(
+            function (string $sql, array $params) use ($missingId): Result {
+                $id = $params[0];
+
+                return $id === $missingId ? $this->scalarResult() : $this->projectedResult($sql, ['id' => $id]);
+            }
+        );
+
+        return $this->mappedRows($connection);
+    }
+
+    /**
      * Builds one ORM result, followed by the end-of-results marker
      *
      * @param array<string, mixed> ...$rows

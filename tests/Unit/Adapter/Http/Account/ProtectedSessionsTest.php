@@ -19,6 +19,7 @@ use App\Adapter\Http\Security\Account\ProtectedAccountAccess;
 use App\Adapter\Persistence\Account\DbalAccountAuthAttempts;
 use App\Adapter\Persistence\Account\DbalCatalog;
 use App\Adapter\Persistence\Account\GuardedAccountCommit;
+use App\Tests\Unit\Adapter\Persistence\Account\MappedAccountRows;
 use ArrayObject;
 use Closure;
 use DateTimeImmutable;
@@ -80,6 +81,8 @@ use Symfony\Component\HttpFoundation\Request;
 #[CoversClass(SessionResponder::class)]
 final class ProtectedSessionsTest extends TestCase
 {
+    use MappedAccountRows;
+
     private const string ORIGIN = 'https://symfony.example.test';
 
     /**
@@ -354,7 +357,7 @@ final class ProtectedSessionsTest extends TestCase
             new AccountAuthInput($this->transport(), $attempts, $clock),
             $access,
             $sessions,
-            new AccountAdministrationCommit($db, $access, $guard, $dispatch),
+            new AccountAdministrationCommit($db, $this->mappedIdLocks($db), $access, $guard, $dispatch),
             $this->responder()
         );
     }

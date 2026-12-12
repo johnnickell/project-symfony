@@ -276,9 +276,9 @@ return static function (ContainerConfigurator $container): void {
     $services->alias(TransactionalUnitOfWork::class, DoctrineUnitOfWork::class);
     $services->set(GuardedAccountCommit::class)->autowire();
     $services->set(InvitationIssuance::class)->autowire()->arg('$connection', $account)
-        ->arg('$access', service('project.account.fresh_access'));
+        ->arg('$rows', service(AccountRows::class))->arg('$access', service('project.account.fresh_access'));
     $services->set(AccountAdministrationCommit::class)->autowire()->arg('$connection', $account)
-        ->arg('$access', service('project.account.fresh_access'));
+        ->arg('$rows', service(AccountRows::class))->arg('$access', service('project.account.fresh_access'));
     $services->set(UserAdministration::class)->autowire()->arg('$connection', $account)
         ->arg('$access', service('project.account.fresh_access'));
     $guardedHandlers = [
