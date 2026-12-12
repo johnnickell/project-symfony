@@ -1,8 +1,3 @@
-map $http_host $checkout_authority {
-    default 0;
-    "@HOST@:@PORT@" 1;
-}
-
 # Forward only the mailbox browsing surface, not diagnostics or administration.
 map $uri $mail_browse {
     default 0;
@@ -17,21 +12,15 @@ map $http_upgrade $mail_connection {
     "" close;
 }
 
-server {
-    listen 8443 ssl default_server;
-    ssl_reject_handshake on;
-    return 421;
-}
+@DEFAULT_EDGE@
 
 server {
-    listen 8443 ssl;
+    listen @LISTEN@;
     server_name @HOST@;
-    ssl_protocols TLSv1.2 TLSv1.3;
-    ssl_certificate /run/local-tls/leaf.pem;
-    ssl_certificate_key /run/local-tls/key.pem;
+    @TLS@
     root /app/public;
     access_log off;
-    if ($checkout_authority = 0) { return 421; }
+    if ($http_host != "@AUTHORITY@") { return 421; }
 
     location ^~ /dist/ { try_files $uri =404; }
     location = /.well-known/mercure {
@@ -52,11 +41,30 @@ server {
         access_log off;
     }
     location / {
-        include /etc/nginx/fastcgi_params;
+        # The local edge accepts only its configured authority. Fight terminates TLS for the private listener.
+        fastcgi_param HTTPS on;
+        fastcgi_param REQUEST_SCHEME https;
+        fastcgi_param SERVER_PORT @PORT@;
+        fastcgi_param SERVER_NAME @HOST@;
+        fastcgi_param SERVER_ADDR $server_addr;
+        fastcgi_param SERVER_PROTOCOL $server_protocol;
+        fastcgi_param SERVER_SOFTWARE nginx/$nginx_version;
+        fastcgi_param GATEWAY_INTERFACE CGI/1.1;
+        fastcgi_param REDIRECT_STATUS 200;
+        fastcgi_param REMOTE_ADDR $remote_addr;
+        fastcgi_param REMOTE_PORT $remote_port;
+        fastcgi_param QUERY_STRING $query_string;
+        fastcgi_param REQUEST_METHOD $request_method;
+        fastcgi_param REQUEST_URI $request_uri;
+        fastcgi_param CONTENT_TYPE $content_type;
+        fastcgi_param CONTENT_LENGTH $content_length;
+        fastcgi_param DOCUMENT_URI $document_uri;
+        fastcgi_param DOCUMENT_ROOT $document_root;
+        fastcgi_param SCRIPT_NAME /index.php;
         fastcgi_param SCRIPT_FILENAME /app/public/index.php;
         fastcgi_param APP_ENV @ENV@;
         @DEBUG_PARAM@
-        fastcgi_param APP_ORIGIN https://@HOST@:@PORT@;
+        fastcgi_param APP_ORIGIN @ORIGIN@;
         fastcgi_pass api:9000;
     }
 }

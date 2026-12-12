@@ -45,6 +45,8 @@ services:
 
   server:
     build: ./etc/docker/nginx
+    expose:
+      - "8080"
     ports:
       - "127.0.0.1:${HTTPS_PORT:-18083}:8443"
     environment:

@@ -10,16 +10,18 @@ guarded source removal. Finish uses `wt hook show --format=json` to qualify effe
 
 ## Select the checkout
 
-`bin/up` and `bin/down` without a selector always operate on the canonical main checkout. From an isolated
-registered worktree, explicitly select it for lifecycle commands. Tooling, Composer and focused wrappers inside
+Bare `bin/up` works only from the canonical primary checkout. Bare `bin/down` still selects primary from
+any checkout. From an isolated registered worktree, pass the exact path to both commands.
+Tooling, Composer and focused wrappers inside
 that worktree select it automatically. The wrapper selects its Compose files. `COMPOSE_PROJECT_NAME` is an
 optional explicit resource-name override, not a checkout selector; use it consistently for all wrappers.
 
 ```sh
 ./bin/up                                      # Main stack
 ./bin/down                                    # Main down, data and keys retained
-./bin/up --worktree /absolute/registered/path  # One isolated stack
-./bin/up --worktree /absolute/registered/path --logs  # Follow after readiness
+./bin/up --worktree /absolute/registered/path  # Unenrolled worktree
+./bin/up --worktree /absolute/registered/path --task TASK-NNNNN  # Enrolled worktree; use its TASK
+./bin/up --worktree /absolute/registered/path --logs  # Follow after readiness (add --task if enrolled)
 ./bin/down --worktree /absolute/registered/path  # Worktree down, data and keys retained
 ```
 
@@ -34,7 +36,7 @@ not a volume move; preserve the old origin binding for inspection before switchi
 From the selected isolated checkout prepare dependencies/runtime with:
 
 ```sh
-./bin/prepare
+./bin/prepare --gate-only
 ./bin/build
 ./bin/build --force                           # Deliberate fresh application gate
 ./bin/exec php --version
@@ -168,24 +170,11 @@ application or QA environments use the Docker-first path above.
 
 ## Local QA and shared HTTPS
 
-For a browser check, use the checkout-owned HTTPS origin printed by startup, with its verified certificate.
-An optional shared preview is separate and is not an account origin. To prepare it, use a Fight Agent OS
-supplier checkout that supports framework previews.
-
-```sh
-./bin/ingress certificate --certificate-action setup --supplier "$supplier"
-./bin/ingress preview --supplier "$supplier"
-```
-
-Operate the shared supplier separately. In Herd mode, render the owned include after certificate setup
-and before preview. For a single framework, use `./bin/ingress herd-config --supplier "$supplier"`.
-For multiple frameworks, render all consumers together using the supplier's documented command.
-Inspect, install, syntax-check and reload the owned Herd include explicitly. See
-`docs/engineering/RESOURCE_LIFECYCLE.md` in Fight Agent OS for details.
-
-The framework owns its HTTP service and readiness. Stop this checkout and its gateway together using
-`./bin/down --worktree "$PWD"`. Remove its preview leaf explicitly with
-`./bin/ingress certificate --certificate-action remove --supplier "$supplier"` after teardown.
+For a browser check, use the exact HTTPS origin printed by startup and keep certificate checks enabled.
+For an enrolled checkout, follow the supplier's `docs/engineering/LOCAL_INGRESS.md` for scoped DNS, leaf and
+front-door prerequisites before starting. Preview alone does not verify the Symfony account origin. Stop the
+selected worktree with `./bin/down --worktree "$PWD"`; follow the supplier's retirement procedure for its binding
+and any certificates or front-door changes. Do not remove another checkout's routes or a shared leaf.
 
 ## Maintainer ownership
 
@@ -220,10 +209,16 @@ Enroll this app's chosen `local.{domain}` explicitly using the supplier's
 starter does not choose a public domain for its users. DNS, trust and project leaf
 preparation remain separate explicit operator operations.
 
-When explicitly requested with `bin/up --worktree /exact/path --task TASK-NNNNN`, an enrolled developer can
-also update the shared registry and preview. This option applies to build-only preparation without starting a
-preview. Ordinary local HTTPS startup does not touch the supplier. Missing supplier, certificate or routing
-prerequisites for a requested preview fail clearly. There is no fallback origin, silent CA enrollment, shared
+An enrolled primary uses `./bin/up`. Select an enrolled TASK worktree with
+`./bin/up --worktree /exact/path --task TASK-NNNNN`. Startup asks Fight for the exact checkout binding before
+writing runtime configuration, then passes the returned `UUID:HOST` unchanged to preview. `--build-only` skips
+preview; an explicit `--task` still resolves the binding. Gate-only preparation never uses Fight ingress.
+
+Fight must independently verify the checkout's native `symfony-…` Compose project and its private `server`
+backend on `app-network` port `8080`, which is exposed on the bridge but not published to the host. A supplier
+that requires the older Compose name or a published HTTP port is not compatible. Do not rename resources or
+publish HTTP to work around it. Missing bindings, supplier errors, certificate or routing failures stop
+startup without reporting an enrolled origin ready. There is no fallback to `.localhost`, trust change, shared
 service restart or database import.
 
 `bin/ingress` can use the same discovery pointer when `--supplier` is omitted.

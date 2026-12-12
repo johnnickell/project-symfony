@@ -22,9 +22,12 @@ if [ ! -e .env ]; then cp -n .env.example .env; fi
 ./bin/build
 ```
 
-Open the exact `https://<project>.localhost:<port>` printed by `./bin/prepare` after you explicitly trust that
-checkout's certificate. The default port is `18083`; choose a different `HTTPS_PORT` in each concurrent checkout.
-[Local account setup](docs/engineering/LOCAL_ACCOUNT.md) covers trust, readiness and safe restart.
+Open only the HTTPS origin printed after startup verifies readiness. An unenrolled checkout uses
+`https://<project>.localhost:<port>` with a checkout-owned certificate. An enrolled checkout uses Fight's
+registered origin and requires a compatible Fight preview supplier. For an enrolled TASK worktree, replace
+`./bin/prepare` above with `./bin/up --worktree "$PWD" --task TASK-NNNNN` (using the actual TASK ID), then
+run `./bin/doctor`. The default loopback port is `18083`; choose a different `HTTPS_PORT` for each concurrent
+checkout. [Local account setup](docs/engineering/LOCAL_ACCOUNT.md) covers trust, readiness and safe restart.
 `./bin/build` is the noninteractive completion gate used by GitHub Actions. `planning/CONVENTIONS.md` defines the planning structure,
 `planning/README.md` names the local planning authority, while `planning/tickets/BOARD.md` gives the current
 human decision and TASK execution order. New work follows EPIC → TICKET → TASK; preserved legacy records retain
@@ -39,8 +42,8 @@ startup, inspection or shutdown. The first invocation downloads the CLI; Compose
 still run in containers. Build, planning and the separate `bin/ingress` command still require Python 3.9+. On native Linux, select your non-root `APP_UID` and `APP_GID` as described in
 [Build guidance](docs/engineering/BUILD.md#preparation-and-isolation). `./bin/prepare` starts its own checkout
 and runs `./bin/doctor`; `./bin/prepare --gate-only` prepares PHP and locked Composer dependencies without
-starting the local browser stack. Bare `./bin/up` and `./bin/down` target main. In a registered worktree use
-`./bin/up --worktree "$PWD"` and `./bin/down --worktree "$PWD"`. Ordinary shutdown preserves all named volumes
+starting the local browser stack. Bare `./bin/up` works only from main; bare `./bin/down` still targets main.
+In a registered worktree, always pass `--worktree "$PWD"` to `up` and `down`. Ordinary shutdown preserves all named volumes
 and keys. See [local tooling](docs/engineering/LOCAL_TOOLING.md) for diagnosis and separate disposal.
 
 ### Environment and local diagnostics
@@ -98,7 +101,8 @@ For main, run from the main checkout:
 For a registered worktree, run from that worktree:
 
 ```sh
-./bin/up --worktree "$PWD"
+./bin/up --worktree "$PWD"                      # Unenrolled
+./bin/up --worktree "$PWD" --task TASK-NNNNN     # Enrolled; use the actual TASK ID
 ```
 
 `up` pulls the pinned bases, builds the images and recreates changed services. It does not require `down` first.
@@ -212,8 +216,8 @@ cannot be removed. A separate permission admits confirmed grants and revocations
 one permission at a time; only eligible permissions can be added. Read current membership after changes;
 these actions do not return a membership snapshot.
 
-Symfony rejects forwarded scheme/host headers on account requests; setting `APP_ORIGIN` alone does not make
-an HTTP proxy connection trustworthy. One stateless Symfony firewall verifies the access credential and
+Symfony rejects forwarded scheme/host headers on account requests. Behind Fight, the private checkout edge
+sets the HTTPS context itself; `APP_ORIGIN` does not make browser-supplied proxy headers trustworthy. One stateless Symfony firewall verifies the access credential and
 resolves the current User, session and permissions before the protected Action runs. Tokens expire after 15 minutes;
 rotating the server-only signing key invalidates earlier access tokens without revoking refresh sessions. Approved
 no-bearer methods use their own origin, cookie and CSRF checks as applicable. Refresh rejects an Authorization header.

@@ -1,7 +1,8 @@
 # Run local accounts over checkout-owned HTTPS
 
-Use the local stack for synthetic accounts only. It binds one HTTPS port to loopback and does not enroll a
-shared domain, change certificate trust, publish private services or prepare an administrator.
+Use the local stack for synthetic accounts only. An unenrolled checkout serves HTTPS on loopback. An enrolled
+checkout uses Fight's verified HTTPS origin and private HTTP backend. Startup does not set up a shared domain,
+change certificate trust, publish the HTTP backend or prepare an administrator.
 
 ## Prepare the account services
 
@@ -16,17 +17,23 @@ HTTPS_PORT=18483 ./bin/prepare
 ./bin/runtime docker compose ps
 ```
 
+Use the command above for an unenrolled checkout. For an enrolled primary use `./bin/up`. For an enrolled
+worktree run `./bin/up --worktree "$PWD" --task TASK-NNNNN` with its actual TASK ID. See
+[enrollment prerequisites](LOCAL_TOOLING.md#automatic-local-domain-registration) before starting.
+
 The default Compose identity is `symfony-` plus the first twelve lowercase hex digits of SHA-256 of the
-canonical checkout path. The browser origin is `https://<project>.localhost:<port>`; different ports alone do
-not isolate host-only cookies. An optional explicit `COMPOSE_PROJECT_NAME` shell override must be a lowercase
-DNS label. Use the same value for all wrappers, including the gate and down. A name owned by another checkout,
-a nonmatching `APP_ORIGIN`, or an occupied loopback port causes startup to stop rather than take over.
+canonical checkout path. It is not the enrolled hostname. An unenrolled browser origin is
+`https://<project>.localhost:<port>`; different ports alone do not isolate host-only cookies. An optional
+`COMPOSE_PROJECT_NAME` shell override changes the resource name, not the enrolled origin. Use the same value
+for all wrappers, including the gate and down. A resource name owned by another checkout, an occupied loopback
+port or a nonmatching `APP_ORIGIN` causes startup to stop rather than take over.
 
 ```text
-Browser -- loopback TLS --> Nginx
+Unenrolled: Browser -- loopback TLS --> checkout Nginx
+Enrolled:   Browser -- verified TLS --> Fight gateway -- private HTTP --> checkout Nginx
 
 Checkout app network:       Nginx -- FastCGI --> PHP-FPM
-                            Nginx -- GET ------> Mercure, Mailpit UI (dev only)
+                            Nginx -- GET ------> Mercure, Mailpit UI (loopback dev only)
                             PHP   -- SMTP -----> Mailpit
                             Assets job writes public/dist for Nginx
 
@@ -34,8 +41,8 @@ Internal account network:   PHP-FPM and PHP CLI --> MySQL, optional Redis
                             Nginx is not connected
 ```
 
-`APP_ENV=local` enables the account API and CLI, not diagnostics. Mailpit's UI is at `/_mail/` only in `dev`;
-`local` captures mail without a browser dashboard. The edge allows mailbox browsing, not Mailpit SMTP, diagnostics
+`APP_ENV=local` enables the account API and CLI, not diagnostics. Mailpit's UI is at `/_mail/` only on the
+unenrolled `dev` loopback edge; `local` captures mail without a browser dashboard. The edge allows mailbox browsing, not Mailpit SMTP, diagnostics
 or administrative API calls. The private Mercure publisher URL is
 `http://mercure/.well-known/mercure`; the same-origin path accepts only subscription methods. The hub requires
 a subscriber credential. The app does not issue those credentials or publish events in this task. Redis uses
@@ -44,7 +51,7 @@ authentication and AOF with its own volume; no Symfony account or cache pool use
 Startup creates its own keys when missing, prepares pinned services and dependencies, builds the assets, applies
 pending migrations, and waits for FPM and a verified application response. It never sets up an administrator or
 sends mail. To follow logs after readiness, use `./bin/up --logs` on main or
-`./bin/up --worktree "$PWD" --logs` in a registered worktree. Ctrl+C stops log follow without shutting down.
+`./bin/up --worktree "$PWD" --logs` in a registered worktree (add `--task TASK-NNNNN` when enrolled). Ctrl+C stops log follow without shutting down.
 Startup failures do not start log follow. Run `./bin/runtime docker compose ps -a` and the reported diagnostic
 command from the selected checkout. Inspect a failed migration before retrying. Never reset data or replace
 keys to make readiness pass.
@@ -97,9 +104,17 @@ Do not drop tables, edit history or rerun blindly.
 
 ## Check readiness before using any credentials
 
-Startup verifies TLS against this checkout's certificate and checks the local CSRF response and served assets.
-It records the ready origin in `var/account/verified-origin` for the delivery command. For a terminal check,
-substitute the exact values printed by startup:
+Startup checks the local CSRF response and served assets at the selected HTTPS origin before recording it in
+`var/account/verified-origin` for the delivery command. For an enrolled origin, use the exact URL printed by
+startup with ordinary DNS and certificate verification. For example (replace the origin with the printed one):
+
+```sh
+origin=https://local.example.com
+curl --disable --noproxy '*' --max-time 3 --fail -o /dev/null "$origin/api/v1/auth/csrf"
+```
+
+For an unenrolled origin, verify against this checkout's own certificate. Substitute the exact values printed
+by startup:
 
 ```sh
 host=symfony-example.localhost
@@ -108,14 +123,15 @@ curl --noproxy '*' --cacert var/local-runtime/tls/leaf.pem --max-time 3 --fail \
   --resolve "$host:$port:127.0.0.1" -o /dev/null "https://$host:$port/api/v1/auth/csrf"
 ```
 
-For a browser, explicitly trust only `var/local-runtime/tls/leaf.pem` in a local test profile using its
-certificate manager. Check the hostname and your certificate fingerprint before approval:
+For an enrolled browser check, use the existing Fight DNS and trust setup without host overrides or TLS bypass.
+For an unenrolled browser check, explicitly trust only `var/local-runtime/tls/leaf.pem` in a local test profile
+using its certificate manager. Check the hostname and your certificate fingerprint before approval:
 `openssl x509 -in var/local-runtime/tls/leaf.pem -noout -fingerprint -sha256 -ext subjectAltName`.
 Never import `key.pem` or disable verification. Open the exact reported origin and require the Symfony workspace
 and a verified address bar. If your browser cannot trust a single leaf or resolve its `.localhost` hostname, use
 another local test profile or stop and reconcile; do not edit system DNS or use a shared preview for credentials.
 
-For a port change, stop the checkout and confirm the new origin before explicitly moving the old
+For any origin change, stop the checkout and confirm the new origin before explicitly moving the old
 `var/account/verified-origin` binding aside. Existing credential links keep their original origin; choose whether
 to retain the original port before changing it. Do not just overwrite the binding. A TLS certificate expiring or
 missing one half needs explicit replacement or recovery while the stack is down. Ordinary restart never rolls keys.

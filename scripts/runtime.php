@@ -64,6 +64,7 @@ function runRuntime(array $arguments): int
         if (in_array($key, $values, true)) {
             $value ??= array_shift($arguments);
             Native::require($value !== null && $value !== '' && !str_starts_with($value, '--'), 'Missing value for --'.$key);
+            Native::require($action !== 'up' || !isset($options[$key]), 'Repeat selection refused: --'.$key);
             $options[$key] = $value;
         } else {
             Native::require($value === null && in_array($key, $flags, true), 'Unknown runtime option: '.$argument);
@@ -102,6 +103,16 @@ function runRuntime(array $arguments): int
     Native::require(!isset($options['gate-only'], $options['task']), 'Shared preview selection does not apply to gate-only preparation');
     $checkout = Checkout::select($root, $selector,
         main: in_array($action, ['up', 'down'], true), removed: in_array($action, ['down', 'finish'], true));
+    $buildOnly = isset($options['build-only']);
+    $gateOnly = isset($options['gate-only']);
+    $ingress = null;
+    if ($action === 'up' && !$gateOnly) {
+        Native::require($selector !== null || $root === $checkout->main,
+            'Select a checkout explicitly with --worktree when running up from a linked checkout');
+        if (!$buildOnly || isset($options['task'])) {
+            $ingress = Ingress::resolve($checkout, $selector, $options['task'] ?? null);
+        }
+    }
     if ($action === 'selection') {
         echo Native::json(['main' => $checkout->main, 'checkout' => $checkout->path])."\n";
         return 0;
@@ -161,8 +172,6 @@ function runRuntime(array $arguments): int
         Native::mkdir($checkout->path.'/'.$directory);
     }
     $startup = new Startup($checkout, $command, $env);
-    $buildOnly = isset($options['build-only']);
-    $gateOnly = isset($options['gate-only']);
     if ($buildOnly || $gateOnly) {
         $startup->images($gateOnly);
     } else {
@@ -175,10 +184,7 @@ function runRuntime(array $arguments): int
                 'Legacy support network remains; use ordinary ./bin/down for this checkout before starting the two-network stack');
         }
         $startup->start($model['services']['server'], $containers,
-            in_array($checkout->project.'_account-database', $docker->ids('volumes'), true));
-    }
-    if (isset($options['task'])) {
-        Ingress::prepare($checkout, $options['task'], $buildOnly);
+            in_array($checkout->project.'_account-database', $docker->ids('volumes'), true), $ingress);
     }
     if (isset($options['logs'])) {
         Native::execute([...$command, 'logs', '--follow'], $checkout->path, $env);
