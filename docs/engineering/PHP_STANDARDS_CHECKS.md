@@ -15,10 +15,42 @@ passing phases just to report them again.
 
 | Rule | Command, inputs and expected result |
 | --- | --- |
-| Fight formatting | `./bin/exec php vendor/bin/phpcs` applies the installed Fight Common rules through [`phpcs.xml`](../../phpcs.xml): `src/` and `tests/`, excluding `tests/Fixture/` and runtime output; vendor code supplies the rules, not scan targets. Exit zero means no blocking diagnostics in that scope; nonzero reports violations or a tool failure. It is **not** a whole-repository pass. For a negative check in an owned clean worktree, put the opening brace of `AccountSessionListResponder::respond()` on the signature line, run `./bin/exec php vendor/bin/phpcs src/Adapter/Account/Http/AccountSessionListResponder.php` and expect a brace-placement error and nonzero exit. Restore the line, repeat the focused command (expect zero), and confirm the file diff is empty before the final gate. Do not commit the probe or make it a test fixture. |
+| Fight formatting | `./bin/exec php vendor/bin/phpcs` applies the installed Fight Common rules through [`phpcs.xml`](../../phpcs.xml): `src/` and `tests/`, excluding `tests/Fixture/` and runtime output; vendor code supplies the rules, not scan targets. Exit zero means no blocking diagnostics in that scope; nonzero reports violations or a tool failure. It is **not** a whole-repository pass. For an observable violation and control, use the read-only stdin probe below. |
 | Dependency direction | `./bin/exec php vendor/bin/deptrac --fail-on-uncovered --report-uncovered --report-skipped` and `./bin/exec php vendor/bin/deptrac debug:unassigned --no-cache` use [`deptrac.php`](../../deptrac.php). The first must exit zero with no violations or uncovered dependencies and the second must list no unassigned owned classes. Inputs are class dependencies in `src/`, not configuration, tests, vendor source internals or free-function calls. Read the collectors and rules to check the package roles that are actually enforced; inspect namespace shape, helper imports and composition separately. |
-| Unit-only coverage | `./bin/build` writes a fresh `var/reports/coverage/unit/clover.xml` from Unit only, with Xdebug, coverage metadata and unexecuted source included. [`phpunit.xml.dist`](../../phpunit.xml.dist) includes `src/` excluding only `src/Adapter/Kernel.php`; config, scripts, vendor and generated output are outside that denominator. `./bin/coverage` checks the existing artifact without running tests. It requires exact equality of project covered/total statements and rejects production coverage-ignore directives and missing, malformed or contradictory evidence. For per-class review, inspect the Clover `file/class/metrics` covered/total statement counts (group by file and class); inspect executable `line` entries of type `stmt` for zero hits. These are Xdebug/PHPUnit's Clover measures, not separate line/branch gates. A zero-hit executable line, missing expected class data, or unconfirmed report provenance must be explained, not counted as a pass. |
+| Unit-only coverage | Fresh application execution writes `var/reports/coverage/unit/clover.xml` from Unit only, with Xdebug, coverage metadata and unexecuted source included. Normal `./bin/build` always validates planning freshly. If it prints `Application gate reused: <receipt path>` and exits zero, cite that original receipt and its retained Clover; no suites ran and Clover was not rewritten. If it prints `Build cache miss: <reason>`, check the new run's result; a failed run does not qualify. Do not rerun a qualifying hit just to regenerate Clover. Use `./bin/build --force` when deliberately fresh application execution is needed. See [build cache evidence](LOCAL_TOOLING.md#two-caches-with-different-lifetimes). [`phpunit.xml.dist`](../../phpunit.xml.dist) includes `src/` excluding only `src/Adapter/Kernel.php`; config, scripts, vendor and generated output are outside that denominator. `./bin/coverage` checks the existing artifact without running tests. It requires exact equality of project covered/total statements and rejects production coverage-ignore directives and missing, malformed or contradictory evidence. For per-class review, inspect the Clover `file/class/metrics` covered/total statement counts (group by file and class); inspect executable `line` entries of type `stmt` for zero hits. These are Xdebug/PHPUnit's Clover measures, not separate line/branch gates. A zero-hit executable line, missing expected class data, or unconfirmed report provenance must be explained, not counted as a pass. |
 | HTTP contract | Compare the route name, method and Action with [`scripts/account-openapi-contract.php`](../../scripts/account-openapi-contract.php), the input checks and Responder. With the prepared [local account environment](LOCAL_ACCOUNT.md), `./bin/exec php scripts/account-openapi.php` should emit OpenAPI 3.1 JSON. The exporter combines the `local` route collection and wire descriptions with released schema carriers; mismatched or unmatched operations, bearer metadata mismatches and generation errors fail. This is not a gate phase, does not cover HTML/console and does not prove request enforcement. A gate-only environment without account configuration cannot confirm this export; record source findings separately. |
+
+### Read-only formatter probe
+
+From the prepared checkout root, send a copy of the Responder with only the `respond()` opening brace moved
+onto its signature line, then send the original as a control. Python changes only the bytes sent to stdin;
+`--stdin-path` tells PHPCS which file the input represents. Neither command modifies source or creates a fixture.
+
+```bash
+file=src/Adapter/Account/Http/AccountSessionListResponder.php
+(
+    set -o pipefail
+    python3 - "$file" <<'PY' | ./bin/exec php vendor/bin/phpcs --stdin-path="$file" -
+from pathlib import Path
+import sys
+
+source = Path(sys.argv[1]).read_bytes()
+original = b"public function respond(ResultSet $sessions): JsonResponse\n    {"
+if source.count(original) != 1:
+    sys.exit("Expected one respond() signature and brace; inspect the current source before probing.")
+sys.stdout.buffer.write(source.replace(original, original.split(b"\n")[0] + b" {", 1))
+PY
+)
+```
+
+Expect exit `1` with `Opening brace should be on a new line`. If the signature or brace no longer matches or
+PHPCS reports another error, inspect the cause rather than counting any nonzero exit as proof. Run the control
+in the same shell; expect exit `0` and no diagnostics. Confirm that Git status is unchanged from before the probe.
+
+```bash
+./bin/exec php vendor/bin/phpcs --stdin-path="$file" - < "$file"
+git status --porcelain=v1
+```
 
 ## Trace a representative entry
 
@@ -81,10 +113,23 @@ boundary, while Console stays bare. The existing Functional suite retains the no
 ## Remaining migration work
 
 - **Gap — formatter scope and actual drift.** The gate omits maintained PHP in `config/`, `public/`, `scripts/`,
-  `database/migrations/`, root PHP tool configuration and `tests/Fixture/`. Diagnose outside the default target with
-  `./bin/exec php vendor/bin/phpcs --report=summary config public scripts database/migrations deptrac.php rector.php`.
-  For example, `config/routes.php`, `config/common/messenger.php` and `scripts/account-openapi-contract.php` report
-  diagnostics. Qualify maintained fixtures separately before changing their exclusion. Align files in bounded batches
+  `database/migrations/`, root PHP tool configuration and `tests/Fixture/`. Diagnose outside the default target
+  with this tracked-file scan from the checkout root. It includes nested PHP files under the named directories
+  and excludes generated `config/reference.php`, untracked files, fixtures and vendor code.
+
+  ```bash
+  (
+      set -o pipefail
+      git ls-files -z -- 'config/*.php' 'public/*.php' 'scripts/*.php' 'database/migrations/*.php' \
+          deptrac.php rector.php ':(exclude)config/reference.php' |
+          xargs -0 ./bin/exec php vendor/bin/phpcs --report=summary
+  )
+  ```
+
+  Expect a nonzero exit with the current drift; read the PHPCS summary to distinguish diagnostics from a tool
+  failure. This scan does not change the default gate. For example, `config/routes.php`, `config/common/messenger.php`
+  and `scripts/account-openapi-contract.php` report diagnostics. Qualify maintained fixtures separately before
+  changing their exclusion. Align files in bounded batches
   before expanding the existing gate; do not reformat generated/vendor files or change Symfony route, configuration
   or migration semantics. Core tooling logic already uses PHP; shell entry wrappers retain Docker/host invocation
   semantics. Review any remaining non-PHP scripts for practicality when changing them, not by blanket conversion.
