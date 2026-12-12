@@ -13,12 +13,12 @@ use DateTimeImmutable;
  */
 final class RoleRecord
 {
-    public string $id;
-    public string $name;
-    public bool $managed;
-    public DateTimeImmutable $createdAt;
-    public DateTimeImmutable $updatedAt;
-    public string $revision;
+    private string $id;
+    private string $name;
+    private bool $managed;
+    private DateTimeImmutable $createdAt;
+    private DateTimeImmutable $updatedAt;
+    private string $revision;
     /** @var list<string> */
-    public array $permissionIds;
+    private array $permissionIds;
 }

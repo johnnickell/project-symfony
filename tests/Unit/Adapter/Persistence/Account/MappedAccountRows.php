@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Adapter\Persistence\Account;
 
-use App\Adapter\Persistence\Account\AccountRows;
 use App\Adapter\Persistence\Account\CanonicalEmail;
+use App\Adapter\Persistence\Account\GrantGeneration;
+use App\Adapter\Persistence\Account\GrantMapping;
+use App\Adapter\Persistence\Repository\Account\DoctrineRefreshSessionRepository;
+use App\Adapter\Persistence\Repository\Account\DoctrineUserRepository;
 use Closure;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Platforms\MySQLPlatform;
@@ -13,6 +16,15 @@ use Doctrine\DBAL\Result;
 use Doctrine\ORM\EntityManager;
 use Doctrine\ORM\Mapping\Driver\SimplifiedXmlDriver;
 use Doctrine\ORM\ORMSetup;
+use Doctrine\Persistence\Mapping\Driver\MappingDriverChain;
+use Fight\AccessControl\Application\AccessControl\PasswordResetGrant\Service\PasswordResetRevocationService;
+use Fight\AccessControl\Domain\AccessControl\ActivationGrant\ActivationGrant;
+use Fight\AccessControl\Domain\AccessControl\PasswordResetGrant\PasswordResetGrant;
+use Fight\AccessControl\Domain\AccessControl\PasswordResetGrant\PasswordResetGrantRepository;
+use Fight\AccessControl\Domain\AccessControl\RefreshSession\RefreshSessionId;
+use Fight\AccessControl\Domain\AccessControl\Role\RoleRepository;
+use Fight\AccessControl\Domain\AccessControl\User\UserId;
+use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\MockObject\Stub;
 
 /**
@@ -37,25 +49,61 @@ trait MappedAccountRows
     }
 
     /**
-     * Uses the real Doctrine mappings without a live database
+     * Returns the EntityManager used by class-bound repository fixtures
      */
-    private function mappedRows(Connection&Stub $connection): AccountRows
+    private function mappedManager(Connection&Stub $connection, bool $grants = false): EntityManager
     {
         $connection->method('getDatabasePlatform')->willReturn(new MySQLPlatform());
         $config = ORMSetup::createConfiguration(true);
-        $config->setMetadataDriverImpl(new SimplifiedXmlDriver([
+        $driver = new MappingDriverChain();
+        $driver->addDriver(new SimplifiedXmlDriver([
             __DIR__.'/../../../../../database/schema' => 'App\\Adapter\\Persistence\\Account'
-        ]));
+        ]), 'App\\Adapter\\Persistence\\Account');
+        if ($grants) {
+            $driver->addDriver(new GrantMapping(), GrantMapping::PACKAGE_NAMESPACE);
+        }
+
+        $config->setMetadataDriverImpl($driver);
         $config->enableNativeLazyObjects(true);
         $config->addCustomStringFunction('CANONICAL_EMAIL', CanonicalEmail::class);
+        $config->addCustomNumericFunction('GRANT_GENERATION', GrantGeneration::class);
 
-        return new AccountRows(new EntityManager($connection, $config));
+        return new EntityManager($connection, $config);
     }
 
     /**
-     * Builds mapped rows with synthetic identities for ID-only locks
+     * Asserts the delivery is erased before the authority is revoked, without rewriting identity
      */
-    private function mappedIdLocks(Connection&Stub $connection, ?string $missingId = null): AccountRows
+    private function expectTerminalWrites(
+        Connection&MockObject $connection,
+        string $table,
+        ActivationGrant|PasswordResetGrant $grant
+    ): void {
+        $write = 0;
+        $connection->expects($this->exactly(2))->method('executeStatement')->willReturnCallback(
+            static function (string $sql, array $parameters) use ($grant, $table, &$write): int {
+                self::assertStringStartsWith('UPDATE '.$table.' ', $sql);
+                $fields = self::writtenColumns($sql, $parameters);
+                if (++$write === 1) {
+                    self::assertSame($grant->getDelivery()->getId()->toString(), $fields['delivery_id']);
+                    self::assertNull($fields['ciphertext']);
+                } else {
+                    self::assertSame($grant->getId()->toString(), $fields['id']);
+                    self::assertSame('2026-12-02 12:00:00.234567', $fields['revoked_at']);
+                    self::assertArrayNotHasKey('origin', $fields);
+                }
+
+                return 1;
+            }
+        );
+    }
+
+    /**
+     * Builds mapped repositories with synthetic identities for ID-only locks
+     *
+     * @return array{Closure(UserId): bool, Closure(RefreshSessionId): bool}
+     */
+    private function mappedIdLocks(Connection&Stub $connection, ?string $missingId = null): array
     {
         $connection->method('executeQuery')->willReturnCallback(
             function (string $sql, array $params) use ($missingId): Result {
@@ -65,7 +113,27 @@ trait MappedAccountRows
             }
         );
 
-        return $this->mappedRows($connection);
+        return $this->authorityLocks($connection);
+    }
+
+    /**
+     * Returns owning locks over a connection with already configured test results
+     *
+     * @return array{Closure(UserId): bool, Closure(RefreshSessionId): bool}
+     */
+    private function authorityLocks(Connection&Stub $connection): array
+    {
+        $manager = $this->mappedManager($connection);
+        $sessions = new DoctrineRefreshSessionRepository($connection, $manager);
+        $users = new DoctrineUserRepository(
+            $connection,
+            $sessions,
+            $this->createStub(RoleRepository::class),
+            new PasswordResetRevocationService($this->createStub(PasswordResetGrantRepository::class)),
+            $manager
+        );
+
+        return [$users->lock(...), $sessions->lock(...)];
     }
 
     /**

@@ -13,39 +13,86 @@ use App\Adapter\Console\Account\DeliverAccountCredentialsCommand;
 use App\Adapter\Http\Account\AccountAdministrationCommit;
 use App\Adapter\Http\Account\AccountCatalogReferences;
 use App\Adapter\Http\Account\InvitationIssuance;
+use App\Adapter\Http\Account\InvitationRecovery;
 use App\Adapter\Http\Account\SessionAdministration;
 use App\Adapter\Http\Account\UserAdministration;
-use App\Adapter\Http\Action\Api\AccountValidationAction;
-use App\Adapter\Http\Action\Api\ActivateInvitationAction;
-use App\Adapter\Http\Action\Api\ChangeCustomRoleAction;
-use App\Adapter\Http\Action\Api\ChangePasswordAction;
-use App\Adapter\Http\Action\Api\ChangeUserLifecycleAction;
-use App\Adapter\Http\Action\Api\ChangeUserRoleAction;
-use App\Adapter\Http\Action\Api\CompletePasswordResetAction;
-use App\Adapter\Http\Action\Api\CsrfBootstrapAction;
-use App\Adapter\Http\Action\Api\CurrentPrincipalAction;
-use App\Adapter\Http\Action\Api\IssueInvitationAction;
-use App\Adapter\Http\Action\Api\ListAccountCatalogAction;
-use App\Adapter\Http\Action\Api\ListAccountSessionsAction;
-use App\Adapter\Http\Action\Api\LoginAction;
-use App\Adapter\Http\Action\Api\LogoutAction;
-use App\Adapter\Http\Action\Api\ReadAccountCatalogAction;
-use App\Adapter\Http\Action\Api\ReadInvitationStatusAction;
-use App\Adapter\Http\Action\Api\ReadRoleMembershipAction;
-use App\Adapter\Http\Action\Api\RecoverInvitationAction;
-use App\Adapter\Http\Action\Api\RefreshAction;
-use App\Adapter\Http\Action\Api\RequestPasswordResetAction;
-use App\Adapter\Http\Action\Api\RevokeAccountSessionAction;
+use App\Adapter\Http\Action\Api\Auth\AccountValidationAction;
+use App\Adapter\Http\Action\Api\Invitation\ActivateInvitationAction;
+use App\Adapter\Http\Action\Api\Auth\ChangePasswordAction;
+use App\Adapter\Http\Action\Api\Auth\CompletePasswordResetAction;
+use App\Adapter\Http\Action\Api\Auth\CsrfBootstrapAction;
+use App\Adapter\Http\Action\Api\User\CurrentPrincipalAction;
+use App\Adapter\Http\Action\Api\Invitation\RetryInvitationAction;
+use App\Adapter\Http\Action\Api\Invitation\ResendInvitationAction;
+use App\Adapter\Http\Action\Api\Invitation\CorrectInvitationEmailAction;
+use App\Adapter\Http\Action\Api\Invitation\IssueInvitationAction;
+use App\Adapter\Http\Action\Api\Auth\LoginAction;
+use App\Adapter\Http\Action\Api\Auth\LogoutAction;
+use App\Adapter\Http\Action\Api\Permission\ListPermissionsAction;
+use App\Adapter\Http\Action\Api\Permission\ReadPermissionAction;
+use App\Adapter\Http\Action\Api\Invitation\ReadInvitationStatusAction;
+use App\Adapter\Http\Action\Api\Role\ReadRoleMembershipAction;
+use App\Adapter\Http\Action\Api\Auth\RefreshAction;
+use App\Adapter\Http\Action\Api\Auth\RequestPasswordResetAction;
+use App\Adapter\Http\Action\Api\Role\CreateCustomRoleAction;
+use App\Adapter\Http\Action\Api\Role\RenameCustomRoleAction;
+use App\Adapter\Http\Action\Api\Role\RemoveCustomRoleAction;
+use App\Adapter\Http\Action\Api\Role\GrantCustomRolePermissionAction;
+use App\Adapter\Http\Action\Api\Role\RevokeCustomRolePermissionAction;
+use App\Adapter\Http\Action\Api\Role\ListRolesAction;
+use App\Adapter\Http\Action\Api\Role\ReadRoleAction;
+use App\Adapter\Http\Action\Api\Session\ListOwnSessionsAction;
+use App\Adapter\Http\Action\Api\Session\ListUserSessionsAction;
+use App\Adapter\Http\Action\Api\Session\RevokeOwnSessionAction;
+use App\Adapter\Http\Action\Api\Session\RevokeUserSessionAction;
+use App\Adapter\Http\Action\Api\User\AssignUserRoleAction;
+use App\Adapter\Http\Action\Api\User\DisableUserAction;
+use App\Adapter\Http\Action\Api\User\EnableUserAction;
+use App\Adapter\Http\Action\Api\User\ListUsersAction;
+use App\Adapter\Http\Action\Api\User\ReadUserAction;
+use App\Adapter\Http\Action\Api\User\RemoveUserRoleAction;
+use App\Adapter\Http\Action\Api\User\RestoreUserAction;
 use App\Adapter\Http\Input\Account\AccountAuthInput;
 use App\Adapter\Http\Input\Account\NewPasswordPolicy;
-use App\Adapter\Http\Responder\Api\AccountCatalogResponder;
-use App\Adapter\Http\Responder\Api\AccountSessionListResponder;
-use App\Adapter\Http\Responder\Api\AccountValidationResponder;
-use App\Adapter\Http\Responder\Api\CsrfBootstrapResponder;
-use App\Adapter\Http\Responder\Api\CurrentPrincipalResponder;
-use App\Adapter\Http\Responder\Api\InvitationStatusResponder;
-use App\Adapter\Http\Responder\Api\IssueInvitationResponder;
-use App\Adapter\Http\Responder\Api\SessionResponder;
+use App\Adapter\Http\Response\AccountCatalogResponse;
+use App\Adapter\Http\Responder\Api\Auth\LoginResponder;
+use App\Adapter\Http\Responder\Api\Auth\LogoutResponder;
+use App\Adapter\Http\Responder\Api\Auth\RefreshResponder;
+use App\Adapter\Http\Responder\Api\Invitation\ActivateInvitationResponder;
+use App\Adapter\Http\Responder\Api\Auth\CompletePasswordResetResponder;
+use App\Adapter\Http\Responder\Api\Auth\ChangePasswordResponder;
+use App\Adapter\Http\Responder\Api\Auth\RequestPasswordResetResponder;
+use App\Adapter\Http\Response\SessionPageResponse;
+use App\Adapter\Http\Responder\Api\Auth\AccountValidationResponder;
+use App\Adapter\Http\Responder\Api\Auth\CsrfBootstrapResponder;
+use App\Adapter\Http\Responder\Api\User\CurrentPrincipalResponder;
+use App\Adapter\Http\Responder\Api\Invitation\RetryInvitationResponder;
+use App\Adapter\Http\Responder\Api\Invitation\ResendInvitationResponder;
+use App\Adapter\Http\Responder\Api\Invitation\CorrectInvitationEmailResponder;
+use App\Adapter\Http\Responder\Api\Invitation\InvitationStatusResponder;
+use App\Adapter\Http\Responder\Api\Invitation\IssueInvitationResponder;
+use App\Adapter\Http\Responder\Api\Permission\ListPermissionsResponder;
+use App\Adapter\Http\Responder\Api\Permission\ReadPermissionResponder;
+use App\Adapter\Http\Responder\Api\Role\CreateCustomRoleResponder;
+use App\Adapter\Http\Responder\Api\Role\RenameCustomRoleResponder;
+use App\Adapter\Http\Responder\Api\Role\RemoveCustomRoleResponder;
+use App\Adapter\Http\Responder\Api\Role\GrantCustomRolePermissionResponder;
+use App\Adapter\Http\Responder\Api\Role\RevokeCustomRolePermissionResponder;
+use App\Adapter\Http\Responder\Api\Role\ListRolesResponder;
+use App\Adapter\Http\Responder\Api\Role\ReadRoleMembershipResponder;
+use App\Adapter\Http\Responder\Api\Role\ReadRoleResponder;
+use App\Adapter\Http\Responder\Api\Session\ListOwnSessionsResponder;
+use App\Adapter\Http\Responder\Api\Session\ListUserSessionsResponder;
+use App\Adapter\Http\Responder\Api\Session\RevokeOwnSessionResponder;
+use App\Adapter\Http\Responder\Api\Session\RevokeUserSessionResponder;
+use App\Adapter\Http\Response\AccountResponse;
+use App\Adapter\Http\Responder\Api\User\AssignUserRoleResponder;
+use App\Adapter\Http\Responder\Api\User\DisableUserResponder;
+use App\Adapter\Http\Responder\Api\User\EnableUserResponder;
+use App\Adapter\Http\Responder\Api\User\ListUsersResponder;
+use App\Adapter\Http\Responder\Api\User\ReadUserResponder;
+use App\Adapter\Http\Responder\Api\User\RemoveUserRoleResponder;
+use App\Adapter\Http\Responder\Api\User\RestoreUserResponder;
 use App\Adapter\Http\Security\Account\AccountAccessJwt;
 use App\Adapter\Http\Security\Account\AccountAuthAttempts;
 use App\Adapter\Http\Security\Account\AccountBearerAuthenticator;
@@ -56,11 +103,9 @@ use App\Adapter\Http\Security\Account\CookieMutationAdmission;
 use App\Adapter\Http\Security\Account\FirewallAccountContext;
 use App\Adapter\Http\Security\Account\ProtectedAccountAccess;
 use App\Adapter\Mail\Account\MailpitCredentialDelivery;
-use App\Adapter\Persistence\Account\AccountRows;
 use App\Adapter\Persistence\Account\DbalAccountAuthAttempts;
 use App\Adapter\Persistence\Account\DbalFirstAdminProgress;
 use App\Adapter\Persistence\Account\DoctrineUnitOfWork;
-use App\Adapter\Persistence\Account\GrantDeliveryRows;
 use App\Adapter\Persistence\Account\GuardedAccountCommit;
 use App\Adapter\Persistence\Repository\Account\DoctrineActivationGrantRepository;
 use App\Adapter\Persistence\Repository\Account\DbalAuditEvidenceRepository;
@@ -132,6 +177,7 @@ use Fight\Common\Adapter\Auth\Security\JwtEncoder;
 use Fight\Common\Adapter\Auth\Security\PhpPasswordHasher;
 use Fight\Common\Adapter\Auth\Security\PhpPasswordValidator;
 use Fight\Common\Adapter\Http\Error\SafeHttpErrorPolicy;
+use Fight\Common\Adapter\Http\Symfony\EventSubscriber\SymfonyValidationSubscriber;
 use Fight\Common\Application\Auth\Security\PasswordHasher;
 use Fight\Common\Application\Auth\Security\PasswordValidator;
 use Fight\Common\Application\Auth\Security\TokenDecoder;
@@ -154,6 +200,8 @@ use function Symfony\Component\DependencyInjection\Loader\Configurator\service_c
 return static function (ContainerConfigurator $container): void {
     $container->parameters()->set('env(ACCOUNT_CSRF_KEY_FILE)', '%kernel.project_dir%/var/account/csrf.key');
     $services = $container->services();
+    // Account Actions validate the admitted original input themselves, after authorization.
+    $services->remove(SymfonyValidationSubscriber::class);
     $services->set(AccountCookies::class);
     $services->set(CsrfBootstrapResponder::class);
     $services->set(CsrfBootstrapAction::class)->autowire()->tag('controller.service_arguments');
@@ -226,14 +274,36 @@ return static function (ContainerConfigurator $container): void {
     $services->set(ProtectedAccountAccess::class)->args([$currentPrincipal]);
     $services->set('project.account.fresh_access', ProtectedAccountAccess::class)
         ->args([service_closure('project.account.fresh_principal')]);
-    $services->set(AccountSessionListResponder::class);
+    $services->set(SessionPageResponse::class);
     $services->set(InvitationStatusResponder::class);
+    $services->set(InvitationRecovery::class)->autowire();
     $services->set(IssueInvitationResponder::class)->autowire();
+    foreach ([
+        LoginResponder::class, LogoutResponder::class, RefreshResponder::class, ActivateInvitationResponder::class,
+        CompletePasswordResetResponder::class, RequestPasswordResetResponder::class, ChangePasswordResponder::class,
+        ReadRoleMembershipResponder::class, ListUsersResponder::class, ReadUserResponder::class, ListRolesResponder::class, ReadRoleResponder::class,
+        ListPermissionsResponder::class, ReadPermissionResponder::class,
+        AssignUserRoleResponder::class, RemoveUserRoleResponder::class,
+        DisableUserResponder::class, EnableUserResponder::class, RestoreUserResponder::class,
+        ListOwnSessionsResponder::class, ListUserSessionsResponder::class,
+        RevokeOwnSessionResponder::class, RevokeUserSessionResponder::class,
+        CreateCustomRoleResponder::class, RenameCustomRoleResponder::class, RemoveCustomRoleResponder::class,
+        GrantCustomRolePermissionResponder::class, RevokeCustomRolePermissionResponder::class,
+        RetryInvitationResponder::class, ResendInvitationResponder::class, CorrectInvitationEmailResponder::class
+    ] as $responder) {
+        $services->set($responder)->autowire();
+    }
     $protectedActions = [
-        ListAccountSessionsAction::class, RevokeAccountSessionAction::class,
-        IssueInvitationAction::class, ReadInvitationStatusAction::class, RecoverInvitationAction::class,
-        ListAccountCatalogAction::class, ReadAccountCatalogAction::class, ReadRoleMembershipAction::class,
-        ChangeUserLifecycleAction::class, ChangeUserRoleAction::class, ChangeCustomRoleAction::class
+        ListOwnSessionsAction::class, ListUserSessionsAction::class,
+        RevokeOwnSessionAction::class, RevokeUserSessionAction::class,
+        IssueInvitationAction::class, ReadInvitationStatusAction::class,
+        RetryInvitationAction::class, ResendInvitationAction::class, CorrectInvitationEmailAction::class,
+        ListUsersAction::class, ReadUserAction::class, ListRolesAction::class, ReadRoleAction::class,
+        ListPermissionsAction::class, ReadPermissionAction::class, ReadRoleMembershipAction::class,
+        AssignUserRoleAction::class, RemoveUserRoleAction::class,
+        DisableUserAction::class, EnableUserAction::class, RestoreUserAction::class,
+        CreateCustomRoleAction::class, RenameCustomRoleAction::class, RemoveCustomRoleAction::class,
+        GrantCustomRolePermissionAction::class, RevokeCustomRolePermissionAction::class
     ];
     foreach ($protectedActions as $action) {
         $services->set($action)->autowire()->tag('controller.service_arguments');
@@ -270,15 +340,15 @@ return static function (ContainerConfigurator $container): void {
 
     $account = service('doctrine.dbal.account_connection');
     $manager = service('doctrine.orm.default_entity_manager');
-    $services->set(AccountRows::class)->args([$manager]);
-    $services->set(GrantDeliveryRows::class)->args([service(AccountRows::class)]);
     $services->set(DoctrineUnitOfWork::class)->args([$manager]);
     $services->alias(TransactionalUnitOfWork::class, DoctrineUnitOfWork::class);
     $services->set(GuardedAccountCommit::class)->autowire();
-    $services->set(InvitationIssuance::class)->autowire()->arg('$connection', $account)
-        ->arg('$rows', service(AccountRows::class))->arg('$access', service('project.account.fresh_access'));
-    $services->set(AccountAdministrationCommit::class)->autowire()->arg('$connection', $account)
-        ->arg('$rows', service(AccountRows::class))->arg('$access', service('project.account.fresh_access'));
+    foreach ([InvitationIssuance::class, AccountAdministrationCommit::class] as $authority) {
+        $services->set($authority)->autowire()->arg('$connection', $account)
+            ->arg('$lockUser', closure([service(DoctrineUserRepository::class), 'lock']))
+            ->arg('$lockSession', closure([service(DoctrineRefreshSessionRepository::class), 'lock']))
+            ->arg('$access', service('project.account.fresh_access'));
+    }
     $services->set(UserAdministration::class)->autowire()->arg('$connection', $account)
         ->arg('$access', service('project.account.fresh_access'));
     $guardedHandlers = [
@@ -294,21 +364,17 @@ return static function (ContainerConfigurator $container): void {
     }
     $services->set(DbalAuditEvidenceRepository::class)->args([$account]);
     $services->alias(AuditEvidenceRepository::class, DbalAuditEvidenceRepository::class);
-    $services->set(DoctrineRefreshSessionRepository::class)->args([$account, service(AccountRows::class)]);
+    $services->set(DoctrineRefreshSessionRepository::class)->args([$account, $manager]);
     $services->alias(RefreshSessionRepository::class, DoctrineRefreshSessionRepository::class);
-    $services->set(DoctrinePermissionRepository::class)->args([$account, service(AccountRows::class)]);
+    $services->set(DoctrinePermissionRepository::class)->args([$account, $manager]);
     $services->alias(PermissionRepository::class, DoctrinePermissionRepository::class);
     $services->set(DoctrineRoleRepository::class)->args([
-        $account, service(DoctrinePermissionRepository::class), service(AccountRows::class)
+        $account, service(DoctrinePermissionRepository::class), $manager
     ]);
     $services->alias(RoleRepository::class, DoctrineRoleRepository::class);
-    $services->set(DoctrineActivationGrantRepository::class)->args([
-        $account, service(AccountRows::class), service(GrantDeliveryRows::class)
-    ]);
+    $services->set(DoctrineActivationGrantRepository::class)->args([$manager]);
     $services->alias(ActivationGrantRepository::class, DoctrineActivationGrantRepository::class);
-    $services->set(DoctrinePasswordResetGrantRepository::class)->args([
-        $account, service(AccountRows::class), service(GrantDeliveryRows::class)
-    ]);
+    $services->set(DoctrinePasswordResetGrantRepository::class)->args([$manager]);
     $services->alias(PasswordResetGrantRepository::class, DoctrinePasswordResetGrantRepository::class);
     $services->set(PasswordResetRevocationService::class)->args([service(PasswordResetGrantRepository::class)]);
     $services->set(DoctrineUserRepository::class)->args([
@@ -316,7 +382,7 @@ return static function (ContainerConfigurator $container): void {
         service(DoctrineRefreshSessionRepository::class),
         service(RoleRepository::class),
         service(PasswordResetRevocationService::class),
-        service(AccountRows::class)
+        $manager
     ]);
     $services->alias(UserRepository::class, DoctrineUserRepository::class);
 
@@ -363,9 +429,9 @@ return static function (ContainerConfigurator $container): void {
             HumanAccountPolicy::class,
             AccountAuthInput::class,
             AccountCatalogReferences::class,
-            AccountCatalogResponder::class,
+            AccountCatalogResponse::class,
             CurrentPrincipalResponder::class,
-            SessionResponder::class,
+            AccountResponse::class,
             SessionLifecycle::class,
             SessionRevocationService::class,
             TokenIssuer::class,

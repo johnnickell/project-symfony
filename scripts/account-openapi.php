@@ -5,7 +5,6 @@ declare(strict_types=1);
 use ProjectTooling\OpenApi\OpenApiOperation;
 use ProjectTooling\OpenApi\OpenApiResponse;
 use App\Adapter\Kernel;
-use Fight\AccessControl\Application\AccessControl\Authorization\Attribute\RequiresPermission;
 use OpenApi\Analysis;
 use OpenApi\Annotations\OpenApi;
 use OpenApi\Annotations\Operation;
@@ -38,23 +37,6 @@ $readMetadata = static function (string $controller, string $attribute): array {
         $routes[$metadata->route] = $metadata;
     }
 
-    if ($attribute === OpenApiOperation::class) {
-        $permissions = array_map(
-            static fn (ReflectionAttribute $value): string => $value->newInstance()->getName()->toString(),
-            $method->getAttributes(RequiresPermission::class)
-        );
-        $enforced = [];
-        foreach ($method->getAttributes(IsGranted::class) as $value) {
-            $permission = $value->newInstance()->attribute;
-            if (is_string($permission) && str_starts_with($permission, 'PERMISSION_TO:')) {
-                $enforced[] = substr($permission, strlen('PERMISSION_TO:'));
-            }
-        }
-        if ($permissions !== $enforced) {
-            throw new LogicException('Static permission intent does not match Symfony enforcement at '.$controller);
-        }
-    }
-
     return $routes;
 };
 $paths = [];
@@ -75,6 +57,20 @@ foreach ($routes as $name => $route) {
     unset($actions[$controller][$name], $responders[$responder][$name]);
 
     $operation = ($contract['describe'])($declaration, $response);
+    if (str_contains($operation['summary'], '%permissions%')) {
+        $permissions = [];
+        $controllerMethod = ReflectionMethod::createFromMethodName($controller);
+        foreach ($controllerMethod->getAttributes(IsGranted::class) as $attribute) {
+            $permission = $attribute->newInstance()->attribute;
+            if (is_string($permission) && str_starts_with($permission, 'PERMISSION_TO:')) {
+                $permissions[] = substr($permission, strlen('PERMISSION_TO:'));
+            }
+        }
+        if ($permissions === []) {
+            throw new LogicException('Missing Symfony permission declaration at '.$controller);
+        }
+        $operation['summary'] = str_replace('%permissions%', implode(' and ', $permissions), $operation['summary']);
+    }
     $method = $route->getMethods()[0];
     $exception = $route->getDefault('_account_no_bearer_method');
     $documentedBearer = isset($operation['security'][0]['AccessBearer']);

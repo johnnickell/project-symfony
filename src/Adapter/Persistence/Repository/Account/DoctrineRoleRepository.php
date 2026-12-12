@@ -4,13 +4,14 @@ declare(strict_types=1);
 
 namespace App\Adapter\Persistence\Repository\Account;
 
-use App\Adapter\Persistence\Account\AccountRows;
 use App\Adapter\Persistence\Account\DbalCatalog;
 use App\Adapter\Persistence\Account\RoleRecord;
+use App\Adapter\Persistence\Repository\BaseRepository;
 use DateTimeImmutable;
 use DateTimeZone;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
+use Doctrine\ORM\EntityManagerInterface;
 use Fight\AccessControl\Domain\AccessControl\Permission\Permission;
 use Fight\AccessControl\Domain\AccessControl\Permission\PermissionId;
 use Fight\AccessControl\Domain\AccessControl\Permission\PermissionTier;
@@ -29,7 +30,7 @@ use UnexpectedValueException;
  *
  * Persists Role state and fences references for account assignments and Permission eligibility.
  */
-final readonly class DoctrineRoleRepository implements RoleRepository
+final readonly class DoctrineRoleRepository extends BaseRepository implements RoleRepository
 {
     /**
      * Constructs DoctrineRoleRepository
@@ -37,8 +38,9 @@ final readonly class DoctrineRoleRepository implements RoleRepository
     public function __construct(
         private Connection $connection,
         private DoctrinePermissionRepository $permissions,
-        private AccountRows $rows
+        EntityManagerInterface $manager
     ) {
+        parent::__construct($manager, RoleRecord::class);
     }
 
     /**
@@ -84,8 +86,7 @@ final readonly class DoctrineRoleRepository implements RoleRepository
      */
     public function getByIds(array $ids): array
     {
-        return array_map(self::hydrate(...), $this->rows->fetch(
-            RoleRecord::class,
+        return array_map(self::hydrate(...), $this->fetch(
             'r.id IN (:value)',
             array_map(static fn(RoleId $id): string => $id->toString(), $ids)
         ));
@@ -96,8 +97,7 @@ final readonly class DoctrineRoleRepository implements RoleRepository
      */
     public function getAll(Pagination $pagination): ResultSet
     {
-        return $this->rows->catalogPage(
-            RoleRecord::class,
+        return $this->catalogPage(
             $pagination,
             Role::class,
             self::hydrate(...),
@@ -110,7 +110,7 @@ final readonly class DoctrineRoleRepository implements RoleRepository
      */
     public function getManaged(): array
     {
-        return array_map(self::hydrate(...), $this->rows->fetch(RoleRecord::class, 'r.managed = :value', '1'));
+        return array_map(self::hydrate(...), $this->fetch('r.managed = :value', '1'));
     }
 
     /**
@@ -187,7 +187,8 @@ final readonly class DoctrineRoleRepository implements RoleRepository
                 r.revision = :revision, r.permissionIds = :permission_ids WHERE r.id = :id
             DQL;
         try {
-            $this->rows->mutate($dql, array_intersect_key($after, $mutable + ['id' => true]));
+            $this->manager->createQuery($dql)
+                ->setParameters(array_intersect_key($after, $mutable + ['id' => true]))->execute();
         } catch (UniqueConstraintViolationException) {
             return false;
         }
@@ -207,9 +208,9 @@ final readonly class DoctrineRoleRepository implements RoleRepository
             return false;
         }
 
-        $this->rows->mutate('DELETE FROM '.RoleRecord::class.' r WHERE r.id = :id', [
+        $this->manager->createQuery('DELETE FROM '.RoleRecord::class.' r WHERE r.id = :id')->setParameters([
             'id' => $role->getId()->toString()
-        ]);
+        ])->execute();
 
         return true;
     }
@@ -291,7 +292,7 @@ final readonly class DoctrineRoleRepository implements RoleRepository
      */
     private function find(string $condition, string $key): ?Role
     {
-        $row = $this->rows->fetch(RoleRecord::class, $condition, $key)[0] ?? null;
+        $row = $this->fetch($condition, $key)[0] ?? null;
 
         return $row === null ? null : self::hydrate($row);
     }

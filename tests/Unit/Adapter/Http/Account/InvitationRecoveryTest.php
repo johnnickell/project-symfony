@@ -5,11 +5,17 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Adapter\Http\Account;
 
 use App\Adapter\Http\Account\AccountAdministrationCommit;
-use App\Adapter\Http\Action\Api\ReadInvitationStatusAction;
-use App\Adapter\Http\Action\Api\RecoverInvitationAction;
+use App\Adapter\Http\Account\InvitationRecovery;
+use App\Adapter\Http\Action\Api\Invitation\CorrectInvitationEmailAction;
+use App\Adapter\Http\Action\Api\Invitation\ReadInvitationStatusAction;
+use App\Adapter\Http\Action\Api\Invitation\ResendInvitationAction;
+use App\Adapter\Http\Action\Api\Invitation\RetryInvitationAction;
 use App\Adapter\Http\Input\Account\AccountAuthInput;
-use App\Adapter\Http\Responder\Api\InvitationStatusResponder;
-use App\Adapter\Http\Responder\Api\SessionResponder;
+use App\Adapter\Http\Responder\Api\Invitation\CorrectInvitationEmailResponder;
+use App\Adapter\Http\Responder\Api\Invitation\InvitationStatusResponder;
+use App\Adapter\Http\Responder\Api\Invitation\ResendInvitationResponder;
+use App\Adapter\Http\Responder\Api\Invitation\RetryInvitationResponder;
+use App\Adapter\Http\Response\AccountResponse;
 use App\Adapter\Http\Security\Account\AccountAuthAttempts;
 use App\Adapter\Http\Security\Account\AccountCookies;
 use App\Adapter\Http\Security\Account\CookieMutationAdmission;
@@ -18,6 +24,9 @@ use App\Adapter\Persistence\Account\DbalAccountAuthAttempts;
 use App\Adapter\Persistence\Account\DbalCatalog;
 use App\Adapter\Persistence\Account\DbalFirstAdminProgress;
 use App\Adapter\Persistence\Account\GuardedAccountCommit;
+use App\Adapter\Persistence\Repository\Account\DoctrineRefreshSessionRepository;
+use App\Adapter\Persistence\Repository\Account\DoctrineUserRepository;
+use App\Adapter\Persistence\Repository\BaseRepository;
 use App\Tests\Unit\Adapter\Persistence\Account\MappedAccountRows;
 use ArrayObject;
 use Closure;
@@ -67,8 +76,17 @@ use Symfony\Component\HttpFoundation\Request;
 #[CoversClass(InvitationStatusResponder::class)]
 #[CoversClass(ProtectedAccountAccess::class)]
 #[CoversClass(ReadInvitationStatusAction::class)]
-#[CoversClass(RecoverInvitationAction::class)]
-#[CoversClass(SessionResponder::class)]
+#[CoversClass(InvitationRecovery::class)]
+#[CoversClass(RetryInvitationAction::class)]
+#[CoversClass(ResendInvitationAction::class)]
+#[CoversClass(CorrectInvitationEmailAction::class)]
+#[CoversClass(RetryInvitationResponder::class)]
+#[CoversClass(ResendInvitationResponder::class)]
+#[CoversClass(CorrectInvitationEmailResponder::class)]
+#[CoversClass(AccountResponse::class)]
+#[CoversClass(BaseRepository::class)]
+#[CoversClass(DoctrineUserRepository::class)]
+#[CoversClass(DoctrineRefreshSessionRepository::class)]
 final class InvitationRecoveryTest extends TestCase
 {
     use MappedAccountRows;
@@ -143,21 +161,22 @@ final class InvitationRecoveryTest extends TestCase
         $users = $this->createStub(UserRepository::class);
         $users->method('getById')->willReturn($target);
         $bootstrap = $this->createStub(Connection::class);
-        $bootstrap->method('fetchOne')->willReturn(1, false, false, false, false, false, false, false, 1);
+        $reservationReads = [1, false, false, false, false, false, false, false, 1, false, false, false, false];
+        $bootstrap->method('fetchOne')->willReturn(...$reservationReads);
         $guard = $this->guard();
         $access = $this->access('MANAGE_USER_INVITATIONS');
         $commands = $this->createMock(CommandBus::class);
         $seen = [];
-        $commands->expects($this->exactly(4))->method('execute')->willReturnCallback(
+        $commands->expects($this->exactly(6))->method('execute')->willReturnCallback(
             static function (Command $command) use (&$seen, $guard): void {
                 $guard->commitTransactional(static function () use (&$seen, $command): void {
                     $seen[] = $command;
                 });
-                if ($command instanceof RetryInvitationDelivery) {
+                if ($command instanceof RetryInvitationDelivery && count($seen) === 1) {
                     throw new EventDispatchFailed([]);
                 }
 
-                if ($command instanceof ResendInvitationDelivery) {
+                if ($command instanceof ResendInvitationDelivery && count($seen) === 2) {
                     throw new ResourceNotFound('private');
                 }
             }
@@ -165,15 +184,20 @@ final class InvitationRecoveryTest extends TestCase
         $clock = $this->clock();
         $transport = $this->transport();
         $attempts = $this->attempts($clock);
-        $action = new RecoverInvitationAction(
-            $transport,
-            new AccountAuthInput($transport, $attempts, $clock),
-            $access,
+        $recovery = new InvitationRecovery(
             $attempts,
             $users,
             new DbalFirstAdminProgress($bootstrap, $users),
-            $this->commit($access, $guard, $commands),
-            $this->responder()
+            $this->commit($access, $guard, $commands)
+        );
+        $responses = $this->responder();
+        $retry = new RetryInvitationAction($transport, $access, $recovery, new RetryInvitationResponder($responses));
+        $resend = new ResendInvitationAction($transport, $access, $recovery, new ResendInvitationResponder($responses));
+        $correct = new CorrectInvitationEmailAction(
+            new AccountAuthInput($transport, $attempts, $clock),
+            $access,
+            $recovery,
+            new CorrectInvitationEmailResponder($responses)
         );
         $post = Request::create(self::ORIGIN, 'POST', server: ['HTTP_ORIGIN' => self::ORIGIN]);
         $post->headers->remove('Content-Type');
@@ -182,13 +206,13 @@ final class InvitationRecoveryTest extends TestCase
             'HTTP_ORIGIN' => self::ORIGIN, 'CONTENT_TYPE' => 'application/json'
         ], content: $body);
         $extra = Request::create(self::ORIGIN, 'POST', server: ['HTTP_ORIGIN' => self::ORIGIN], content: '{}');
-        self::assertSame(400, $action->handle($extra, $id, 'retry')->getStatusCode());
-        self::assertSame(403, $action->handle($post, $id, 'retry')->getStatusCode());
-        self::assertSame(400, $action->handle($patch('{"email":false}'), $id, 'email')->getStatusCode());
-        self::assertSame(400, $action->handle($patch('{"email":"not an address"}'), $id, 'email')->getStatusCode());
-        self::assertSame(503, $action->handle($post, $id, 'retry')->getStatusCode());
-        self::assertSame(409, $action->handle($post, $id, 'resend')->getStatusCode());
-        $recovered = $action->handle($patch('{"email":"Updated@example.test"}'), $id, 'email');
+        self::assertSame(400, $retry->handle($extra, $id)->getStatusCode());
+        self::assertSame(403, $retry->handle($post, $id)->getStatusCode());
+        self::assertSame(400, $correct->handle($patch('{"email":false}'), $id)->getStatusCode());
+        self::assertSame(400, $correct->handle($patch('{"email":"not an address"}'), $id)->getStatusCode());
+        self::assertSame(503, $retry->handle($post, $id)->getStatusCode());
+        self::assertSame(409, $resend->handle($post, $id)->getStatusCode());
+        $recovered = $correct->handle($patch('{"email":"Updated@example.test"}'), $id);
         self::assertSame(200, $recovered->getStatusCode());
         self::assertSame('{"status":"success","data":null}', $recovered->getContent());
         self::assertInstanceOf(RetryInvitationDelivery::class, $seen[0]);
@@ -196,9 +220,14 @@ final class InvitationRecoveryTest extends TestCase
         self::assertInstanceOf(CorrectPendingInvitation::class, $seen[2]);
         self::assertSame($id, $seen[2]->getUserId()->toString());
         self::assertSame('updated@example.test', $seen[2]->getEmail()->toString());
-        $reservedAtCommit = $action->handle($post, $id, 'retry');
+        $reservedAtCommit = $retry->handle($post, $id);
         self::assertSame(403, $reservedAtCommit->getStatusCode(), 'Recheck bootstrap under the lock.');
         self::assertCount(3, $seen);
+
+        self::assertSame(200, $retry->handle($post, $id)->getStatusCode());
+        self::assertSame(200, $resend->handle($post, $id)->getStatusCode());
+        self::assertInstanceOf(RetryInvitationDelivery::class, $seen[3]);
+        self::assertInstanceOf(ResendInvitationDelivery::class, $seen[4]);
     }
 
     /**
@@ -236,15 +265,20 @@ final class InvitationRecoveryTest extends TestCase
         $clock = $this->clock();
         $transport = $this->transport();
         $attempts = $this->attempts($clock);
-        $action = new RecoverInvitationAction(
-            $transport,
-            new AccountAuthInput($transport, $attempts, $clock),
-            $access,
+        $recovery = new InvitationRecovery(
             $attempts,
             $users,
             new DbalFirstAdminProgress($bootstrap, $users),
-            $this->commit($access, $guard, $commands),
-            $this->responder()
+            $this->commit($access, $guard, $commands)
+        );
+        $responses = $this->responder();
+        $retry = new RetryInvitationAction($transport, $access, $recovery, new RetryInvitationResponder($responses));
+        $resend = new ResendInvitationAction($transport, $access, $recovery, new ResendInvitationResponder($responses));
+        $correct = new CorrectInvitationEmailAction(
+            new AccountAuthInput($transport, $attempts, $clock),
+            $access,
+            $recovery,
+            new CorrectInvitationEmailResponder($responses)
         );
         $post = Request::create(self::ORIGIN, 'POST', server: ['HTTP_ORIGIN' => self::ORIGIN]);
         $post->headers->remove('Content-Type');
@@ -252,10 +286,10 @@ final class InvitationRecoveryTest extends TestCase
         $patch = Request::create(self::ORIGIN, 'PATCH', server: [
             'HTTP_ORIGIN' => self::ORIGIN, 'CONTENT_TYPE' => 'application/json'
         ], content: '{"email":"updated@example.test"}');
-        foreach (['retry', 'resend', 'email'] as $operation) {
+        foreach (['retry' => $retry, 'resend' => $resend, 'email' => $correct] as $operation => $action) {
             $state['atCommit'] = false;
             $request = $operation === 'email' ? $patch : $post;
-            $result = $action->handle($request, $target->getId()->toString(), $operation);
+            $result = $action->handle($request, $target->getId()->toString());
             self::assertTrue($state['atCommit'], 'The already-admitted operation must reach the transaction boundary.');
             self::assertSame(403, $result->getStatusCode(), $operation);
             self::assertSame([], $writes, 'No User, grant, delivery or audit work may run inside the transaction.');
@@ -274,7 +308,9 @@ final class InvitationRecoveryTest extends TestCase
         $db->method('isTransactionActive')->willReturn(true);
         $db->method('fetchOne')->willReturn('present');
 
-        return new AccountAdministrationCommit($db, $this->mappedIdLocks($db), $access, $guard, $commands);
+        [$lockUser, $lockSession] = $this->mappedIdLocks($db);
+
+        return new AccountAdministrationCommit($db, $lockUser, $lockSession, $access, $guard, $commands);
     }
 
     /**
@@ -351,8 +387,8 @@ final class InvitationRecoveryTest extends TestCase
     /**
      * Builds the safe response mapper
      */
-    private function responder(): SessionResponder
+    private function responder(): AccountResponse
     {
-        return new SessionResponder(new AccountCookies(), $this->clock(), new SafeHttpErrorPolicy());
+        return new AccountResponse(new AccountCookies(), $this->clock(), new SafeHttpErrorPolicy());
     }
 }

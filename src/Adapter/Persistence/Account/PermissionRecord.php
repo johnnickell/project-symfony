@@ -13,10 +13,10 @@ use DateTimeImmutable;
  */
 final class PermissionRecord
 {
-    public string $id;
-    public string $name;
-    public bool $managed;
-    public string $tier;
-    public DateTimeImmutable $createdAt;
-    public DateTimeImmutable $updatedAt;
+    private string $id;
+    private string $name;
+    private bool $managed;
+    private string $tier;
+    private DateTimeImmutable $createdAt;
+    private DateTimeImmutable $updatedAt;
 }

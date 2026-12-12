@@ -7,44 +7,32 @@ namespace App\Adapter\Persistence\Account;
 use DateTimeImmutable;
 use DateTimeZone;
 use Fight\AccessControl\Domain\AccessControl\PasswordResetGrant\PasswordResetGrant;
-use Fight\AccessControl\Domain\AccessControl\PasswordResetGrant\PasswordResetGrantId;
 use Fight\AccessControl\Domain\AccessControl\User\RecoveryAuthority;
-use SensitiveParameter;
 
 /**
  * Class StoredPasswordResetGrant
  *
- * Maps complete reset generations without retaining plaintext credentials.
- *
- * @phpstan-import-type DeliveryRow from StoredPasswordResetDelivery
- * @phpstan-type GrantRow DeliveryRow&array{
- *     id: string, credential_hash: string, authentication_version: int|numeric-string,
- *     canonical_revision: int|numeric-string, consumed_at: ?string, revoked_at: ?string,
- *     revision: int|numeric-string, ...
- * }
+ * Serializes reset state and invokes the package constructor checks that ORM hydration bypasses.
+ * This class is not mapped and is never returned to callers.
  */
 final class StoredPasswordResetGrant extends PasswordResetGrant
 {
     /**
-     * Restores a generation with both persisted authority counters
-     *
-     * @phpstan-param GrantRow $row
+     * Checks the installed package's invariants without copying their rules
      */
-    public static function fromRow(#[SensitiveParameter] array $row): self
+    public static function assertValid(PasswordResetGrant $grant): void
     {
-        $utc = new DateTimeZone('UTC');
-        $delivery = StoredPasswordResetDelivery::fromRow($row);
-
-        return new self(
-            PasswordResetGrantId::fromString($row['id']),
-            $delivery->getUserId(),
-            $row['credential_hash'],
-            $delivery->getExpiresAt(),
-            $delivery,
-            new RecoveryAuthority((int) $row['authentication_version'], (int) $row['canonical_revision']),
-            $row['consumed_at'] === null ? null : new DateTimeImmutable($row['consumed_at'], $utc),
-            $row['revoked_at'] === null ? null : new DateTimeImmutable($row['revoked_at'], $utc),
-            (int) $row['revision']
+        $authority = $grant->getAuthority();
+        new self(
+            $grant->getId(),
+            $grant->getUserId(),
+            $grant->getCredentialHash(),
+            $grant->getExpiresAt(),
+            $grant->getDelivery(),
+            new RecoveryAuthority($authority->getAuthenticationVersion(), $authority->getCanonicalEmailRevision()),
+            $grant->getConsumedAt(),
+            $grant->getRevokedAt(),
+            $grant->getRevision()
         );
     }
 

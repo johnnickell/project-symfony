@@ -4,14 +4,15 @@ declare(strict_types=1);
 
 namespace App\Adapter\Persistence\Repository\Account;
 
-use App\Adapter\Persistence\Account\AccountRows;
 use App\Adapter\Persistence\Account\RefreshDigestRecord;
 use App\Adapter\Persistence\Account\RefreshSessionRecord;
 use App\Adapter\Persistence\Account\StoredRefreshSession;
+use App\Adapter\Persistence\Repository\BaseRepository;
 use DateTimeImmutable;
 use DateTimeZone;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
+use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\QueryBuilder;
 use Fight\AccessControl\Domain\AccessControl\RefreshSession\RefreshCredential;
 use Fight\AccessControl\Domain\AccessControl\RefreshSession\RefreshSession;
@@ -29,13 +30,22 @@ use LogicException;
  *
  * @phpstan-import-type SessionRow from StoredRefreshSession
  */
-final readonly class DoctrineRefreshSessionRepository implements RefreshSessionRepository
+final readonly class DoctrineRefreshSessionRepository extends BaseRepository implements RefreshSessionRepository
 {
     /**
      * Constructs DoctrineRefreshSessionRepository
      */
-    public function __construct(private Connection $connection, private AccountRows $rows)
+    public function __construct(private Connection $connection, EntityManagerInterface $manager)
     {
+        parent::__construct($manager, RefreshSessionRecord::class);
+    }
+
+    /**
+     * Acquires a lock on the refresh-session identity inside the owning transaction
+     */
+    public function lock(RefreshSessionId $id): bool
+    {
+        return $this->lockId($id->toString());
     }
 
     /**
@@ -61,7 +71,7 @@ final readonly class DoctrineRefreshSessionRepository implements RefreshSessionR
     public function getById(RefreshSessionId $id): ?RefreshSession
     {
         // The account database uses READ COMMITTED; a retry sees the winner without taking a session-before-User lock.
-        $row = $this->rows->fetch(RefreshSessionRecord::class, 'r.id = :value', $id->toString())[0] ?? null;
+        $row = $this->fetch('r.id = :value', $id->toString())[0] ?? null;
 
         return $row === null ? null : self::hydrate($row);
     }
@@ -71,8 +81,7 @@ final readonly class DoctrineRefreshSessionRepository implements RefreshSessionR
      */
     public function getByUserId(UserId $userId, DateTimeImmutable $at, Pagination $pagination): ResultSet
     {
-        return $this->rows->page(
-            RefreshSessionRecord::class,
+        return $this->page(
             $this->activeSessions($userId, $at),
             $pagination,
             ['createdAt' => 'ASC', 'id' => 'ASC'],
@@ -88,8 +97,7 @@ final readonly class DoctrineRefreshSessionRepository implements RefreshSessionR
     {
         $this->requireTransaction();
         /** @var list<SessionRow> $rows */
-        $rows = $this->rows->project(
-            RefreshSessionRecord::class,
+        $rows = $this->project(
             $this->activeSessions($userId, $at)->orderBy('r.id'),
             forUpdate: true
         );
@@ -120,8 +128,7 @@ final readonly class DoctrineRefreshSessionRepository implements RefreshSessionR
     {
         $this->requireTransaction();
         /** @var SessionRow|null $row */
-        $row = $this->rows->fetch(
-            RefreshSessionRecord::class,
+        $row = $this->fetch(
             'r.id = :value',
             $expected->getId()->toString(),
             forUpdate: true
@@ -146,16 +153,16 @@ final readonly class DoctrineRefreshSessionRepository implements RefreshSessionR
         }
 
         $record = RefreshSessionRecord::class;
-        $this->rows->mutate(<<<DQL
+        $this->manager->createQuery(<<<DQL
             UPDATE $record r SET r.userId = :user_id, r.credentialDigest = :credential_digest,
                 r.createdAt = :created_at, r.lastActivityAt = :last_activity_at, r.idleExpiresAt = :idle_expires_at,
                 r.absoluteExpiresAt = :absolute_expires_at, r.authenticationVersion = :authentication_version,
                 r.remembered = :remembered, r.revision = :revision, r.revoked = :revoked,
                 r.usedDigests = :used_digests WHERE r.id = :id
-            DQL, self::state($replacement) + [
+            DQL)->setParameters(self::state($replacement) + [
                 'used_digests' => json_encode($history, JSON_THROW_ON_ERROR),
                 'id'           => $expected->getId()->toString()
-            ]);
+            ])->execute();
 
         return true;
     }
@@ -233,7 +240,7 @@ final readonly class DoctrineRefreshSessionRepository implements RefreshSessionR
      */
     private function activeSessions(UserId $userId, DateTimeImmutable $at): QueryBuilder
     {
-        return $this->rows->query(RefreshSessionRecord::class)
+        return $this->createQueryBuilder()
             ->where('r.userId = :owner AND r.revoked = 0 AND r.idleExpiresAt > :at AND r.absoluteExpiresAt > :at')
             ->setParameter('owner', $userId->toString())->setParameter('at', self::timestamp($at));
     }
@@ -256,11 +263,11 @@ final readonly class DoctrineRefreshSessionRepository implements RefreshSessionR
      */
     private function findByDigest(RefreshCredential $credential, string $comparison): ?RefreshSession
     {
-        $query = $this->rows->query(RefreshSessionRecord::class)
+        $query = $this->createQueryBuilder()
             ->innerJoin(RefreshDigestRecord::class, 'd', 'ON', 'r.id = d.sessionId')
             ->where('d.digest = :digest AND r.credentialDigest '.$comparison.' d.digest')
             ->setParameter('digest', $credential->digest());
-        $row = $this->rows->project(RefreshSessionRecord::class, $query)[0] ?? null;
+        $row = $this->project($query)[0] ?? null;
 
         return $row === null ? null : self::hydrate($row);
     }

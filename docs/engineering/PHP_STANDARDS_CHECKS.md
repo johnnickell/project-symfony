@@ -18,7 +18,7 @@ passing phases just to report them again.
 | Fight formatting | `./bin/exec php vendor/bin/phpcs` applies the installed Fight Common rules through [`phpcs.xml`](../../phpcs.xml): `src/` and `tests/`, excluding `tests/Fixture/` and runtime output; vendor code supplies the rules, not scan targets. Exit zero means no blocking diagnostics in that scope; nonzero reports violations or a tool failure. It is **not** a whole-repository pass. For an observable violation and control, use the read-only stdin probe below. |
 | Dependency direction | `./bin/exec php vendor/bin/deptrac --fail-on-uncovered --report-uncovered --report-skipped` and `./bin/exec php vendor/bin/deptrac debug:unassigned --no-cache` use [`deptrac.php`](../../deptrac.php). The first must exit zero with no violations or uncovered dependencies and the second must list no unassigned owned classes. Inputs are class dependencies in `src/`, not configuration, tests, vendor source internals or free-function calls. Read the collectors and rules to check the package roles that are actually enforced; inspect namespace shape, helper imports and composition separately. |
 | Unit-only coverage | Fresh application execution writes `var/reports/coverage/unit/clover.xml` from Unit only, with Xdebug, coverage metadata and unexecuted source included. Normal `./bin/build` always validates planning freshly. If it prints `Application gate reused: <receipt path>` and exits zero, cite that original receipt and its retained Clover; no suites ran and Clover was not rewritten. If it prints `Build cache miss: <reason>`, check the new run's result; a failed run does not qualify. Do not rerun a qualifying hit just to regenerate Clover. Use `./bin/build --force` when deliberately fresh application execution is needed. See [build cache evidence](LOCAL_TOOLING.md#two-caches-with-different-lifetimes). [`phpunit.xml.dist`](../../phpunit.xml.dist) includes `src/` excluding only `src/Adapter/Kernel.php`; config, scripts, vendor and generated output are outside that denominator. `./bin/coverage` checks the existing artifact without running tests. It requires exact equality of project covered/total statements and rejects production coverage-ignore directives and missing, malformed or contradictory evidence. For per-class review, inspect the Clover `file/class/metrics` covered/total statement counts (group by file and class); inspect executable `line` entries of type `stmt` for zero hits. These are Xdebug/PHPUnit's Clover measures, not separate line/branch gates. A zero-hit executable line, missing expected class data, or unconfirmed report provenance must be explained, not counted as a pass. |
-| HTTP contract | Match the `Route` and `OpenApiOperation` attributes on the Action to its actual input checks and the Responder's `OpenApiResponse`. From the prepared [local account environment](LOCAL_ACCOUNT.md), `./bin/exec php scripts/account-openapi.php` should emit OpenAPI 3.1 JSON. The exporter combines Symfony routes, those declarations and released schemas. It rejects missing or unmatched declarations, inconsistent bearer metadata and mismatches between static `RequiresPermission` and `IsGranted` declarations. It does not exercise live admission, HTML or Console; verify actual responses separately. |
+| HTTP contract | Match the `Route` and `OpenApiOperation` attributes on the Action to its actual input checks and the Responder's `OpenApiResponse`. From the prepared [local account environment](LOCAL_ACCOUNT.md), `./bin/exec php scripts/account-openapi.php` should emit OpenAPI 3.1 JSON. The exporter combines Symfony routes, those declarations and released schemas. It rejects missing or unmatched declarations and inconsistent bearer metadata. Summaries with `%permissions%` use the owning Action's enforced `IsGranted` attributes. It does not exercise live admission, HTML or Console; verify actual responses separately. |
 
 ### Read-only formatter probe
 
@@ -27,7 +27,7 @@ onto its signature line, then send the original as a control. Python changes onl
 `--stdin-path` tells PHPCS which file the input represents. Neither command modifies source or creates a fixture.
 
 ```bash
-file=src/Adapter/Http/Responder/Api/AccountSessionListResponder.php
+file=src/Adapter/Http/Response/SessionPageResponse.php
 (
     set -o pipefail
     python3 - "$file" <<'PY' | ./bin/exec php vendor/bin/phpcs --stdin-path="$file" -
@@ -56,31 +56,18 @@ git status --porcelain=v1
 
 ### An ordinary protected read: list sessions
 
-- **Aligned — entry, injection and ownership.** [`ListAccountSessionsAction::handle()`](../../src/Adapter/Http/Action/Api/ListAccountSessionsAction.php)
-  declares `account_own_sessions` and `account_other_sessions` for `GET /api/v1/me/sessions` and
-  `GET /api/v1/users/{userId}/sessions`. [`config/routes.php`](../../config/routes.php) imports them only in `local`.
-  [`config/account.php`](../../config/account.php) wires the capability with
-  Symfony constructor injection. Read `handle()` and `pagination()`: they check transport, bind the current
-  principal, validate target ID and bounded query input, then fetch `ListActiveSessions` once through the injected
-  `QueryBus`. There is no create ID for a read. The package owns the query and session View; the
-  [`AccountSessionListResponder::respond()`](../../src/Adapter/Http/Responder/Api/AccountSessionListResponder.php)
-  method maps safe records and sets the cache policy without fetching missing data. See
-  [`ProtectedSessionsTest`](../../tests/Unit/Adapter/Http/Account/ProtectedSessionsTest.php) for bounded output,
-  distinct read permissions and rejected inputs. No separate MCP entry is in this slice.
-- **Scoped exception — permission declaration.** The Action uses Symfony `IsGranted` and its permission voter,
-  not literal `RequiresPermission`. The selected permission differs for self-service and administrative reads;
-  the Action checks it before fetching. Follow the firewall wiring in
-  [`config/packages/local/security.php`](../../config/packages/local/security.php) and the Action's
-  `ProtectedAccountAccess` collaborator. Preserve both the framework declaration and live authority checks;
-  swapping in an attribute without an enforcing listener is not a migration.
-- **Aligned — OpenAPI location.** The Action declares bearer and query metadata for each route. The Responder
-  declares its `SessionPage` envelope and supported outcomes. Static permission declarations on other Actions
-  use `RequiresPermission` for exporter-checked intent and retain Symfony `IsGranted` for runtime enforcement.
-  Do not stack static permissions on the session Action: its two routes select different permissions at runtime.
-- **Gap — Fight Common input attributes.** The installed Symfony `Validation` listener reads the query or
-  form bag at `kernel.controller`, before the Action's checks and before Symfony's `IsGranted` listener. It does
-  not consume the provider's explicit source attributes or the admitted raw account JSON. The account input
-  code retains its own source and order. Do not add attributes that validate a different input or run too early.
+- **Aligned — entry, injection and ownership.** [`ListOwnSessionsAction`](../../src/Adapter/Http/Action/Api/Session/ListOwnSessionsAction.php)
+  owns `GET /api/v1/me/sessions`; [`ListUserSessionsAction`](../../src/Adapter/Http/Action/Api/Session/ListUserSessionsAction.php)
+  owns `GET /api/v1/users/{userId}/sessions`. Symfony imports them only in `local`. They check transport and current
+  authority, validate the target and bounded query input, and dispatch one package query. Each has a dedicated
+  Responder; shared formatting does not fetch missing data. See [`ProtectedSessionsTest`](../../tests/Unit/Adapter/Http/Account/ProtectedSessionsTest.php).
+- **Aligned — permission and export.** Each Action declares the exact `IsGranted` permission. The private export
+  reads those attributes; the Action still checks live authority before dispatch. The Responder documents the
+  safe `SessionPage` envelope and supported outcomes.
+- **Scoped input validation.** Account Actions with `#[JsonBody]` use Fight Common `#[Validation]` rules after
+  checking the operation's authority and reading the bounded original JSON object. The package subscriber for
+  parsed inputs is not registered in `local`. Raw query parsing, credential input and exact closed-field
+  checks retain their own rules where the attribute path does not enforce them.
 
 ### First administrator: a confirmed local console exception
 
@@ -107,8 +94,8 @@ git status --porcelain=v1
 
 ### Preserve sign-in and the web/console split
 
-Follow the `account_login` POST route to [`LoginAction::handle()`](../../src/Adapter/Http/Action/Api/LoginAction.php)
-and [`SessionResponder::respond()`](../../src/Adapter/Http/Responder/Api/SessionResponder.php). Sign-in uses the package's
+Follow the `account_login` POST route to [`LoginAction::handle()`](../../src/Adapter/Http/Action/Api/Auth/LoginAction.php)
+and [`AccountResponse::respond()`](../../src/Adapter/Http/Response/AccountResponse.php). Sign-in uses the package's
 public `UserAuthentication` capability after the Action's cookie and input admission, not an invented command
 or a bearer permission the caller cannot yet have. [`AccountSessionActionsTest`](../../tests/Unit/Adapter/Http/Account/AccountSessionActionsTest.php)
 checks the committed session response; the gate does not prove a live browser sign-in. Do not move account JSON

@@ -6,9 +6,11 @@ namespace Symfony\Component\Routing\Loader\Configurator;
 
 use App\Adapter\Http\Action\Web\HomeAction;
 use App\Adapter\Http\Action\Web\HomeProfilerPanelAction;
+use App\Adapter\Http\Action\Web\WorkspaceShellAction;
 
 return static function (RoutingConfigurator $routes): void {
     $routes->import(HomeAction::class, 'attribute');
+    $routes->import(WorkspaceShellAction::class, 'attribute');
 
     if ($routes->env() === 'test') {
         $routes->import('../tests/Fixture/Http/routes.php');

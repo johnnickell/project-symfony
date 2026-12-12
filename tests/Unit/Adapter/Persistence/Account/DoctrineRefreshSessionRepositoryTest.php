@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Adapter\Persistence\Account;
 
-use App\Adapter\Persistence\Account\AccountRows;
 use App\Adapter\Persistence\Account\StoredRefreshSession;
 use App\Adapter\Persistence\Repository\Account\DoctrineRefreshSessionRepository;
+use App\Adapter\Persistence\Repository\BaseRepository;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
@@ -29,7 +29,7 @@ use PHPUnit\Framework\TestCase;
  */
 #[CoversClass(DoctrineRefreshSessionRepository::class)]
 #[CoversClass(StoredRefreshSession::class)]
-#[UsesClass(AccountRows::class)]
+#[UsesClass(BaseRepository::class)]
 final class DoctrineRefreshSessionRepositoryTest extends TestCase
 {
     use MappedAccountRows;
@@ -276,7 +276,7 @@ final class DoctrineRefreshSessionRepositoryTest extends TestCase
      */
     private function repository(Connection&Stub $connection): DoctrineRefreshSessionRepository
     {
-        return new DoctrineRefreshSessionRepository($connection, $this->mappedRows($connection));
+        return new DoctrineRefreshSessionRepository($connection, $this->mappedManager($connection));
     }
 
     /**

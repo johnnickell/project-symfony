@@ -30,7 +30,7 @@ final readonly class AccountCatalogReferences
     /**
      * Resolves each referenced Role once per response and fails closed on incomplete presentation
      *
-     * @param iterable<UserView|RoleView|PermissionView> $records
+     * @phpstan-param iterable<UserView> $records
      *
      * @return array<string, RoleView>
      */
@@ -39,10 +39,6 @@ final readonly class AccountCatalogReferences
         $roles = [];
         $names = [];
         foreach ($records as $record) {
-            if (!$record instanceof UserView) {
-                continue;
-            }
-
             foreach ($record->getRoleIds() as $id) {
                 $key = $id->toString();
                 if (isset($roles[$key])) {

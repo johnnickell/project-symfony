@@ -4,13 +4,16 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Adapter\Persistence\Account;
 
-use App\Adapter\Persistence\Account\AccountRows;
 use App\Adapter\Persistence\Account\CanonicalEmail;
-use App\Adapter\Persistence\Account\GrantDeliveryRows;
-use App\Adapter\Persistence\Account\StoredActivationDelivery;
+use App\Adapter\Persistence\Account\GrantGeneration;
+use App\Adapter\Persistence\Account\GrantMapping;
 use App\Adapter\Persistence\Account\StoredActivationGrant;
 use App\Adapter\Persistence\Account\StoredUser;
 use App\Adapter\Persistence\Repository\Account\DoctrineActivationGrantRepository;
+use App\Adapter\Persistence\Repository\Account\DoctrineGrantRepository;
+use App\Adapter\Persistence\Repository\Account\DoctrineUserRepository;
+use App\Adapter\Persistence\Repository\BaseRepository;
+use App\Adapter\Persistence\Type\GrantValueType;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
@@ -40,11 +43,14 @@ use ValueError;
  */
 #[CoversClass(DoctrineActivationGrantRepository::class)]
 #[CoversClass(StoredActivationGrant::class)]
-#[CoversClass(StoredActivationDelivery::class)]
 #[CoversClass(CanonicalEmail::class)]
-#[CoversClass(GrantDeliveryRows::class)]
+#[CoversClass(GrantGeneration::class)]
+#[CoversClass(GrantMapping::class)]
+#[CoversClass(GrantValueType::class)]
+#[CoversClass(DoctrineGrantRepository::class)]
+#[UsesClass(BaseRepository::class)]
+#[UsesClass(DoctrineUserRepository::class)]
 #[UsesClass(StoredUser::class)]
-#[UsesClass(AccountRows::class)]
 final class DoctrineActivationGrantRepositoryTest extends TestCase
 {
     use MappedAccountRows;
@@ -54,9 +60,7 @@ final class DoctrineActivationGrantRepositoryTest extends TestCase
      */
     private function repository(Connection&Stub $connection): DoctrineActivationGrantRepository
     {
-        $rows = $this->mappedRows($connection);
-
-        return new DoctrineActivationGrantRepository($connection, $rows, new GrantDeliveryRows($rows));
+        return new DoctrineActivationGrantRepository($this->mappedManager($connection, grants: true));
     }
 
     /**
@@ -97,8 +101,13 @@ final class DoctrineActivationGrantRepositoryTest extends TestCase
      */
     public function testUnsupportedOriginFailsClosed(): void
     {
+        $grant = self::issue(self::user());
+        $connection = $this->createStub(Connection::class);
+        $connection->method('executeQuery')->willReturnCallback(
+            $this->projectionSequence(['origin' => 'unknown'] + StoredActivationGrant::state($grant))
+        );
         $this->expectException(ValueError::class);
-        self::alter(self::issue(self::user()), ['origin' => 'unknown']);
+        $this->repository($connection)->getById($grant->getId());
     }
 
     /**
@@ -276,18 +285,7 @@ final class DoctrineActivationGrantRepositoryTest extends TestCase
         $connection->expects($this->once())->method('transactional')->willReturnCallback(
             static fn(callable $writes): mixed => $writes()
         );
-        $connection->expects($this->once())->method('executeStatement')->willReturnCallback(
-            static function (string $sql, array $parameters) use ($grant): int {
-                self::assertStringStartsWith('UPDATE account_activation ', $sql);
-                $fields = self::writtenColumns($sql, $parameters);
-                self::assertSame($grant->getId()->toString(), $fields['id']);
-                self::assertArrayNotHasKey('origin', $fields);
-                self::assertNull($fields['ciphertext']);
-                self::assertSame('2026-12-02 12:00:00.234567', $fields['revoked_at']);
-
-                return 1;
-            }
-        );
+        $this->expectTerminalWrites($connection, 'account_activation', $grant);
         $insert = $connection->expects($this->once())->method('insert');
         if ($collision) {
             $insert->willThrowException($this->createStub(UniqueConstraintViolationException::class));
@@ -325,7 +323,9 @@ final class DoctrineActivationGrantRepositoryTest extends TestCase
         bool $accepted
     ): void {
         $connection = $this->writer($owner, $stored);
-        $connection->expects($accepted ? $this->once() : $this->never())->method('executeStatement')->willReturn(1);
+        $connection->expects($accepted ? $this->once() : $this->never())->method('transactional')
+            ->willReturnCallback(static fn(callable $writes): mixed => $writes());
+        $connection->expects($accepted ? $this->exactly(2) : $this->never())->method('executeStatement')->willReturn(1);
         self::assertSame($accepted, $this->repository($connection)->replace($expected, $next));
     }
 
@@ -369,21 +369,27 @@ final class DoctrineActivationGrantRepositoryTest extends TestCase
         yield 'corrected owner cannot confirm old delivery' => [$corrected, $claim, $claim, $confirm, false];
         yield 'terminal cannot transition' => [$user, $revoked, $revoked, $claim, false];
         yield 'wrong predecessor origin' => [
-            $user, $grant, self::alter($grant, ['origin' => 'registration']), $claim, false
+            $user, $grant, GrantFixture::alter($grant, ['origin' => ActivationOrigin::REGISTRATION]), $claim, false
         ];
         yield 'wrong successor origin' => [
-            $user, $grant, $grant, self::alter($claim, ['origin' => 'registration']), false
+            $user, $grant, $grant, GrantFixture::alter($claim, ['origin' => ActivationOrigin::REGISTRATION]), false
         ];
         yield 'stale claim' => [$user, $claim, $grant, $claim, false];
+        $late = GrantFixture::alter($confirm->getDelivery(), ['lastOutcomeAt' => $at->modify('+11 seconds')]);
         yield 'confirm beyond lease' => [
-            $user, $claim, $claim, self::alter($confirm, ['last_outcome_at' => '2026-12-02 12:00:11']), false
+            $user, $claim, $claim, GrantFixture::alter($confirm, ['delivery' => $late]), false
         ];
-        yield 'confirmation before claim' => [$user, $grant, $grant, self::alter($confirm, ['revision' => 1]), false];
+        yield 'confirmation before claim' => [
+            $user, $grant, $grant, GrantFixture::alter($confirm, ['revision' => 1]), false
+        ];
+        $invalidated = GrantFixture::alter($confirm->getDelivery(), [
+            'status' => CredentialDeliveryStatus::INVALIDATED
+        ]);
         yield 'invalidation without terminal authority' => [
-            $user, $claim, $claim, self::alter($confirm, ['status' => 'invalidated']), false
+            $user, $claim, $claim, GrantFixture::alter($confirm, ['delivery' => $invalidated]), false
         ];
         yield 'invented retry without failure' => [
-            $user, $grant, $grant, self::alter($grant, ['revision' => 1]), false
+            $user, $grant, $grant, GrantFixture::alter($grant, ['revision' => 1]), false
         ];
     }
 
@@ -430,17 +436,6 @@ final class DoctrineActivationGrantRepositoryTest extends TestCase
             $user->getEmail(),
             'synthetic ciphertext'
         );
-    }
-
-    /**
-     * Builds a controlled fabricated operand from an otherwise valid generation
-     *
-     * @param ActivationGrant                $grant     Original generation.
-     * @param array<string, int|string|null> $overrides Proposed changes.
-     */
-    private static function alter(ActivationGrant $grant, array $overrides): ActivationGrant
-    {
-        return StoredActivationGrant::fromRow($overrides + StoredActivationGrant::state($grant));
     }
 
     /**

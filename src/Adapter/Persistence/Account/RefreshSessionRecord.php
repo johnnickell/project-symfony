@@ -11,16 +11,16 @@ namespace App\Adapter\Persistence\Account;
  */
 final class RefreshSessionRecord
 {
-    public string $id;
-    public string $userId;
-    public string $credentialDigest;
-    public string $createdAt;
-    public string $lastActivityAt;
-    public string $idleExpiresAt;
-    public string $absoluteExpiresAt;
-    public int $authenticationVersion;
-    public int $remembered;
-    public int $revision;
-    public int $revoked;
-    public string $usedDigests;
+    private string $id;
+    private string $userId;
+    private string $credentialDigest;
+    private string $createdAt;
+    private string $lastActivityAt;
+    private string $idleExpiresAt;
+    private string $absoluteExpiresAt;
+    private int $authenticationVersion;
+    private int $remembered;
+    private int $revision;
+    private int $revoked;
+    private string $usedDigests;
 }

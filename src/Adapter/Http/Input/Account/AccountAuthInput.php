@@ -8,10 +8,15 @@ use App\Adapter\Http\Security\Account\AccountAuthAttempts;
 use App\Adapter\Http\Security\Account\CookieMutationAdmission;
 use Fight\AccessControl\Application\AccessControl\Timing\Service\Clock;
 use Fight\AccessControl\Domain\AccessControl\User\UserId;
+use Fight\Common\Application\Attribute\Validation;
 use Fight\Common\Application\Error\Exception\InvalidInput;
+use Fight\Common\Application\Validation\Exception\ValidationException;
+use Fight\Common\Application\Validation\ValidationService;
 use Fight\Common\Domain\Exception\DomainException;
 use Fight\Common\Domain\Value\Internet\EmailAddress;
 use JsonException;
+use LogicException;
+use ReflectionMethod;
 use SensitiveParameter;
 use stdClass;
 use Symfony\Component\HttpFoundation\Request;
@@ -42,7 +47,8 @@ final readonly class AccountAuthInput
     public function __construct(
         private CookieMutationAdmission $transport,
         private AccountAuthAttempts $attempts,
-        private Clock $clock
+        private Clock $clock,
+        private ValidationService $validation = new ValidationService()
     ) {
         $this->passwordChanges = new WeakMap();
     }
@@ -177,6 +183,36 @@ final readonly class AccountAuthInput
         $this->transport->assertJsonMutation($request, $method);
 
         return $this->decode($request, 4096);
+    }
+
+    /**
+     * Enforces the operation's declared rules against the original admitted JSON object
+     *
+     * @return array<string, mixed>
+     */
+    public function validatedMutation(#[SensitiveParameter] Request $request, string $method, string $operation): array
+    {
+        $input = get_object_vars($this->protectedMutation($request, $method));
+        $entry = ReflectionMethod::createFromMethodName($operation);
+        $rules = $entry->getAttributes(Validation::class)[0] ?? null;
+        if ($rules === null || $entry->getAttributes(JsonBody::class) === []) {
+            throw new LogicException('Declare raw JSON validation on '.$operation.'.');
+        }
+
+        // Numeric JSON property names become integer array keys; neither input contract accepts them.
+        foreach (array_keys($input) as $field) {
+            if (!is_string($field)) {
+                throw new InvalidInput();
+            }
+        }
+
+        try {
+            $this->validation->validate($input, $rules->newInstance()->rules());
+        } catch (ValidationException) {
+            throw new InvalidInput();
+        }
+
+        return $input;
     }
 
     /**

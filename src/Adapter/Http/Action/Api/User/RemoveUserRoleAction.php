@@ -1,0 +1,89 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Adapter\Http\Action\Api\User;
+
+use App\Adapter\Http\Account\UserAdministration;
+use App\Adapter\Http\Input\Account\AccountAuthInput;
+use App\Adapter\Http\Input\Account\JsonBody;
+use App\Adapter\Http\OpenApi\AccountWire;
+use App\Adapter\Http\Responder\Api\User\RemoveUserRoleResponder;
+use App\Adapter\Http\Security\Account\ProtectedAccountAccess;
+use Fight\AccessControl\Domain\AccessControl\Role\RoleId;
+use Fight\AccessControl\Domain\AccessControl\User\UserId;
+use Fight\Common\Application\Attribute\Validation;
+use Fight\Common\Application\Error\Exception\InvalidInput;
+use ProjectTooling\OpenApi\OpenApiOperation;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Security\Http\Attribute\IsGranted;
+use Throwable;
+
+/**
+ * Class RemoveUserRoleAction
+ *
+ * Admits one confirmed User role assignment or removal.
+ */
+final readonly class RemoveUserRoleAction
+{
+    private const string PERMISSION = 'MANAGE_USER_ROLES';
+
+    /**
+     * Constructs RemoveUserRoleAction
+     */
+    public function __construct(
+        private ProtectedAccountAccess $access,
+        private AccountAuthInput $input,
+        private UserAdministration $administration,
+        private RemoveUserRoleResponder $responder
+    ) {
+    }
+
+    /**
+     * Validates exact intent without accepting an actor or extra authority from the request
+     */
+    #[OpenApiOperation(
+        'account_user_role_delete',
+        'Remove an eligible assignment (%permissions%); managed Super Admin removal is unavailable.',
+        RemoveUserRoleResponder::class,
+        AccountWire::BEARER,
+        body: ['confirm' => AccountWire::CONFIRMED]
+    )]
+    #[IsGranted('PERMISSION_TO:'.self::PERMISSION)]
+    #[JsonBody]
+    #[Validation(rules: [['field' => 'confirm', 'label' => 'Confirmation', 'rules' => 'required']])]
+    #[Route(
+        '/api/v1/users/{userId}/roles/{roleId}',
+        name: 'account_user_role_delete',
+        methods: ['DELETE']
+    )]
+    public function handle(Request $request, string $userId, string $roleId): JsonResponse
+    {
+        try {
+            $actor = $this->access->requirePermission(self::PERMISSION);
+            $body = $this->input->validatedMutation($request, 'DELETE', __METHOD__);
+            $allowed = ['confirm'];
+            if (
+                ($body['confirm'] ?? null) !== true || array_diff_key($body, array_flip($allowed)) !== []
+            ) {
+                throw new InvalidInput();
+            }
+
+            $target = UserId::fromString(ProtectedAccountAccess::canonicalId($userId));
+            $role = RoleId::fromString(ProtectedAccountAccess::canonicalId($roleId));
+            $this->administration->changeAssignment(
+                $actor,
+                $target,
+                $role,
+                false,
+                false
+            );
+
+            return $this->responder->respond(null);
+        } catch (Throwable $throwable) {
+            return $this->responder->respond($throwable);
+        }
+    }
+}

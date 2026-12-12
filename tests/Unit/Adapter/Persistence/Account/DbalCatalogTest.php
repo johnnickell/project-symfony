@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Adapter\Persistence\Account;
 
-use App\Adapter\Persistence\Account\AccountRows;
 use App\Adapter\Persistence\Account\DbalCatalog;
 use App\Adapter\Persistence\Repository\Account\DoctrinePermissionRepository;
 use App\Adapter\Persistence\Repository\Account\DoctrineRoleRepository;
 use App\Adapter\Persistence\Repository\Account\DoctrineUserRepository;
+use App\Adapter\Persistence\Repository\BaseRepository;
 use Closure;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
@@ -34,7 +34,7 @@ use UnexpectedValueException;
 /**
  * Class DbalCatalogTest
  */
-#[CoversClass(AccountRows::class)]
+#[CoversClass(BaseRepository::class)]
 #[CoversClass(DbalCatalog::class)]
 #[CoversClass(DoctrinePermissionRepository::class)]
 #[CoversClass(DoctrineRoleRepository::class)]
@@ -415,7 +415,7 @@ final class DbalCatalogTest extends TestCase
      */
     private function repositories(Connection&Stub $connection): array
     {
-        $rows = $this->mappedRows($connection);
+        $rows = $this->mappedManager($connection);
         $permissions = new DoctrinePermissionRepository($connection, $rows);
 
         return [new DoctrineRoleRepository($connection, $permissions, $rows), $permissions];

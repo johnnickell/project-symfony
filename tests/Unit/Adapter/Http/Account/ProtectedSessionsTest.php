@@ -7,11 +7,18 @@ namespace App\Tests\Unit\Adapter\Http\Account;
 use App\Adapter\Http\Account\AccountAdministrationCommit;
 use App\Adapter\Http\Account\CurrentSessionConflict;
 use App\Adapter\Http\Account\SessionAdministration;
-use App\Adapter\Http\Action\Api\ListAccountSessionsAction;
-use App\Adapter\Http\Action\Api\RevokeAccountSessionAction;
+use App\Adapter\Http\Action\Api\Session\ListOwnSessionsAction;
+use App\Adapter\Http\Action\Api\Session\ListUserSessionsAction;
+use App\Adapter\Http\Action\Api\Session\RevokeOwnSessionAction;
+use App\Adapter\Http\Action\Api\Session\RevokeUserSessionAction;
 use App\Adapter\Http\Input\Account\AccountAuthInput;
-use App\Adapter\Http\Responder\Api\AccountSessionListResponder;
-use App\Adapter\Http\Responder\Api\SessionResponder;
+use App\Adapter\Http\Input\Account\SessionPageInput;
+use App\Adapter\Http\Responder\Api\Session\ListOwnSessionsResponder;
+use App\Adapter\Http\Responder\Api\Session\ListUserSessionsResponder;
+use App\Adapter\Http\Responder\Api\Session\RevokeOwnSessionResponder;
+use App\Adapter\Http\Responder\Api\Session\RevokeUserSessionResponder;
+use App\Adapter\Http\Response\AccountResponse;
+use App\Adapter\Http\Response\SessionPageResponse;
 use App\Adapter\Http\Security\Account\AccountAuthAttempts;
 use App\Adapter\Http\Security\Account\AccountCookies;
 use App\Adapter\Http\Security\Account\CookieMutationAdmission;
@@ -19,6 +26,9 @@ use App\Adapter\Http\Security\Account\ProtectedAccountAccess;
 use App\Adapter\Persistence\Account\DbalAccountAuthAttempts;
 use App\Adapter\Persistence\Account\DbalCatalog;
 use App\Adapter\Persistence\Account\GuardedAccountCommit;
+use App\Adapter\Persistence\Repository\Account\DoctrineRefreshSessionRepository;
+use App\Adapter\Persistence\Repository\Account\DoctrineUserRepository;
+use App\Adapter\Persistence\Repository\BaseRepository;
 use App\Tests\Unit\Adapter\Persistence\Account\MappedAccountRows;
 use ArrayObject;
 use Closure;
@@ -68,17 +78,27 @@ use Symfony\Component\HttpFoundation\Request;
 #[CoversClass(AccountAuthAttempts::class)]
 #[CoversClass(AccountAuthInput::class)]
 #[CoversClass(AccountCookies::class)]
-#[CoversClass(AccountSessionListResponder::class)]
+#[CoversClass(SessionPageResponse::class)]
 #[CoversClass(CookieMutationAdmission::class)]
 #[CoversClass(CurrentSessionConflict::class)]
 #[CoversClass(DbalAccountAuthAttempts::class)]
 #[CoversClass(DbalCatalog::class)]
 #[CoversClass(GuardedAccountCommit::class)]
-#[CoversClass(ListAccountSessionsAction::class)]
+#[CoversClass(ListOwnSessionsAction::class)]
+#[CoversClass(ListUserSessionsAction::class)]
+#[CoversClass(ListOwnSessionsResponder::class)]
+#[CoversClass(ListUserSessionsResponder::class)]
+#[CoversClass(SessionPageInput::class)]
 #[CoversClass(ProtectedAccountAccess::class)]
-#[CoversClass(RevokeAccountSessionAction::class)]
+#[CoversClass(RevokeOwnSessionAction::class)]
+#[CoversClass(RevokeUserSessionAction::class)]
+#[CoversClass(RevokeOwnSessionResponder::class)]
+#[CoversClass(RevokeUserSessionResponder::class)]
 #[CoversClass(SessionAdministration::class)]
-#[CoversClass(SessionResponder::class)]
+#[CoversClass(AccountResponse::class)]
+#[CoversClass(BaseRepository::class)]
+#[CoversClass(DoctrineUserRepository::class)]
+#[CoversClass(DoctrineRefreshSessionRepository::class)]
 final class ProtectedSessionsTest extends TestCase
 {
     use MappedAccountRows;
@@ -103,14 +123,14 @@ final class ProtectedSessionsTest extends TestCase
                 && $query->getUserId()->equals($actor) && $query->getCurrentSessionId()->equals($session)
                 && $query->getPagination()->page() === 2 && $query->getPagination()->perPage() === 1
         ))->willReturn(ResultSet::strict(2, 1, 2, $records));
-        $action = new ListAccountSessionsAction(
+        $access = $this->access($actor, $session, 'READ_OWN_SESSIONS');
+        $action = new ListOwnSessionsAction(
             $this->transport(),
-            $this->access($actor, $session, 'READ_OWN_SESSIONS'),
+            $access,
             $queries,
-            new AccountSessionListResponder(),
-            $this->responder()
+            new ListOwnSessionsResponder(new SessionPageResponse(), $this->responder())
         );
-        $response = $action->handle(Request::create(self::ORIGIN.'/path?per_page=1&page=2'), null);
+        $response = $action->handle(Request::create(self::ORIGIN.'/path?per_page=1&page=2'));
         self::assertSame(200, $response->getStatusCode());
         self::assertSame('no-store, private', $response->headers->get('Cache-Control'));
         $time = '2026-01-01T00:00:00+00:00';
@@ -128,11 +148,17 @@ final class ProtectedSessionsTest extends TestCase
             ]]
         ]], json_decode((string) $response->getContent(), true, flags: JSON_THROW_ON_ERROR));
         foreach (['page=0', 'page=1001', 'per_page=101', 'page=1&page=2', str_repeat('a', 65)] as $query) {
-            $response = $action->handle(Request::create(self::ORIGIN.'/path?'.$query), null);
+            $response = $action->handle(Request::create(self::ORIGIN.'/path?'.$query));
             self::assertSame(400, $response->getStatusCode());
         }
 
-        self::assertSame(403, $action->handle(Request::create(self::ORIGIN), $actor->toString())->getStatusCode());
+        $other = new ListUserSessionsAction(
+            $this->transport(),
+            $access,
+            $queries,
+            new ListUserSessionsResponder(new SessionPageResponse(), $this->responder())
+        );
+        self::assertSame(403, $other->handle(Request::create(self::ORIGIN), $actor->toString())->getStatusCode());
     }
 
     /**
@@ -143,29 +169,41 @@ final class ProtectedSessionsTest extends TestCase
         $actor = UserId::generate();
         $session = RefreshSessionId::generate();
         $queries = $this->createMock(QueryBus::class);
-        $queries->expects($this->once())->method('fetch')
-            ->willThrowException(new SessionAdministrationAuthorizationException());
-        $request = Request::create(self::ORIGIN);
-        $list = new ListAccountSessionsAction(
-            $this->transport(),
-            $this->access($actor, $session, 'READ_SESSIONS'),
-            $queries,
-            new AccountSessionListResponder(),
-            $this->responder()
+        $target = UserId::generate();
+        $page = ResultSet::strict(1, 25, 0, ArrayList::of(SessionView::class));
+        $queries->expects($this->exactly(3))->method('fetch')->willReturnCallback(
+            static function (ListActiveSessions $query) use ($target, $page): ResultSet {
+                if (!$query->getUserId()->equals($target)) {
+                    throw new SessionAdministrationAuthorizationException();
+                }
+
+                return $page;
+            }
         );
-        self::assertSame(403, $list->handle($request, null)->getStatusCode());
+        $request = Request::create(self::ORIGIN);
+        $access = $this->access($actor, $session, 'READ_SESSIONS');
+        $format = new SessionPageResponse();
+        $failures = $this->responder();
+        $ownResponder = new ListOwnSessionsResponder($format, $failures);
+        $own = new ListOwnSessionsAction($this->transport(), $access, $queries, $ownResponder);
+        $otherResponder = new ListUserSessionsResponder($format, $failures);
+        $list = new ListUserSessionsAction($this->transport(), $access, $queries, $otherResponder);
+        self::assertSame(403, $own->handle($request)->getStatusCode());
         self::assertSame(403, $list->handle($request, $actor->toString())->getStatusCode());
         self::assertSame(400, $list->handle($request, 'invalid')->getStatusCode());
         self::assertSame(403, $list->handle($request, UserId::generate()->toString())->getStatusCode());
+        self::assertSame(200, $list->handle($request, $target->toString())->getStatusCode());
+        $ownAccess = $this->access($actor, $session, 'READ_OWN_SESSIONS');
+        $deniedOwn = new ListOwnSessionsAction($this->transport(), $ownAccess, $queries, $ownResponder);
+        self::assertSame(403, $deniedOwn->handle($request)->getStatusCode());
         $unauthenticated = new ProtectedAccountAccess(static fn() => throw new PrincipalResolutionException());
-        $anonymous = new ListAccountSessionsAction(
+        $anonymous = new ListOwnSessionsAction(
             $this->transport(),
             $unauthenticated,
             $queries,
-            new AccountSessionListResponder(),
-            $this->responder()
+            new ListOwnSessionsResponder($format, $failures)
         );
-        self::assertSame(401, $anonymous->handle($request, null)->getStatusCode());
+        self::assertSame(401, $anonymous->handle($request)->getStatusCode());
     }
 
     /**
@@ -181,22 +219,24 @@ final class ProtectedSessionsTest extends TestCase
         $sessions->method('getById')->willReturnCallback(static fn(RefreshSessionId $id): RefreshSession =>
             $id->equals($owned->getId()) ? $owned : $foreign);
         $commands = $this->createMock(CommandBus::class);
-        $commands->expects($this->once())->method('execute')->with($this->callback(
+        $commands->expects($this->exactly(2))->method('execute')->with($this->callback(
             static fn(RevokeSession $command): bool => $command->getActorId()->equals($actor)
                 && $command->getTargetSessionId()->equals($owned->getId()) && $command->getReason() === null
-        ))->willThrowException(new ResourceNotFound('private'));
-        $action = $this->revoke($this->access($actor, $current, 'DELETE_OWN_SESSIONS'), $sessions, $commands);
-        $response = $action->handle($this->delete('{}'), $current->toString(), null);
+        ))->willReturnOnConsecutiveCalls($this->throwException(new ResourceNotFound('private')), null);
+        [$action] = $this->revoke($this->access($actor, $current, 'DELETE_OWN_SESSIONS'), $sessions, $commands);
+        $response = $action->handle($this->delete('{}'), $current->toString());
         self::assertSame(409, $response->getStatusCode());
         self::assertSame(['status' => 'fail', 'data' => [
             'message' => 'Use Logout for the current session.', 'intent' => 'use_logout'
         ]], json_decode((string) $response->getContent(), true, flags: JSON_THROW_ON_ERROR));
         $reason = $this->delete('{"reason":"none"}');
-        self::assertSame(400, $action->handle($reason, $owned->getId()->toString(), null)->getStatusCode());
-        $denied = $action->handle($this->delete('{}'), $foreign->getId()->toString(), null);
+        self::assertSame(400, $action->handle($reason, $owned->getId()->toString())->getStatusCode());
+        $denied = $action->handle($this->delete('{}'), $foreign->getId()->toString());
         self::assertSame(409, $denied->getStatusCode());
-        $lost = $action->handle($this->delete('{}'), $owned->getId()->toString(), null);
+        $lost = $action->handle($this->delete('{}'), $owned->getId()->toString());
         self::assertSame($denied->getContent(), $lost->getContent());
+        $inScope = $action->handle($this->delete('{}'), $owned->getId()->toString());
+        self::assertSame(200, $inScope->getStatusCode());
     }
 
     /**
@@ -212,24 +252,26 @@ final class ProtectedSessionsTest extends TestCase
         $sessions = $this->createStub(RefreshSessionRepository::class);
         $sessions->method('getById')->willReturn($session);
         $commands = $this->createMock(CommandBus::class);
-        $commands->expects($this->once())->method('execute')->with($this->callback(
+        $commands->expects($this->exactly(2))->method('execute')->with($this->callback(
             static fn(RevokeSession $command): bool => $command->getActorId()->equals($actor)
                 && $command->getCurrentSessionId()->equals($current)
                 && $command->getTargetSessionId()->equals($session->getId())
                 && $command->getReason()?->toString() === 'Lost device'
-        ));
-        $action = $this->revoke($this->access($actor, $current, 'DELETE_SESSIONS'), $sessions, $commands);
-        foreach (['{}', '{"reason":"  "}', '{"reason":"token included"}'] as $body) {
+        ))->willReturnOnConsecutiveCalls(null, $this->throwException(new ResourceNotFound('private')));
+        [$own, $action] = $this->revoke($this->access($actor, $current, 'DELETE_SESSIONS'), $sessions, $commands);
+        foreach (['{}', '{"reason":true}', '{"reason":"  "}', '{"reason":"token included"}'] as $body) {
             self::assertSame(400, $action->handle($this->delete($body), $id, $target->toString())->getStatusCode());
         }
 
-        self::assertSame(403, $action->handle($this->delete('{}'), $id, null)->getStatusCode());
+        self::assertSame(403, $own->handle($this->delete('{}'), $id)->getStatusCode());
         $body = '{"reason":"  Lost device  "}';
         self::assertSame(403, $action->handle($this->delete($body), $id, $actor->toString())->getStatusCode());
         $unrelated = UserId::generate()->toString();
         self::assertSame(409, $action->handle($this->delete($body), $id, $unrelated)->getStatusCode());
         $response = $action->handle($this->delete($body), $id, $target->toString());
         self::assertSame(200, $response->getStatusCode());
+        $lost = $action->handle($this->delete($body), $id, $target->toString());
+        self::assertSame(409, $lost->getStatusCode());
         self::assertSame('{"status":"success","data":null}', $response->getContent());
     }
 
@@ -257,10 +299,11 @@ final class ProtectedSessionsTest extends TestCase
             };
             $writes = $this->createMock(CommandBus::class);
             $writes->expects($this->never())->method('execute');
-            $action = $this->revoke($access, $sessions, $writes, $atCommit);
+            [$own, $other] = $this->revoke($access, $sessions, $writes, $atCommit);
             $self = $owner->equals($actor);
             $request = $this->delete($self ? '{}' : '{"reason":"Lost device"}');
-            $result = $action->handle($request, $target->getId()->toString(), $self ? null : $owner->toString());
+            $id = $target->getId()->toString();
+            $result = $self ? $own->handle($request, $id) : $other->handle($request, $id, $owner->toString());
             self::assertFalse($state['live'], 'The request reached the write boundary after initial admission.');
             self::assertSame(401, $result->getStatusCode());
         }
@@ -325,13 +368,15 @@ final class ProtectedSessionsTest extends TestCase
      * Builds the action with real input, commit guard and presentation but without storage
      *
      * @phpstan-param (Closure(): void)|null $atCommit
+     *
+     * @return array{RevokeOwnSessionAction, RevokeUserSessionAction}
      */
     private function revoke(
         ProtectedAccountAccess $access,
         RefreshSessionRepository $sessions,
         CommandBus $commands,
         ?Closure $atCommit = null
-    ): RevokeAccountSessionAction {
+    ): array {
         $clock = $this->createStub(Clock::class);
         $db = $this->createStub(Connection::class);
         $db->method('isTransactionActive')->willReturn(true);
@@ -353,13 +398,15 @@ final class ProtectedSessionsTest extends TestCase
             }
         );
 
-        return new RevokeAccountSessionAction(
-            new AccountAuthInput($this->transport(), $attempts, $clock),
-            $access,
-            $sessions,
-            new AccountAdministrationCommit($db, $this->mappedIdLocks($db), $access, $guard, $dispatch),
-            $this->responder()
-        );
+        [$lockUser, $lockSession] = $this->mappedIdLocks($db);
+        $input = new AccountAuthInput($this->transport(), $attempts, $clock);
+        $commit = new AccountAdministrationCommit($db, $lockUser, $lockSession, $access, $guard, $dispatch);
+        $responses = $this->responder();
+
+        return [
+            new RevokeOwnSessionAction($input, $access, $sessions, $commit, new RevokeOwnSessionResponder($responses)),
+            new RevokeUserSessionAction($input, $access, $sessions, $commit, new RevokeUserSessionResponder($responses))
+        ];
     }
 
     /**
@@ -402,8 +449,8 @@ final class ProtectedSessionsTest extends TestCase
     /**
      * Builds the safe response mapper
      */
-    private function responder(): SessionResponder
+    private function responder(): AccountResponse
     {
-        return new SessionResponder(new AccountCookies(), $this->createStub(Clock::class), new SafeHttpErrorPolicy());
+        return new AccountResponse(new AccountCookies(), $this->createStub(Clock::class), new SafeHttpErrorPolicy());
     }
 }

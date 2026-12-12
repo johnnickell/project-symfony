@@ -114,9 +114,10 @@ account:           begin → locks, repository writes and audit → ORM flush �
 account_admission: begin → admission counters → independent commit
 ```
 
-Doctrine maps account records with [XML](database/schema/). Mapped queries read live columns without using
-Doctrine's identity cache, and fenced updates execute immediately so later queries in the same transaction see them.
-The [mapping guide](database/schema/README.md#where-we-keep-dbal) lists the exact-SQL exceptions.
+Doctrine maps ordinary account records with [XML](database/schema/) and maps both package grant aggregates
+directly. Repositories read current storage rather than reusing cached entities. Fenced updates execute
+immediately so later queries in the same transaction see them. The [mapping guide](database/schema/README.md)
+explains grant ordering, write order and the exact-SQL exceptions.
 The session repository fences replacement by locking its current revision and writes the digest index in the same
 transaction. The audit writer inserts the unchanged package payload in its caller's transaction;
 it has no HTTP read path. The [checkout-owned HTTPS stack](docs/engineering/LOCAL_ACCOUNT.md) keeps MySQL and

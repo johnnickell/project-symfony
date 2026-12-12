@@ -5,12 +5,10 @@ declare(strict_types=1);
 namespace App\Adapter\Http\Account;
 
 use App\Adapter\Http\Security\Account\ProtectedAccountAccess;
-use App\Adapter\Persistence\Account\AccountRows;
 use App\Adapter\Persistence\Account\DbalCatalog;
 use App\Adapter\Persistence\Account\GuardedAccountCommit;
-use App\Adapter\Persistence\Account\RefreshSessionRecord;
-use App\Adapter\Persistence\Account\UserRecord;
 use App\Application\Account\HumanAccountPolicy;
+use Closure;
 use Doctrine\DBAL\Connection;
 use Fight\AccessControl\Application\AccessControl\Timing\Service\Clock;
 use Fight\AccessControl\Domain\AccessControl\ActivationGrant\ActivationOrigin;
@@ -18,6 +16,7 @@ use Fight\AccessControl\Domain\AccessControl\ActivationGrant\Query\FindInvitatio
 use Fight\AccessControl\Domain\AccessControl\ActivationGrant\Query\InvitationDeliveryStatusView;
 use Fight\AccessControl\Domain\AccessControl\Audit\AuditAction;
 use Fight\AccessControl\Domain\AccessControl\Authorization\AuthenticatedUserPrincipal;
+use Fight\AccessControl\Domain\AccessControl\RefreshSession\RefreshSessionId;
 use Fight\AccessControl\Domain\AccessControl\Role\Role;
 use Fight\AccessControl\Domain\AccessControl\Role\RoleRepository;
 use Fight\AccessControl\Domain\AccessControl\User\Command\AssignRoleToUser;
@@ -53,10 +52,14 @@ final readonly class InvitationIssuance
 {
     /**
      * Constructs InvitationIssuance
+     *
+     * @phpstan-param Closure(UserId): bool $lockUser
+     * @phpstan-param Closure(RefreshSessionId): bool $lockSession
      */
     public function __construct(
         private Connection $connection,
-        private AccountRows $rows,
+        private Closure $lockUser,
+        private Closure $lockSession,
         private GuardedAccountCommit $commit,
         private HumanAccountPolicy $policy,
         private ProtectedAccountAccess $access,
@@ -134,11 +137,8 @@ final readonly class InvitationIssuance
         bool $assigning
     ): void {
         DbalCatalog::lock($this->connection);
-        $lockedActor = $this->rows->lockId(UserRecord::class, $principal->getUserId()->toString());
-        $lockedSession = $this->rows->lockId(
-            RefreshSessionRecord::class,
-            $principal->getRefreshSessionId()->toString()
-        );
+        $lockedActor = ($this->lockUser)($principal->getUserId());
+        $lockedSession = ($this->lockSession)($principal->getRefreshSessionId());
         if (!$lockedActor || !$lockedSession) {
             throw new AuthenticationRequired();
         }
@@ -171,7 +171,7 @@ final readonly class InvitationIssuance
             return;
         }
 
-        $lockedTarget = $this->rows->lockId(UserRecord::class, $target->toString());
+        $lockedTarget = ($this->lockUser)($target);
         $user = $lockedTarget ? $this->pendingTarget($target, $email) : null;
         if ($user === null || $user->getRoleIds() !== [] || $user->getAuthorizationAssignmentRevision() !== 0) {
             throw new StateConflict();

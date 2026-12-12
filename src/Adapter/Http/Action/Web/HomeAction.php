@@ -13,8 +13,6 @@ use Symfony\Component\Routing\Attribute\Route;
  */
 final readonly class HomeAction
 {
-    private const string RESERVED_ROOTS = 'api|mcp|dist|assets|static|health|healthz|livez|readyz|metrics|status';
-
     /**
      * Constructs HomeAction
      */
@@ -23,24 +21,9 @@ final readonly class HomeAction
     }
 
     /**
-     * Handles a browser request without accepting an overridden HTTP method
+     * Returns the homepage
      */
-    #[Route(
-        '/',
-        name: 'homepage',
-        methods: ['GET'],
-        condition: 'request.getMethod() === request.getRealMethod()'
-    )]
-    #[Route(
-        '/{workspacePath}',
-        name: 'account_shell',
-        requirements: [
-            'workspacePath' => '(?!(?i:'.self::RESERVED_ROOTS.')(?:/|$)|_)'.'[\p{L}\p{N}_~-]+(?:/[\p{L}\p{N}_~-]+)*/?'
-        ],
-        methods: ['GET'],
-        condition: 'request.getMethod() === request.getRealMethod()',
-        priority: -100
-    )]
+    #[Route('/', name: 'homepage', methods: ['GET'])]
     public function handle(): Response
     {
         return $this->responder->respond($this->applicationName);

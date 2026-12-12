@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Adapter\Http\Account;
 
 use App\Adapter\Http\Input\Account\AccountAuthInput;
-use App\Adapter\Http\Responder\Api\SessionResponder;
+use App\Adapter\Http\Response\AccountResponse;
 use App\Adapter\Http\Security\Account\AccountAuthAttempts;
 use App\Adapter\Http\Security\Account\AccountBearerAuthenticator;
 use App\Adapter\Http\Security\Account\AccountCookies;
@@ -51,7 +51,7 @@ use Symfony\Component\Security\Core\User\UserInterface;
 #[CoversClass(AccountAuthInput::class)]
 #[CoversClass(AccountAuthAttempts::class)]
 #[CoversClass(DbalAccountAuthAttempts::class)]
-#[CoversClass(SessionResponder::class)]
+#[CoversClass(AccountResponse::class)]
 final class AccountFirewallTest extends TestCase
 {
     private const string ORIGIN = 'https://account.example.test';
@@ -304,7 +304,7 @@ final class AccountFirewallTest extends TestCase
             $principals,
             $transport,
             new AccountAuthInput($transport, $attempts, $clock),
-            new SessionResponder(new AccountCookies(), $clock, new SafeHttpErrorPolicy(true))
+            new AccountResponse(new AccountCookies(), $clock, new SafeHttpErrorPolicy(true))
         );
     }
 

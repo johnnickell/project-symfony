@@ -4,13 +4,24 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Adapter\Http\Account;
 
-use App\Adapter\Http\Account\AccountCatalog;
 use App\Adapter\Http\Account\AccountCatalogReferences;
-use App\Adapter\Http\Action\Api\ListAccountCatalogAction;
-use App\Adapter\Http\Action\Api\ReadAccountCatalogAction;
-use App\Adapter\Http\Action\Api\ReadRoleMembershipAction;
-use App\Adapter\Http\Responder\Api\AccountCatalogResponder;
-use App\Adapter\Http\Responder\Api\SessionResponder;
+use App\Adapter\Http\Action\Api\Permission\ListPermissionsAction;
+use App\Adapter\Http\Action\Api\Permission\ReadPermissionAction;
+use App\Adapter\Http\Action\Api\Role\ListRolesAction;
+use App\Adapter\Http\Action\Api\Role\ReadRoleAction;
+use App\Adapter\Http\Action\Api\Role\ReadRoleMembershipAction;
+use App\Adapter\Http\Action\Api\User\ListUsersAction;
+use App\Adapter\Http\Action\Api\User\ReadUserAction;
+use App\Adapter\Http\Input\Account\CatalogPageInput;
+use App\Adapter\Http\Responder\Api\Permission\ListPermissionsResponder;
+use App\Adapter\Http\Responder\Api\Permission\ReadPermissionResponder;
+use App\Adapter\Http\Responder\Api\Role\ListRolesResponder;
+use App\Adapter\Http\Responder\Api\Role\ReadRoleMembershipResponder;
+use App\Adapter\Http\Responder\Api\Role\ReadRoleResponder;
+use App\Adapter\Http\Responder\Api\User\ListUsersResponder;
+use App\Adapter\Http\Responder\Api\User\ReadUserResponder;
+use App\Adapter\Http\Response\AccountCatalogResponse;
+use App\Adapter\Http\Response\AccountResponse;
 use App\Adapter\Http\Security\Account\AccountCookies;
 use App\Adapter\Http\Security\Account\CookieMutationAdmission;
 use App\Adapter\Http\Security\Account\ProtectedAccountAccess;
@@ -51,16 +62,27 @@ use Symfony\Component\HttpFoundation\Request;
 /**
  * Exercises authorized package reads and the restricted shared-client projections
  */
-#[CoversClass(AccountCatalog::class)]
 #[CoversClass(AccountCatalogReferences::class)]
-#[CoversClass(AccountCatalogResponder::class)]
+#[CoversClass(AccountCatalogResponse::class)]
 #[CoversClass(AccountCookies::class)]
 #[CoversClass(CookieMutationAdmission::class)]
-#[CoversClass(ListAccountCatalogAction::class)]
+#[CoversClass(CatalogPageInput::class)]
+#[CoversClass(ListUsersAction::class)]
+#[CoversClass(ListRolesAction::class)]
+#[CoversClass(ListPermissionsAction::class)]
 #[CoversClass(ProtectedAccountAccess::class)]
-#[CoversClass(ReadAccountCatalogAction::class)]
+#[CoversClass(ReadUserAction::class)]
+#[CoversClass(ReadRoleAction::class)]
+#[CoversClass(ReadPermissionAction::class)]
+#[CoversClass(ListUsersResponder::class)]
+#[CoversClass(ListRolesResponder::class)]
+#[CoversClass(ListPermissionsResponder::class)]
+#[CoversClass(ReadUserResponder::class)]
+#[CoversClass(ReadRoleResponder::class)]
+#[CoversClass(ReadPermissionResponder::class)]
 #[CoversClass(ReadRoleMembershipAction::class)]
-#[CoversClass(SessionResponder::class)]
+#[CoversClass(ReadRoleMembershipResponder::class)]
+#[CoversClass(AccountResponse::class)]
 final class AccountCatalogTest extends TestCase
 {
     private const string ORIGIN = 'https://catalog.example.test';
@@ -93,8 +115,7 @@ final class AccountCatalogTest extends TestCase
             }
         );
         $response = $this->listAction($queries, 'READ_USERS')->handle(
-            Request::create(self::ORIGIN.'?page=2&per_page=2'),
-            'users'
+            Request::create(self::ORIGIN.'?page=2&per_page=2')
         );
         $page = $this->data($response);
         self::assertTrue($response->headers->hasCacheControlDirective('no-store'));
@@ -127,14 +148,16 @@ final class AccountCatalogTest extends TestCase
                 return ResultSet::strict(1000, 1, 5, ArrayList::of($class));
             }
         );
-        $response = $this->listAction($queries, 'READ_'.strtoupper($catalog))->handle(
-            Request::create(self::ORIGIN.'?page=1000&per_page=1&sort='.$sort.'&order=desc'),
-            $catalog
+        $response = $this->listAction($queries, 'READ_'.strtoupper($catalog), $catalog)->handle(
+            Request::create(self::ORIGIN.'?page=1000&per_page=1&sort='.$sort.'&order=desc')
         );
         self::assertSame(
             ['page' => 1000, 'per_page' => 1, 'total_pages' => 5, 'total_records' => 5, 'records' => []],
             $this->data($response)
         );
+        $invalid = Request::create(self::ORIGIN.'?page=0');
+        $action = $this->listAction($queries, 'READ_'.strtoupper($catalog), $catalog);
+        self::assertSame(400, $action->handle($invalid)->getStatusCode());
     }
 
     /**
@@ -158,7 +181,7 @@ final class AccountCatalogTest extends TestCase
         $bus->expects($this->never())->method('fetch');
         $action = $this->listAction($bus, 'READ_USERS');
 
-        self::assertSame(400, $action->handle(Request::create(self::ORIGIN.'?'.$query), 'users')->getStatusCode());
+        self::assertSame(400, $action->handle(Request::create(self::ORIGIN.'?'.$query))->getStatusCode());
     }
 
     /**
@@ -216,24 +239,25 @@ final class AccountCatalogTest extends TestCase
         );
         $path = Request::create(self::ORIGIN);
         $id = $role->getRoleId()->toString();
-        self::assertSame(403, $this->detailAction($bus, 'READ_USERS')->handle($path, 'roles', $id)->getStatusCode());
-        $data = $this->data($this->detailAction($bus, 'READ_ROLES')->handle($path, 'roles', $id));
+        $denied = $this->detailAction($bus, 'READ_USERS', 'roles')->handle($path, $id);
+        self::assertSame(403, $denied->getStatusCode());
+        $data = $this->data($this->detailAction($bus, 'READ_ROLES', 'roles')->handle($path, $id));
         self::assertSame([
             'role_id'  => $id,
             'name'     => 'ROLE_SAMPLE',
             'managed'  => false,
             'revision' => $role->getRevision()->toString()
         ], $data);
-        self::assertSame(404, $this->detailAction($bus, 'READ_USERS')->handle($path, 'users', $id)->getStatusCode());
-        $permissions = $this->detailAction($bus, 'READ_PERMISSIONS');
-        self::assertSame(400, $permissions->handle($path, 'permissions', 'wrong')->getStatusCode());
+        self::assertSame(404, $this->detailAction($bus, 'READ_USERS')->handle($path, $id)->getStatusCode());
+        $permissions = $this->detailAction($bus, 'READ_PERMISSIONS', 'permissions');
+        self::assertSame(400, $permissions->handle($path, 'wrong')->getStatusCode());
         $permissionId = $permission->getPermissionId()->toString();
         self::assertSame([
             'permission_id' => $permissionId,
             'name'          => 'READ_USERS',
             'tier'          => PermissionTier::ADMIN_SAFE->value,
             'managed'       => true
-        ], $this->data($permissions->handle($path, 'permissions', $permissionId)));
+        ], $this->data($permissions->handle($path, $permissionId)));
     }
 
     /**
@@ -309,11 +333,25 @@ final class AccountCatalogTest extends TestCase
         });
         $response = $this->detailAction($bus, 'READ_USERS')->handle(
             Request::create(self::ORIGIN),
-            'users',
             $user->getUserId()->toString()
         );
         self::assertSame(500, $response->getStatusCode());
         self::assertStringNotContainsString('ROLE_SAMPLE', (string) $response->getContent());
+    }
+
+    /**
+     * Shows the safe detail after resolving one selected User
+     */
+    public function testUserDetailShowsOnlyTheSelectedUser(): void
+    {
+        $user = $this->user([]);
+        $bus = $this->createMock(QueryBus::class);
+        $bus->expects($this->once())->method('fetch')->with($this->isInstanceOf(GetUserById::class))->willReturn($user);
+        $action = $this->detailAction($bus, 'READ_USERS');
+        $result = $action->handle(Request::create(self::ORIGIN), $user->getUserId()->toString());
+
+        self::assertSame(200, $result->getStatusCode());
+        self::assertSame($user->getUserId()->toString(), $this->data($result)['user_id']);
     }
 
     /**
@@ -346,31 +384,59 @@ final class AccountCatalogTest extends TestCase
     /**
      * Builds the list interaction with the supplied bus and grants
      */
-    private function listAction(QueryBus $bus, string $grant): ListAccountCatalogAction
-    {
-        return new ListAccountCatalogAction(
-            $this->transport(),
-            $this->access($grant),
-            $bus,
-            new AccountCatalogReferences($bus),
-            new AccountCatalogResponder(),
-            $this->failures()
-        );
+    private function listAction(
+        QueryBus $bus,
+        string $grant,
+        string $catalog = 'users'
+    ): ListUsersAction|ListRolesAction|ListPermissionsAction {
+        $transport = $this->transport();
+        $access = $this->access($grant);
+        $format = new AccountCatalogResponse();
+        $failures = $this->failures();
+
+        return match ($catalog) {
+            'roles' => new ListRolesAction($transport, $access, $bus, new ListRolesResponder($format, $failures)),
+            'permissions' => new ListPermissionsAction(
+                $transport,
+                $access, $bus, new ListPermissionsResponder($format, $failures)
+            ),
+            default => new ListUsersAction(
+                $transport,
+                $access,
+                $bus,
+                new AccountCatalogReferences($bus),
+                new ListUsersResponder($format, $failures)
+            )
+        };
     }
 
     /**
      * Builds the detail interaction with the supplied bus and grants
      */
-    private function detailAction(QueryBus $bus, string $grant): ReadAccountCatalogAction
-    {
-        return new ReadAccountCatalogAction(
-            $this->transport(),
-            $this->access($grant),
-            $bus,
-            new AccountCatalogReferences($bus),
-            new AccountCatalogResponder(),
-            $this->failures()
-        );
+    private function detailAction(
+        QueryBus $bus,
+        string $grant,
+        string $catalog = 'users'
+    ): ReadUserAction|ReadRoleAction|ReadPermissionAction {
+        $transport = $this->transport();
+        $access = $this->access($grant);
+        $format = new AccountCatalogResponse();
+        $failures = $this->failures();
+
+        return match ($catalog) {
+            'roles' => new ReadRoleAction($transport, $access, $bus, new ReadRoleResponder($format, $failures)),
+            'permissions' => new ReadPermissionAction(
+                $transport,
+                $access, $bus, new ReadPermissionResponder($format, $failures)
+            ),
+            default => new ReadUserAction(
+                $transport,
+                $access,
+                $bus,
+                new AccountCatalogReferences($bus),
+                new ReadUserResponder($format, $failures)
+            )
+        };
     }
 
     /**
@@ -383,8 +449,7 @@ final class AccountCatalogTest extends TestCase
             $this->access(...$grants),
             $bus,
             new AccountCatalogReferences($bus),
-            new AccountCatalogResponder(),
-            $this->failures()
+            new ReadRoleMembershipResponder(new AccountCatalogResponse(), $this->failures())
         );
     }
 
@@ -415,9 +480,9 @@ final class AccountCatalogTest extends TestCase
     /**
      * Builds the safe account error response mapping
      */
-    private function failures(): SessionResponder
+    private function failures(): AccountResponse
     {
-        return new SessionResponder(new AccountCookies(), $this->createStub(Clock::class), new SafeHttpErrorPolicy());
+        return new AccountResponse(new AccountCookies(), $this->createStub(Clock::class), new SafeHttpErrorPolicy());
     }
 
     /**

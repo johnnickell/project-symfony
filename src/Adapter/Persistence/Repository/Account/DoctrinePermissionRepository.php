@@ -4,13 +4,14 @@ declare(strict_types=1);
 
 namespace App\Adapter\Persistence\Repository\Account;
 
-use App\Adapter\Persistence\Account\AccountRows;
 use App\Adapter\Persistence\Account\DbalCatalog;
 use App\Adapter\Persistence\Account\PermissionRecord;
+use App\Adapter\Persistence\Repository\BaseRepository;
 use DateTimeImmutable;
 use DateTimeZone;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
+use Doctrine\ORM\EntityManagerInterface;
 use Fight\AccessControl\Domain\AccessControl\Permission\Permission;
 use Fight\AccessControl\Domain\AccessControl\Permission\PermissionId;
 use Fight\AccessControl\Domain\AccessControl\Permission\PermissionName;
@@ -26,13 +27,14 @@ use UnexpectedValueException;
  *
  * Stores authoritative Permissions; this account slice has no Agent or Feature reference writers.
  */
-final readonly class DoctrinePermissionRepository implements PermissionRepository
+final readonly class DoctrinePermissionRepository extends BaseRepository implements PermissionRepository
 {
     /**
      * Constructs DoctrinePermissionRepository
      */
-    public function __construct(private Connection $connection, private AccountRows $rows)
+    public function __construct(private Connection $connection, EntityManagerInterface $manager)
     {
+        parent::__construct($manager, PermissionRecord::class);
     }
 
     /**
@@ -82,8 +84,7 @@ final readonly class DoctrinePermissionRepository implements PermissionRepositor
      */
     public function getByIds(array $ids): array
     {
-        return array_map(self::hydrate(...), $this->rows->fetch(
-            PermissionRecord::class,
+        return array_map(self::hydrate(...), $this->fetch(
             'r.id IN (:value)',
             array_map(static fn(PermissionId $id): string => $id->toString(), $ids)
         ));
@@ -94,8 +95,7 @@ final readonly class DoctrinePermissionRepository implements PermissionRepositor
      */
     public function getAll(Pagination $pagination): ResultSet
     {
-        return $this->rows->catalogPage(
-            PermissionRecord::class,
+        return $this->catalogPage(
             $pagination,
             Permission::class,
             self::hydrate(...),
@@ -108,7 +108,7 @@ final readonly class DoctrinePermissionRepository implements PermissionRepositor
      */
     public function getManaged(): array
     {
-        return array_map(self::hydrate(...), $this->rows->fetch(PermissionRecord::class, 'r.managed = :value', '1'));
+        return array_map(self::hydrate(...), $this->fetch('r.managed = :value', '1'));
     }
 
     /**
@@ -150,7 +150,8 @@ final readonly class DoctrinePermissionRepository implements PermissionRepositor
             UPDATE $record p SET p.name = :name, p.tier = :tier, p.updatedAt = :updated_at WHERE p.id = :id
             DQL;
         try {
-            $this->rows->mutate($dql, array_intersect_key($after, $mutable + ['id' => true]));
+            $this->manager->createQuery($dql)
+                ->setParameters(array_intersect_key($after, $mutable + ['id' => true]))->execute();
         } catch (UniqueConstraintViolationException) {
             return false;
         }
@@ -167,9 +168,9 @@ final readonly class DoctrinePermissionRepository implements PermissionRepositor
             return false;
         }
 
-        $this->rows->mutate('DELETE FROM '.PermissionRecord::class.' p WHERE p.id = :id', [
+        $this->manager->createQuery('DELETE FROM '.PermissionRecord::class.' p WHERE p.id = :id')->setParameters([
             'id' => $permission->getId()->toString()
-        ]);
+        ])->execute();
 
         return true;
     }
@@ -232,7 +233,7 @@ final readonly class DoctrinePermissionRepository implements PermissionRepositor
      */
     private function find(string $condition, string $key): ?Permission
     {
-        $row = $this->rows->fetch(PermissionRecord::class, $condition, $key)[0] ?? null;
+        $row = $this->fetch($condition, $key)[0] ?? null;
 
         return $row === null ? null : self::hydrate($row);
     }

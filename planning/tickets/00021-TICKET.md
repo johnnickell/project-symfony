@@ -2,7 +2,7 @@
 id: TICKET-00021
 epic: EPIC-00005
 title: Align the Symfony starter adapters with Fight conventions
-status: done
+status: ready-for-agent
 approved: yes
 blocked_by:
 ---
@@ -21,7 +21,7 @@ Make the template's existing workspace and account adapters easier to find and r
 
 ## Scope and exclusions
 
-Align the owned adapter layout, route and HTTP metadata, shell rendering, and repository implementation. Keep the existing private OpenAPI 3.1 contract and live authorization. Do not add APIs, MCP or Agent access, change package contracts, redesign first-admin or mail delivery, or broaden environment availability. In-document React navigation remains [TASK-00025](../tasks/00025-TASK.md).
+Align the owned adapter layout, route and HTTP metadata, shell rendering, and repository implementation. Give each HTTP operation an Action and Responder in its feature. Use Symfony's enforced permission declarations for the private OpenAPI 3.1 export and validate explicit input sources without changing admission order. Put ORM queries and locks in concrete repositories and map package-owned grant aggregates without duplicate storage entities or new identity or ordering fields. Keep live authorization and exact, atomic grant replacement. Do not add APIs, MCP or Agent access, change package contracts, redesign first-admin or mail delivery, or broaden environment availability. In-document React navigation remains [TASK-00025](../tasks/00025-TASK.md).
 
 ## Acceptance criteria
 
@@ -39,5 +39,5 @@ Build on the completed [ORM cutover](../tasks/00016-TASK.md) and [Symfony securi
 <!-- planning:children -->
 | Order | Record | Parent | Status | Blockers / gates | PR |
 | --- | --- | --- | --- | --- | --- |
-| 1 | [TASK-00029 — Refactor Symfony HTTP, console, mail and persistence adapters](../tasks/00029-TASK.md) | [TICKET-00021 — Align the Symfony starter adapters with Fight conventions](00021-TICKET.md) | done | — | https://github.com/johnnickell/project-symfony/pull/66 |
+| 1 | [TASK-00029 — Refactor Symfony HTTP, console, mail and persistence adapters](../tasks/00029-TASK.md) | [TICKET-00021 — Align the Symfony starter adapters with Fight conventions](00021-TICKET.md) | ready-for-human | — | https://github.com/johnnickell/project-symfony/pull/66 |
 <!-- /planning:children -->

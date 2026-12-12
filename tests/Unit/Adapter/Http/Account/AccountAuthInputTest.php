@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Adapter\Http\Account;
 
+use App\Adapter\Http\Action\Api\Auth\AccountValidationAction;
+use App\Adapter\Http\Action\Api\Invitation\IssueInvitationAction;
 use App\Adapter\Http\Input\Account\AccountAuthInput;
 use App\Adapter\Http\Input\Account\AccountAuthOperation;
 use App\Adapter\Http\Security\Account\AccountAuthAttempts;
@@ -18,6 +20,7 @@ use Fight\Common\Application\Error\Exception\PermissionDenied;
 use Fight\Common\Application\Error\Exception\RateLimitExceeded;
 use Fight\Common\Domain\Value\Internet\EmailAddress;
 use InvalidArgumentException;
+use LogicException;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -36,6 +39,29 @@ final class AccountAuthInputTest extends TestCase
     private const string ORIGIN = 'https://symfony.example.test';
 
     private const int NOW = 1_800_000_000;
+
+    /**
+     * Rejects incompatible input metadata rather than silently reading a parsed form
+     */
+    public function testValidatedMutationRequiresAnExplicitSource(): void
+    {
+        $admission = new CookieMutationAdmission(self::ORIGIN, str_repeat('s', 64));
+        $input = $this->input($this->createStub(Connection::class), $admission);
+        $this->expectException(LogicException::class);
+        $input->validatedMutation($this->request($admission, '{}'), 'POST', AccountValidationAction::class.'::handle');
+    }
+
+    /**
+     * Rejects unexpected numeric keys in a declared JSON body
+     */
+    public function testValidatedMutationRejectsNumericKeys(): void
+    {
+        $admission = new CookieMutationAdmission(self::ORIGIN, str_repeat('s', 64));
+        $input = $this->input($this->createStub(Connection::class), $admission);
+        $request = $this->request($admission, '{"mode":"ordinary","0":"unexpected"}');
+        $this->expectException(InvalidInput::class);
+        $input->validatedMutation($request, 'POST', IssueInvitationAction::class.'::handle');
+    }
 
     /**
      * Rejects malformed or overbroad login bodies before recording attempts

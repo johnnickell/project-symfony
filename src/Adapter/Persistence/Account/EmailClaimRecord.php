@@ -11,6 +11,6 @@ namespace App\Adapter\Persistence\Account;
  */
 final class EmailClaimRecord
 {
-    public string $email;
-    public string $userId;
+    private string $email;
+    private string $userId;
 }

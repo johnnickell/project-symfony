@@ -1,10 +1,15 @@
-# Doctrine ORM XML mappings
+# Doctrine ORM mappings
 
-The mappings describe the existing account records, not the full MySQL schema. The repositories read live scalar
-projections instead of reusing Doctrine's identity map. The projections preserve stored values such as UTC
-microseconds, JSON membership and credential digests before reconstituting package aggregates. Repositories use
-pessimistic ORM queries for existing User, grant and session row locks. Fenced DQL writes execute immediately so
-the next read in the transaction sees them. The account unit of work owns ORM flush and commit.
+The XML files describe the ordinary account records, not the full MySQL schema. Their repositories use fresh
+scalar projections to preserve microseconds, JSON membership and credential digests. Grants instead map the
+installed package classes directly through [GrantMapping](../../src/Adapter/Persistence/Account/GrantMapping.php).
+Each grant fetch-joins its package delivery on the same row, then detaches both objects so repeated reads see
+current storage. Reset reads run the package's constructor checks, including both issuing authority counters.
+
+The existing database `generation` orders grant history via a DQL expression; the package IDs remain the ORM
+identities. No extra table or PHP grant record is needed. Repositories acquire the User lock before the grant
+lock. Fenced DQL clears delivery material before terminalizing authority in the same savepoint, as required by
+MySQL's check constraint. The account unit of work alone owns ORM flush and commit.
 
 Active sessions and the User, Role and Permission catalogs use separate count and page queries, with the same
 filter and stable ordering. Empty pages retain the filtered total. Concurrent writes can briefly change the count

@@ -11,6 +11,6 @@ namespace App\Adapter\Persistence\Account;
  */
 final class RefreshDigestRecord
 {
-    public string $digest;
-    public string $sessionId;
+    private string $digest;
+    private string $sessionId;
 }

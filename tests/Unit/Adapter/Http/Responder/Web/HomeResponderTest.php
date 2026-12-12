@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Adapter\Http\Responder\Web;
 
 use App\Adapter\Http\Responder\Web\HomeResponder;
+use App\Adapter\Http\Web\WorkspaceShell;
 use Fight\Common\Adapter\Templating\TwigEngine;
 use Fight\Common\Application\Templating\Exception\TemplatingException;
 use Fight\Common\Application\Templating\TemplateEngine;
@@ -17,6 +18,7 @@ use Twig\Loader\ArrayLoader;
  * Tests homepage response ownership
  */
 #[CoversClass(HomeResponder::class)]
+#[CoversClass(WorkspaceShell::class)]
 final class HomeResponderTest extends TestCase
 {
     /**
@@ -27,7 +29,7 @@ final class HomeResponderTest extends TestCase
         $twig = new Environment(new ArrayLoader([
             'home/index.html.twig' => '<title>{{ applicationName }}</title><h1>Fixed greeting</h1>'
         ]));
-        $responder = new HomeResponder(new TwigEngine($twig));
+        $responder = new HomeResponder(new WorkspaceShell(new TwigEngine($twig)));
 
         $response = $responder->respond('Configured <Starter> & "Friends"');
 
@@ -53,7 +55,7 @@ final class HomeResponderTest extends TestCase
         $failure = new TemplatingException('Homepage template unavailable');
         $templates = $this->createStub(TemplateEngine::class);
         $templates->method('render')->willThrowException($failure);
-        $responder = new HomeResponder($templates);
+        $responder = new HomeResponder(new WorkspaceShell($templates));
 
         $this->expectExceptionObject($failure);
 

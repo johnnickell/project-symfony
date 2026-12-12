@@ -5,16 +5,18 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Adapter\Http\Account;
 
 use App\Adapter\Http\Account\InvitationIssuance;
-use App\Adapter\Http\Action\Api\IssueInvitationAction;
+use App\Adapter\Http\Action\Api\Invitation\IssueInvitationAction;
 use App\Adapter\Http\Input\Account\AccountAuthInput;
-use App\Adapter\Http\Responder\Api\IssueInvitationResponder;
+use App\Adapter\Http\Responder\Api\Invitation\IssueInvitationResponder;
 use App\Adapter\Http\Security\Account\AccountAuthAttempts;
 use App\Adapter\Http\Security\Account\CookieMutationAdmission;
 use App\Adapter\Http\Security\Account\ProtectedAccountAccess;
-use App\Adapter\Persistence\Account\AccountRows;
 use App\Adapter\Persistence\Account\DbalAccountAuthAttempts;
 use App\Adapter\Persistence\Account\DbalCatalog;
 use App\Adapter\Persistence\Account\GuardedAccountCommit;
+use App\Adapter\Persistence\Repository\Account\DoctrineRefreshSessionRepository;
+use App\Adapter\Persistence\Repository\Account\DoctrineUserRepository;
+use App\Adapter\Persistence\Repository\BaseRepository;
 use App\Application\Account\HumanAccountPolicy;
 use App\Tests\Unit\Adapter\Persistence\Account\MappedAccountRows;
 use DateTimeImmutable;
@@ -61,7 +63,6 @@ use Symfony\Component\HttpFoundation\Request;
  */
 #[CoversClass(AccountAuthAttempts::class)]
 #[CoversClass(AccountAuthInput::class)]
-#[CoversClass(AccountRows::class)]
 #[CoversClass(CookieMutationAdmission::class)]
 #[CoversClass(DbalAccountAuthAttempts::class)]
 #[CoversClass(DbalCatalog::class)]
@@ -71,6 +72,9 @@ use Symfony\Component\HttpFoundation\Request;
 #[CoversClass(IssueInvitationAction::class)]
 #[CoversClass(IssueInvitationResponder::class)]
 #[CoversClass(ProtectedAccountAccess::class)]
+#[CoversClass(BaseRepository::class)]
+#[CoversClass(DoctrineUserRepository::class)]
+#[CoversClass(DoctrineRefreshSessionRepository::class)]
 final class InvitationIssuanceTest extends TestCase
 {
     use MappedAccountRows;
@@ -97,9 +101,11 @@ final class InvitationIssuanceTest extends TestCase
         $roles = $this->createStub(RoleRepository::class);
         $uow = $this->createStub(TransactionalUnitOfWork::class);
         $db = $this->createStub(Connection::class);
+        [$lockUser, $lockSession] = $this->authorityLocks($db);
         $issue = new InvitationIssuance(
             $db,
-            $this->mappedRows($db),
+            $lockUser,
+            $lockSession,
             new GuardedAccountCommit($uow),
             $this->policy($roles),
             $access,
@@ -256,9 +262,11 @@ final class InvitationIssuanceTest extends TestCase
             'session gone' => $actor->getRefreshSessionId()->toString(),
             default        => null
         };
+        [$lockUser, $lockSession] = $this->mappedIdLocks($db, $missingId);
         $issue = new InvitationIssuance(
             $db,
-            $this->mappedIdLocks($db, $missingId),
+            $lockUser,
+            $lockSession,
             $commit,
             $policy,
             $access,

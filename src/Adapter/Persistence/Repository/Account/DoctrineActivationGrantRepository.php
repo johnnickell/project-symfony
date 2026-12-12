@@ -4,16 +4,11 @@ declare(strict_types=1);
 
 namespace App\Adapter\Persistence\Repository\Account;
 
-use App\Adapter\Persistence\Account\AccountRows;
-use App\Adapter\Persistence\Account\ActivationGrantRecord;
-use App\Adapter\Persistence\Account\GrantDeliveryRows;
 use App\Adapter\Persistence\Account\StoredActivationGrant;
-use App\Adapter\Persistence\Account\StoredUser;
-use App\Adapter\Persistence\Account\UserRecord;
 use DateTimeImmutable;
 use DateTimeZone;
-use Doctrine\DBAL\Connection;
-use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
+use Doctrine\ORM\EntityManagerInterface;
+use Fight\AccessControl\Domain\AccessControl\ActivationGrant\ActivationDelivery;
 use Fight\AccessControl\Domain\AccessControl\ActivationGrant\ActivationDeliveryId;
 use Fight\AccessControl\Domain\AccessControl\ActivationGrant\ActivationGrant;
 use Fight\AccessControl\Domain\AccessControl\ActivationGrant\ActivationGrantId;
@@ -27,26 +22,23 @@ use Fight\AccessControl\Domain\AccessControl\User\User;
 use Fight\AccessControl\Domain\AccessControl\User\UserId;
 use Fight\AccessControl\Domain\AccessControl\User\UserState;
 use Fight\Common\Domain\Exception\DomainException;
-use LogicException;
 
 /**
  * Class DoctrineActivationGrantRepository
  *
  * Fences every activation and delivery generation write on the account User row through commit.
  *
- * @phpstan-import-type UserRow from StoredUser
- * @phpstan-import-type GrantRow from StoredActivationGrant
+ * @extends DoctrineGrantRepository<ActivationGrant>
  */
-final readonly class DoctrineActivationGrantRepository implements ActivationGrantRepository
+final readonly class DoctrineActivationGrantRepository extends DoctrineGrantRepository implements
+    ActivationGrantRepository
 {
     /**
      * Constructs DoctrineActivationGrantRepository
      */
-    public function __construct(
-        private Connection $connection,
-        private AccountRows $rows,
-        private GrantDeliveryRows $deliveryRows
-    ) {
+    public function __construct(EntityManagerInterface $manager)
+    {
+        parent::__construct($manager, ActivationGrant::class, ActivationDelivery::class);
     }
 
     /**
@@ -58,8 +50,7 @@ final readonly class DoctrineActivationGrantRepository implements ActivationGran
             throw new DomainException('The due work limit must be positive.');
         }
 
-        $rows = $this->deliveryRows->due(
-            ActivationGrantRecord::class,
+        $rows = $this->due(
             StoredActivationGrant::stamp($at),
             $limit,
             "u.state = 'pending_activation'"
@@ -84,7 +75,7 @@ final readonly class DoctrineActivationGrantRepository implements ActivationGran
             throw new DomainException('The expiry work limit must be between 1 and 100.');
         }
 
-        $rows = $this->deliveryRows->expired(ActivationGrantRecord::class, StoredActivationGrant::stamp($at), $limit);
+        $rows = $this->expired(StoredActivationGrant::stamp($at), $limit);
 
         return array_map(static fn(array $row): ExpiredCredentialDelivery => new ExpiredCredentialDelivery(
             'activation',
@@ -102,7 +93,7 @@ final readonly class DoctrineActivationGrantRepository implements ActivationGran
      */
     public function getById(ActivationGrantId $activationGrantId): ?ActivationGrant
     {
-        return $this->find('r.id = :value', $activationGrantId->toString());
+        return $this->findGrant('r.id = :value', $activationGrantId->toString());
     }
 
     /**
@@ -110,7 +101,7 @@ final readonly class DoctrineActivationGrantRepository implements ActivationGran
      */
     public function getByDeliveryId(ActivationDeliveryId $activationDeliveryId): ?ActivationGrant
     {
-        return $this->find('r.deliveryId = :value', $activationDeliveryId->toString());
+        return $this->findGrant('d.id = :value', $activationDeliveryId->toString());
     }
 
     /**
@@ -129,7 +120,8 @@ final readonly class DoctrineActivationGrantRepository implements ActivationGran
         $user = $this->lockUser($activationGrant->getUserId());
 
         return $user !== null && self::isPristineFor($activationGrant, $user)
-            && $this->findLatest($user->getId(), forUpdate: true) === null && $this->insert($activationGrant);
+            && $this->findLatest($user->getId(), forUpdate: true) === null
+            && $this->appendGeneration(StoredActivationGrant::state($activationGrant));
     }
 
     /**
@@ -144,7 +136,8 @@ final readonly class DoctrineActivationGrantRepository implements ActivationGran
 
         $current = $this->findLatest($user->getId(), forUpdate: true);
 
-        return $current !== null && self::terminal($current) && $this->insert($successor);
+        return $current !== null && self::terminal($current)
+            && $this->appendGeneration(StoredActivationGrant::state($successor));
     }
 
     /**
@@ -165,9 +158,7 @@ final readonly class DoctrineActivationGrantRepository implements ActivationGran
             return false;
         }
 
-        $this->save($replacement);
-
-        return true;
+        return $this->saveGeneration(StoredActivationGrant::state($replacement));
     }
 
     /**
@@ -191,17 +182,10 @@ final readonly class DoctrineActivationGrantRepository implements ActivationGran
             return false;
         }
 
-        try {
-            // Keep the predecessor unchanged on a successor collision even if the caller commits.
-            $this->connection->transactional(function () use ($terminalPredecessor, $successor): void {
-                $this->save($terminalPredecessor);
-                $this->connection->insert('account_activation', StoredActivationGrant::state($successor));
-            });
-        } catch (UniqueConstraintViolationException) {
-            return false;
-        }
-
-        return true;
+        return $this->replaceAndAppend(
+            StoredActivationGrant::state($terminalPredecessor),
+            StoredActivationGrant::state($successor)
+        );
     }
 
     /**
@@ -304,72 +288,10 @@ final readonly class DoctrineActivationGrantRepository implements ActivationGran
     }
 
     /**
-     * Acquires the User lock used by account changes before any grant lock
-     */
-    private function lockUser(UserId $id): ?User
-    {
-        if (!$this->connection->isTransactionActive()) {
-            throw new LogicException('Activation grant writes require the owning account transaction.');
-        }
-
-        /** @var UserRow|null $row */
-        $row = $this->rows->fetch(UserRecord::class, 'r.id = :value', $id->toString(), forUpdate: true)[0] ?? null;
-
-        return $row === null ? null : StoredUser::fromRow($row);
-    }
-
-    /**
      * Reads the latest generation; writers must already hold the User lock
      */
     private function findLatest(UserId $id, bool $forUpdate = false): ?ActivationGrant
     {
-        $query = $this->rows->query(ActivationGrantRecord::class)->where('r.userId = :value')
-            ->setParameter('value', $id->toString())->orderBy('r.generation', 'DESC')->setMaxResults(1);
-        /** @var GrantRow|null $row */
-        $row = $this->rows->project(ActivationGrantRecord::class, $query, $forUpdate)[0] ?? null;
-
-        return $row === null ? null : StoredActivationGrant::fromRow($row);
-    }
-
-    /**
-     * Maps a complete stored generation, including terminal history
-     */
-    private function find(string $condition, string $key): ?ActivationGrant
-    {
-        /** @var GrantRow|null $row */
-        $row = $this->rows->fetch(ActivationGrantRecord::class, $condition, $key)[0] ?? null;
-
-        return $row === null ? null : StoredActivationGrant::fromRow($row);
-    }
-
-    /**
-     * Inserts one generation without reusing a historical identity or digest
-     */
-    private function insert(ActivationGrant $grant): bool
-    {
-        try {
-            $this->connection->insert('account_activation', StoredActivationGrant::state($grant));
-        } catch (UniqueConstraintViolationException) {
-            return false;
-        }
-
-        return true;
-    }
-
-    /**
-     * Writes mutable state under the owning User and grant locks
-     */
-    private function save(ActivationGrant $grant): void
-    {
-        $state = StoredActivationGrant::state($grant);
-        unset($state['user_id'], $state['delivery_id'], $state['credential_hash'], $state['origin']);
-        $record = ActivationGrantRecord::class;
-        $this->rows->mutate(<<<DQL
-            UPDATE $record r SET r.revision = :revision, r.email = :email, r.expiresAt = :expires_at,
-                r.consumedAt = :consumed_at, r.revokedAt = :revoked_at, r.ciphertext = :ciphertext, r.dueAt = :due_at,
-                r.status = :status, r.claimToken = :claim_token, r.claimedAt = :claimed_at, r.leaseUntil = :lease_until,
-                r.attemptCount = :attempt_count, r.lastAttemptAt = :last_attempt_at, r.lastOutcomeAt = :last_outcome_at,
-                r.lastFailure = :last_failure WHERE r.id = :id
-            DQL, $state);
+        return $this->findGrant('r.userId = :value', $id->toString(), latest: true, forUpdate: $forUpdate);
     }
 }

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Adapter\Http\Responder\Web;
 
-use Fight\Common\Application\Templating\TemplateEngine;
+use App\Adapter\Http\Web\WorkspaceShell;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -15,7 +15,7 @@ final readonly class HomeResponder
     /**
      * Constructs HomeResponder
      */
-    public function __construct(private TemplateEngine $templates)
+    public function __construct(private WorkspaceShell $shell)
     {
     }
 
@@ -24,24 +24,6 @@ final readonly class HomeResponder
      */
     public function respond(string $applicationName): Response
     {
-        return new Response(
-            $this->templates->render('home/index.html.twig', ['applicationName' => $applicationName]),
-            Response::HTTP_OK,
-            [
-                'Content-Type'            => 'text/html; charset=UTF-8',
-                'Content-Security-Policy' => implode('; ', [
-                    "default-src 'none'",
-                    "script-src 'self'",
-                    "style-src 'self'",
-                    "img-src 'self' data:",
-                    "connect-src 'self'",
-                    "base-uri 'none'",
-                    "form-action 'self'",
-                    "frame-ancestors 'none'"
-                ]),
-                'Referrer-Policy'         => 'no-referrer',
-                'X-Content-Type-Options'  => 'nosniff'
-            ]
-        );
+        return $this->shell->render($applicationName);
     }
 }

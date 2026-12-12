@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Adapter\Persistence\Account;
 
-use App\Adapter\Persistence\Account\AccountRows;
 use App\Adapter\Persistence\Account\StoredUser;
 use App\Adapter\Persistence\Repository\Account\DoctrineRefreshSessionRepository;
 use App\Adapter\Persistence\Repository\Account\DoctrineUserRepository;
+use App\Adapter\Persistence\Repository\BaseRepository;
 use Closure;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
@@ -42,7 +42,7 @@ use UnexpectedValueException;
 /**
  * Class DoctrineUserRepositoryTest
  */
-#[CoversClass(AccountRows::class)]
+#[CoversClass(BaseRepository::class)]
 #[CoversClass(DoctrineUserRepository::class)]
 #[CoversClass(StoredUser::class)]
 #[UsesClass(DoctrineRefreshSessionRepository::class)]
@@ -581,7 +581,7 @@ final class DoctrineUserRepositoryTest extends TestCase
         ?RoleRepository $roles = null,
         ?PasswordResetGrantRepository $resets = null
     ): DoctrineUserRepository {
-        $rows = $this->mappedRows($connection);
+        $rows = $this->mappedManager($connection);
 
         return new DoctrineUserRepository(
             $connection,

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Adapter;
 
 use App\Adapter\DependencyInjection\LazyMessagingServiceVisibilityCompilerPass;
+use App\Adapter\Persistence\Account\GrantMapping;
 use Fight\Common\Adapter\ServiceContainer\Symfony\CommandFilterCompilerPass;
 use Fight\Common\Adapter\ServiceContainer\Symfony\CommandHandlerCompilerPass;
 use Fight\Common\Adapter\ServiceContainer\Symfony\EventSubscriberCompilerPass;
@@ -97,6 +98,20 @@ final class Kernel extends BaseKernel
         $container->addCompilerPass(new QueryFilterCompilerPass());
         $container->addCompilerPass(new QueryHandlerCompilerPass());
         $container->addCompilerPass(new TemplateHelperCompilerPass());
+
+        $container->addCompilerPass(new class implements CompilerPassInterface {
+            /**
+             * Adds application-owned mapping for external package classes
+             */
+            public function process(ContainerBuilder $container): void
+            {
+                $container->register(GrantMapping::class, GrantMapping::class);
+                $container->getDefinition('doctrine.orm.default_metadata_driver')->addMethodCall(
+                    'addDriver',
+                    [new Reference(GrantMapping::class), GrantMapping::PACKAGE_NAMESPACE]
+                );
+            }
+        });
 
         if ($this->environment === 'dev') {
             // Remove tags before FrameworkBundle's ProfilerPass registers the collectors.

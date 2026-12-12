@@ -7,18 +7,28 @@ namespace App\Tests\Unit\Adapter\Http\Account;
 use App\Adapter\Http\Account\AccountAdministrationCommit;
 use App\Adapter\Http\Account\UserAdministration;
 use App\Adapter\Http\Account\UserLifecycleOperation;
-use App\Adapter\Http\Action\Api\ChangeUserLifecycleAction;
-use App\Adapter\Http\Action\Api\ChangeUserRoleAction;
+use App\Adapter\Http\Action\Api\User\AssignUserRoleAction;
+use App\Adapter\Http\Action\Api\User\DisableUserAction;
+use App\Adapter\Http\Action\Api\User\EnableUserAction;
+use App\Adapter\Http\Action\Api\User\RemoveUserRoleAction;
+use App\Adapter\Http\Action\Api\User\RestoreUserAction;
 use App\Adapter\Http\Input\Account\AccountAuthInput;
-use App\Adapter\Http\Responder\Api\SessionResponder;
+use App\Adapter\Http\Responder\Api\User\AssignUserRoleResponder;
+use App\Adapter\Http\Responder\Api\User\DisableUserResponder;
+use App\Adapter\Http\Responder\Api\User\EnableUserResponder;
+use App\Adapter\Http\Responder\Api\User\RemoveUserRoleResponder;
+use App\Adapter\Http\Responder\Api\User\RestoreUserResponder;
+use App\Adapter\Http\Response\AccountResponse;
 use App\Adapter\Http\Security\Account\AccountAuthAttempts;
 use App\Adapter\Http\Security\Account\AccountCookies;
 use App\Adapter\Http\Security\Account\CookieMutationAdmission;
 use App\Adapter\Http\Security\Account\ProtectedAccountAccess;
-use App\Adapter\Persistence\Account\AccountRows;
 use App\Adapter\Persistence\Account\DbalAccountAuthAttempts;
 use App\Adapter\Persistence\Account\DbalCatalog;
 use App\Adapter\Persistence\Account\GuardedAccountCommit;
+use App\Adapter\Persistence\Repository\Account\DoctrineRefreshSessionRepository;
+use App\Adapter\Persistence\Repository\Account\DoctrineUserRepository;
+use App\Adapter\Persistence\Repository\BaseRepository;
 use App\Application\Account\HumanAccountPolicy;
 use App\Tests\Unit\Adapter\Persistence\Account\MappedAccountRows;
 use DateTimeImmutable;
@@ -63,18 +73,28 @@ use Symfony\Component\HttpFoundation\Request;
 #[CoversClass(AccountAuthInput::class)]
 #[CoversClass(AccountAuthAttempts::class)]
 #[CoversClass(AccountCookies::class)]
-#[CoversClass(AccountRows::class)]
-#[CoversClass(ChangeUserLifecycleAction::class)]
-#[CoversClass(ChangeUserRoleAction::class)]
+#[CoversClass(DisableUserAction::class)]
+#[CoversClass(EnableUserAction::class)]
+#[CoversClass(RestoreUserAction::class)]
+#[CoversClass(AssignUserRoleAction::class)]
+#[CoversClass(RemoveUserRoleAction::class)]
+#[CoversClass(DisableUserResponder::class)]
+#[CoversClass(EnableUserResponder::class)]
+#[CoversClass(RestoreUserResponder::class)]
+#[CoversClass(AssignUserRoleResponder::class)]
+#[CoversClass(RemoveUserRoleResponder::class)]
 #[CoversClass(CookieMutationAdmission::class)]
 #[CoversClass(DbalAccountAuthAttempts::class)]
 #[CoversClass(DbalCatalog::class)]
 #[CoversClass(GuardedAccountCommit::class)]
 #[CoversClass(HumanAccountPolicy::class)]
 #[CoversClass(ProtectedAccountAccess::class)]
-#[CoversClass(SessionResponder::class)]
+#[CoversClass(AccountResponse::class)]
 #[CoversClass(UserAdministration::class)]
 #[CoversClass(UserLifecycleOperation::class)]
+#[CoversClass(BaseRepository::class)]
+#[CoversClass(DoctrineUserRepository::class)]
+#[CoversClass(DoctrineRefreshSessionRepository::class)]
 final class UserAdministrationTest extends TestCase
 {
     use MappedAccountRows;
@@ -96,8 +116,9 @@ final class UserAdministrationTest extends TestCase
     ): void {
         $life = UserLifecycleOperation::from($operation);
         $target = $this->target();
-        [$action] = $this->actions($target, null, $this->principal($life->permission()), $command);
-        $response = $action->handle($this->request('POST', $body), $target->getId()->toString(), $operation);
+        $actor = $this->principal($life->permission());
+        [$action] = $this->actions($target, null, $actor, $command, operation: $operation);
+        $response = $action->handle($this->request('POST', $body), $target->getId()->toString());
         self::assertSame($status, $response->getStatusCode());
         if ($status === 200) {
             self::assertSame('{"status":"success","data":null}', $response->getContent());
@@ -130,15 +151,15 @@ final class UserAdministrationTest extends TestCase
         $request = fn(): Request => $this->request('POST', ['confirm' => true]);
         $id = $target->getId()->toString();
         [$self] = $this->actions($target, null, $actor, null);
-        self::assertSame(409, $self->handle($request(), $actor->getUserId()->toString(), 'disable')->getStatusCode());
+        self::assertSame(409, $self->handle($request(), $actor->getUserId()->toString())->getStatusCode());
         [$wrong] = $this->actions($target, null, $actor, null);
-        self::assertSame(409, $wrong->handle($request(), UserId::generate()->toString(), 'disable')->getStatusCode());
+        self::assertSame(409, $wrong->handle($request(), UserId::generate()->toString())->getStatusCode());
         [$unlocked] = $this->actions($target, null, $actor, null, unlocked: $actor->getUserId());
-        self::assertSame(401, $unlocked->handle($request(), $id, 'disable')->getStatusCode());
+        self::assertSame(401, $unlocked->handle($request(), $id)->getStatusCode());
         [$sessionGone] = $this->actions($target, null, $actor, null, unlocked: $actor->getRefreshSessionId());
-        self::assertSame(401, $sessionGone->handle($request(), $id, 'disable')->getStatusCode());
+        self::assertSame(401, $sessionGone->handle($request(), $id)->getStatusCode());
         [$replaced] = $this->actions($target, null, $actor, null, later: $this->principal('DISABLE_USERS'));
-        self::assertSame(403, $replaced->handle($request(), $id, 'disable')->getStatusCode());
+        self::assertSame(403, $replaced->handle($request(), $id)->getStatusCode());
         $withoutRights = new AuthenticatedUserPrincipal(
             $actor->getUserId(),
             $actor->getRefreshSessionId(),
@@ -147,7 +168,7 @@ final class UserAdministrationTest extends TestCase
             []
         );
         [$lostPermission] = $this->actions($target, null, $actor, null, later: $withoutRights);
-        self::assertSame(403, $lostPermission->handle($request(), $id, 'disable')->getStatusCode());
+        self::assertSame(403, $lostPermission->handle($request(), $id)->getStatusCode());
     }
 
     /**
@@ -168,10 +189,10 @@ final class UserAdministrationTest extends TestCase
         $target = $this->target($kind !== 'pending');
         $actor = $this->principal('MANAGE_USER_ROLES', ...($kind === 'elevated' ? ['ASSIGN_SUPER_ADMIN'] : []));
         $roleId = $kind === 'mismatched' || $kind === 'missing' ? RoleId::generate() : $role->getId();
-        [, $action] = $this->actions($target, $kind === 'missing' ? null : $role, $actor, $command);
+        [, $action] = $this->actions($target, $kind === 'missing' ? null : $role, $actor, $command, assigning: $assign);
         $id = $kind === 'self' ? $actor->getUserId() : $target->getId();
         $method = $assign ? 'PUT' : 'DELETE';
-        $response = $action->handle($this->request($method, $body), $id->toString(), $roleId->toString(), $assign);
+        $response = $action->handle($this->request($method, $body), $id->toString(), $roleId->toString());
         self::assertSame($status, $response->getStatusCode());
     }
 
@@ -184,6 +205,7 @@ final class UserAdministrationTest extends TestCase
     {
         yield ['ordinary', true, ['confirm' => true], AssignRoleToUser::class, 200];
         yield ['ordinary', false, ['confirm' => true], RemoveRoleFromUser::class, 200];
+        yield ['ordinary', false, ['confirm' => false], null, 400];
         yield ['ordinary', true, ['confirm' => true, 'confirm_super_admin' => 'true'], null, 400];
         yield ['missing', true, ['confirm' => true], null, 404];
         yield ['mismatched', true, ['confirm' => true], null, 409];
@@ -206,8 +228,7 @@ final class UserAdministrationTest extends TestCase
         [$action] = $this->actions($target, $role, $this->principal('DISABLE_USERS'), null);
         self::assertSame(409, $action->handle(
             $this->request('POST', ['confirm' => true]),
-            $target->getId()->toString(),
-            'disable'
+            $target->getId()->toString()
         )->getStatusCode());
     }
 
@@ -236,12 +257,12 @@ final class UserAdministrationTest extends TestCase
         $id = $target->getId()->toString();
         [$last] = $this->actions($target, $admin, $actor, null, otherAdmin: false);
         $disable = fn(): Request => $this->request('POST', ['confirm' => true]);
-        self::assertSame(409, $last->handle($disable(), $id, 'disable')->getStatusCode());
+        self::assertSame(409, $last->handle($disable(), $id)->getStatusCode());
         [$notLast] = $this->actions($target, $admin, $actor, DisableUser::class);
-        self::assertSame(200, $notLast->handle($disable(), $id, 'disable')->getStatusCode());
+        self::assertSame(200, $notLast->handle($disable(), $id)->getStatusCode());
         [, $assign] = $this->actions($target, $admin, $actor, AssignRoleToUser::class);
         $confirmed = $this->request('PUT', ['confirm' => true, 'confirm_super_admin' => true]);
-        self::assertSame(200, $assign->handle($confirmed, $id, $admin->getId()->toString(), true)->getStatusCode());
+        self::assertSame(200, $assign->handle($confirmed, $id, $admin->getId()->toString())->getStatusCode());
     }
 
     /**
@@ -251,7 +272,7 @@ final class UserAdministrationTest extends TestCase
     {
         [, $action] = $this->actions($this->target(), null, $this->principal('MANAGE_USER_ROLES'), null);
         $request = $this->request('PUT', ['confirm' => true]);
-        $response = $action->handle($request, UserId::generate()->toString(), RoleId::generate()->toString(), true);
+        $response = $action->handle($request, UserId::generate()->toString(), RoleId::generate()->toString());
         self::assertSame(404, $response->getStatusCode());
     }
 
@@ -260,7 +281,7 @@ final class UserAdministrationTest extends TestCase
      *
      * @phpstan-param class-string<Command>|null $expected
      *
-     * @return array{ChangeUserLifecycleAction, ChangeUserRoleAction}
+     * @return array{DisableUserAction|EnableUserAction|RestoreUserAction, AssignUserRoleAction|RemoveUserRoleAction}
      */
     private function actions(
         User $target,
@@ -269,7 +290,9 @@ final class UserAdministrationTest extends TestCase
         ?string $expected,
         ?AuthenticatedUserPrincipal $later = null,
         UserId|RefreshSessionId|null $unlocked = null,
-        bool $otherAdmin = true
+        bool $otherAdmin = true,
+        string $operation = 'disable',
+        bool $assigning = true
     ): array {
         $reads = 0;
         $principal = static function () use ($actor, $later, &$reads): AuthenticatedUserPrincipal {
@@ -331,9 +354,10 @@ final class UserAdministrationTest extends TestCase
                 ], $locks);
             });
         });
+        [$lockUser, $lockSession] = $this->authorityLocks($connection);
         $administration = new UserAdministration(
             $connection,
-            new AccountAdministrationCommit($connection, $this->mappedRows($connection), $access, $guard, $bus),
+            new AccountAdministrationCommit($connection, $lockUser, $lockSession, $access, $guard, $bus),
             new HumanAccountPolicy(
                 $this->createStub(PermissionRepository::class),
                 $roles,
@@ -349,11 +373,22 @@ final class UserAdministrationTest extends TestCase
             new DbalAccountAuthAttempts($connection, $clock),
             str_repeat('b', 64)
         ), $clock);
-        $responder = new SessionResponder(new AccountCookies(), $clock, new SafeHttpErrorPolicy());
+        $responder = new AccountResponse(new AccountCookies(), $clock, new SafeHttpErrorPolicy());
+
+        $assign = new AssignUserRoleResponder($responder);
+        $remove = new RemoveUserRoleResponder($responder);
+        $restore = new RestoreUserResponder($responder);
+
+        $roleAction = $assigning ? new AssignUserRoleAction($access, $input, $administration, $assign) : null;
+        $roleAction ??= new RemoveUserRoleAction($access, $input, $administration, $remove);
 
         return [
-            new ChangeUserLifecycleAction($access, $input, $administration, $responder),
-            new ChangeUserRoleAction($access, $input, $administration, $responder)
+            match ($operation) {
+                'enable' => new EnableUserAction($access, $input, $administration, new EnableUserResponder($responder)),
+                'restore' => new RestoreUserAction($access, $input, $administration, $restore),
+                default => new DisableUserAction($access, $input, $administration, new DisableUserResponder($responder))
+            },
+            $roleAction
         ];
     }
 

@@ -7,46 +7,14 @@ namespace App\Adapter\Persistence\Account;
 use DateTimeImmutable;
 use DateTimeZone;
 use Fight\AccessControl\Domain\AccessControl\ActivationGrant\ActivationGrant;
-use Fight\AccessControl\Domain\AccessControl\ActivationGrant\ActivationGrantId;
-use Fight\AccessControl\Domain\AccessControl\ActivationGrant\ActivationOrigin;
-use SensitiveParameter;
 
 /**
  * Class StoredActivationGrant
  *
- * Maps a complete activation generation, including origin after material erasure.
- *
- * @phpstan-import-type DeliveryRow from StoredActivationDelivery
- * @phpstan-type GrantRow DeliveryRow&array{
- *     id: string, origin: string, credential_hash: string, consumed_at: ?string, revoked_at: ?string,
- *     revision: int|numeric-string, ...
- * }
+ * Serializes activation state for an immediate insert and exact state comparisons.
  */
-final class StoredActivationGrant extends ActivationGrant
+final class StoredActivationGrant
 {
-    /**
-     * Restores a generation using its explicitly persisted origin
-     *
-     * @phpstan-param GrantRow $row
-     */
-    public static function fromRow(#[SensitiveParameter] array $row): self
-    {
-        $utc = new DateTimeZone('UTC');
-        $delivery = StoredActivationDelivery::fromRow($row);
-
-        return new self(
-            ActivationOrigin::from($row['origin']),
-            ActivationGrantId::fromString($row['id']),
-            $delivery->getUserId(),
-            $row['credential_hash'],
-            $delivery->getExpiresAt(),
-            $delivery,
-            $row['consumed_at'] === null ? null : new DateTimeImmutable($row['consumed_at'], $utc),
-            $row['revoked_at'] === null ? null : new DateTimeImmutable($row['revoked_at'], $utc),
-            (int) $row['revision']
-        );
-    }
-
     /**
      * Maps all stored state for persistence and predecessor comparison
      *

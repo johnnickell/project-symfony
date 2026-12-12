@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Adapter\Http\Account;
 
-use App\Adapter\Http\Action\Api\AccountValidationAction;
-use App\Adapter\Http\Action\Api\CurrentPrincipalAction;
-use App\Adapter\Http\Responder\Api\AccountValidationResponder;
-use App\Adapter\Http\Responder\Api\CurrentPrincipalResponder;
-use App\Adapter\Http\Responder\Api\SessionResponder;
+use App\Adapter\Http\Action\Api\Auth\AccountValidationAction;
+use App\Adapter\Http\Action\Api\User\CurrentPrincipalAction;
+use App\Adapter\Http\Responder\Api\Auth\AccountValidationResponder;
+use App\Adapter\Http\Responder\Api\User\CurrentPrincipalResponder;
+use App\Adapter\Http\Response\AccountResponse;
 use App\Adapter\Http\Security\Account\AccountAccessJwt;
 use App\Adapter\Http\Security\Account\AccountCookies;
 use App\Adapter\Http\Security\Account\BearerAuthenticationContext;
@@ -52,7 +52,7 @@ use Symfony\Component\HttpFoundation\RequestStack;
 #[CoversClass(CurrentPrincipalResponder::class)]
 #[CoversClass(AccountValidationAction::class)]
 #[CoversClass(AccountValidationResponder::class)]
-#[CoversClass(SessionResponder::class)]
+#[CoversClass(AccountResponse::class)]
 final class CurrentPrincipalTest extends TestCase
 {
     private const string ORIGIN = 'https://symfony.example.test';
@@ -312,8 +312,8 @@ final class CurrentPrincipalTest extends TestCase
     /**
      * Uses the account wire failure profile without sharing request authority
      */
-    private function failures(): SessionResponder
+    private function failures(): AccountResponse
     {
-        return new SessionResponder(new AccountCookies(), $this->clock(), new SafeHttpErrorPolicy(true));
+        return new AccountResponse(new AccountCookies(), $this->clock(), new SafeHttpErrorPolicy(true));
     }
 }

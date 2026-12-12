@@ -4,13 +4,16 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Adapter\Persistence\Account;
 
-use App\Adapter\Persistence\Account\AccountRows;
 use App\Adapter\Persistence\Account\CanonicalEmail;
-use App\Adapter\Persistence\Account\GrantDeliveryRows;
-use App\Adapter\Persistence\Account\StoredPasswordResetDelivery;
+use App\Adapter\Persistence\Account\GrantGeneration;
+use App\Adapter\Persistence\Account\GrantMapping;
 use App\Adapter\Persistence\Account\StoredPasswordResetGrant;
 use App\Adapter\Persistence\Account\StoredUser;
+use App\Adapter\Persistence\Repository\Account\DoctrineGrantRepository;
 use App\Adapter\Persistence\Repository\Account\DoctrinePasswordResetGrantRepository;
+use App\Adapter\Persistence\Repository\Account\DoctrineUserRepository;
+use App\Adapter\Persistence\Repository\BaseRepository;
+use App\Adapter\Persistence\Type\GrantValueType;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
@@ -18,9 +21,12 @@ use Doctrine\DBAL\Result;
 use Fight\AccessControl\Domain\AccessControl\CredentialDelivery\CredentialDeliveryClaimToken;
 use Fight\AccessControl\Domain\AccessControl\CredentialDelivery\CredentialDeliveryFailure;
 use Fight\AccessControl\Domain\AccessControl\CredentialDelivery\CredentialDeliveryStatus;
+use Fight\AccessControl\Domain\AccessControl\CredentialDelivery\EncryptedCredentialMaterial;
+use Fight\AccessControl\Domain\AccessControl\PasswordResetGrant\Exception\PasswordResetGrantException;
 use Fight\AccessControl\Domain\AccessControl\PasswordResetGrant\PasswordResetCredential;
 use Fight\AccessControl\Domain\AccessControl\PasswordResetGrant\PasswordResetGrant;
 use Fight\AccessControl\Domain\AccessControl\User\PasswordHash;
+use Fight\AccessControl\Domain\AccessControl\User\RecoveryAuthority;
 use Fight\AccessControl\Domain\AccessControl\User\User;
 use Fight\AccessControl\Domain\AccessControl\User\UserId;
 use Fight\Common\Domain\Exception\DomainException;
@@ -38,11 +44,14 @@ use PHPUnit\Framework\TestCase;
  */
 #[CoversClass(DoctrinePasswordResetGrantRepository::class)]
 #[CoversClass(StoredPasswordResetGrant::class)]
-#[CoversClass(StoredPasswordResetDelivery::class)]
+#[CoversClass(DoctrineGrantRepository::class)]
+#[CoversClass(GrantMapping::class)]
+#[UsesClass(BaseRepository::class)]
+#[UsesClass(DoctrineUserRepository::class)]
 #[UsesClass(StoredUser::class)]
-#[UsesClass(AccountRows::class)]
 #[UsesClass(CanonicalEmail::class)]
-#[UsesClass(GrantDeliveryRows::class)]
+#[UsesClass(GrantGeneration::class)]
+#[UsesClass(GrantValueType::class)]
 final class DoctrinePasswordResetGrantRepositoryTest extends TestCase
 {
     use MappedAccountRows;
@@ -52,9 +61,7 @@ final class DoctrinePasswordResetGrantRepositoryTest extends TestCase
      */
     private function repository(Connection&Stub $connection): DoctrinePasswordResetGrantRepository
     {
-        $rows = $this->mappedRows($connection);
-
-        return new DoctrinePasswordResetGrantRepository($connection, $rows, new GrantDeliveryRows($rows));
+        return new DoctrinePasswordResetGrantRepository($this->mappedManager($connection, grants: true));
     }
 
     /**
@@ -102,6 +109,19 @@ final class DoctrinePasswordResetGrantRepositoryTest extends TestCase
         self::assertEquals($at->modify('+62 seconds'), $historical?->getRevokedAt());
         self::assertFalse($historical->getDelivery()->hasRecoverableMaterial());
         self::assertNull($repository->getLatestByUserId($user->getId()));
+    }
+
+    /**
+     * Rejects a digest the installed aggregate would not accept on construction
+     */
+    public function testInvalidStoredDigestFailsClosed(): void
+    {
+        $grant = self::issue(self::user());
+        $connection = $this->createStub(Connection::class);
+        $row = ['credential_hash' => str_repeat('z', 64)] + StoredPasswordResetGrant::state($grant);
+        $connection->method('executeQuery')->willReturnCallback($this->projectionSequence($row));
+        $this->expectException(PasswordResetGrantException::class);
+        $this->repository($connection)->getById($grant->getId());
     }
 
     /**
@@ -213,7 +233,8 @@ final class DoctrinePasswordResetGrantRepositoryTest extends TestCase
     {
         $user = self::user();
         $grant = self::issue($user);
-        $stale = self::fromState($grant, ['canonical_revision' => '5']);
+        $authority = new RecoveryAuthority($user->getAuthenticationVersion(), 5);
+        $stale = GrantFixture::alter($grant, ['authority' => $authority]);
         $connection = $this->createMock(Connection::class);
         $connection->method('isTransactionActive')->willReturn(true);
         $connection->expects($this->exactly(5))->method('executeQuery')->willReturnCallback($this->projectionSequence(
@@ -241,7 +262,8 @@ final class DoctrinePasswordResetGrantRepositoryTest extends TestCase
         $user = self::user();
         $current = self::issue($user)->consume(self::at());
         $next = self::issue($user, 'new-fixture');
-        $fabricated = self::fromState($current, ['authentication_version' => '88']);
+        $authority = new RecoveryAuthority(88, $user->getCanonicalEmailRevision());
+        $fabricated = GrantFixture::alter($current, ['authority' => $authority]);
         $connection = $this->createMock(Connection::class);
         $connection->method('isTransactionActive')->willReturn(true);
         $connection->method('executeQuery')->willReturnCallback($this->projectionSequence(
@@ -316,17 +338,7 @@ final class DoctrinePasswordResetGrantRepositoryTest extends TestCase
         $connection->expects($this->once())->method('transactional')->willReturnCallback(
             static fn(callable $writes): mixed => $writes()
         );
-        $connection->expects($this->once())->method('executeStatement')->willReturnCallback(
-            static function (string $sql, array $parameters) use ($grant): int {
-                self::assertStringStartsWith('UPDATE account_password_reset ', $sql);
-                $fields = self::writtenColumns($sql, $parameters);
-                self::assertSame($grant->getId()->toString(), $fields['id']);
-                self::assertNull($fields['ciphertext']);
-                self::assertSame('2026-12-02 12:00:00.234567', $fields['revoked_at']);
-
-                return 1;
-            }
-        );
+        $this->expectTerminalWrites($connection, 'account_password_reset', $grant);
         $write = $connection->expects($this->once())->method('insert');
         if ($collision) {
             $write->willThrowException($this->createStub(UniqueConstraintViolationException::class));
@@ -364,7 +376,9 @@ final class DoctrinePasswordResetGrantRepositoryTest extends TestCase
         bool $accepted
     ): void {
         $connection = $this->writer($user, $stored);
-        $connection->expects($accepted ? $this->once() : $this->never())->method('executeStatement')->willReturn(1);
+        $connection->expects($accepted ? $this->once() : $this->never())->method('transactional')
+            ->willReturnCallback(static fn(callable $writes): mixed => $writes());
+        $connection->expects($accepted ? $this->exactly(2) : $this->never())->method('executeStatement')->willReturn(1);
         $repository = $this->repository($connection);
 
         self::assertSame($accepted, $repository->replace($expected, $next));
@@ -409,17 +423,22 @@ final class DoctrinePasswordResetGrantRepositoryTest extends TestCase
         yield 'inactive claim' => [$disabled, $grant, $grant, $claimed, false];
         yield 'inactive outcome' => [$disabled, $claimed, $claimed, $confirmed, false];
         yield 'stale claim' => [$user, $claimed, $grant, $claimed, false];
+        $authority = new RecoveryAuthority($user->getAuthenticationVersion(), 6);
         yield 'changed predecessor counter' => [
-            $user, $claimed, self::fromState($claimed, ['canonical_revision' => '6']), $confirmed, false
+            $user, $claimed, GrantFixture::alter($claimed, ['authority' => $authority]), $confirmed, false
         ];
+        $fabricated = GrantFixture::alter($claimed->getDelivery(), [
+            'encryptedMaterial' => EncryptedCredentialMaterial::fromString('not-the-claim')
+        ]);
         yield 'changed successor ciphertext' => [
-            $user, $grant, $grant, self::fromState($claimed, ['ciphertext' => 'not-the-claim']), false
+            $user, $grant, $grant, GrantFixture::alter($claimed, ['delivery' => $fabricated]), false
         ];
+        $late = GrantFixture::alter($confirmed->getDelivery(), ['lastOutcomeAt' => $at->modify('+2 minutes')]);
         yield 'fabricated lease outcome' => [
-            $user, $claimed, $claimed, self::fromState($confirmed, ['last_outcome_at' => '2026-12-02 12:02:00']), false
+            $user, $claimed, $claimed, GrantFixture::alter($confirmed, ['delivery' => $late]), false
         ];
         yield 'insufficient claim' => [
-            $user, $grant, $grant, self::fromState($confirmed, ['revision' => 1]), false
+            $user, $grant, $grant, GrantFixture::alter($confirmed, ['revision' => 1]), false
         ];
         yield 'published revision cannot be reused' => [$user, $claimed, $claimed, $claimed, false];
         yield 'terminal authority cannot resume' => [$user, $revoked, $revoked, $confirmed, false];
@@ -468,17 +487,6 @@ final class DoctrinePasswordResetGrantRepositoryTest extends TestCase
             'cipher fixture',
             $user->getRecoveryAuthority()
         );
-    }
-
-    /**
-     * Fabricates an operand from otherwise valid persisted state
-     *
-     * @param PasswordResetGrant             $grant     Original generation.
-     * @param array<string, int|string|null> $overrides Proposed replacements.
-     */
-    private static function fromState(PasswordResetGrant $grant, array $overrides): PasswordResetGrant
-    {
-        return StoredPasswordResetGrant::fromRow(self::grantRow($grant, $overrides));
     }
 
     /**

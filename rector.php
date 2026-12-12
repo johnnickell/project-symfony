@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Rector\CodingStyle\Rector\ClassLike\NewlineBetweenClassLikeStmtsRector;
 use Rector\Config\RectorConfig;
+use Rector\Php81\Rector\Property\ReadOnlyPropertyRector;
 
 return RectorConfig::configure()
     ->withPaths([
@@ -16,12 +17,13 @@ return RectorConfig::configure()
     ->withDeadCodeLevel(8)
     ->withCodeQualityLevel(8)
     ->withSkip([
+        // Doctrine owns the mapped property writes through reflection, outside Rector's analysis.
+        ReadOnlyPropertyRector::class => [__DIR__.'/src/Adapter/Persistence/Account/*Record.php'],
         // Fight Common PHPCS groups consecutive properties and constants of the same visibility.
         NewlineBetweenClassLikeStmtsRector::class => [
             __DIR__.'/src/Adapter/Http/OpenApi/AccountWire.php',
+            __DIR__.'/src/Adapter/Http/Action/Api/Role/*Action.php',
             __DIR__.'/src/Adapter/Persistence/Account/EmailClaimRecord.php',
-            __DIR__.'/src/Adapter/Persistence/Account/GrantRecord.php',
-            __DIR__.'/src/Adapter/Persistence/Account/PasswordResetGrantRecord.php',
             __DIR__.'/src/Adapter/Persistence/Account/PermissionRecord.php',
             __DIR__.'/src/Adapter/Persistence/Account/RefreshDigestRecord.php',
             __DIR__.'/src/Adapter/Persistence/Account/RefreshSessionRecord.php',

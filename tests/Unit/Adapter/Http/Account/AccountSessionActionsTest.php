@@ -5,17 +5,24 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Adapter\Http\Account;
 
 use App\Adapter\Account\RandomRefreshCredentialGenerator;
-use App\Adapter\Http\Action\Api\ActivateInvitationAction;
-use App\Adapter\Http\Action\Api\ChangePasswordAction;
-use App\Adapter\Http\Action\Api\CompletePasswordResetAction;
-use App\Adapter\Http\Action\Api\LoginAction;
-use App\Adapter\Http\Action\Api\LogoutAction;
-use App\Adapter\Http\Action\Api\RefreshAction;
-use App\Adapter\Http\Action\Api\RequestPasswordResetAction;
+use App\Adapter\Http\Action\Api\Auth\ChangePasswordAction;
+use App\Adapter\Http\Action\Api\Auth\CompletePasswordResetAction;
+use App\Adapter\Http\Action\Api\Auth\LoginAction;
+use App\Adapter\Http\Action\Api\Auth\LogoutAction;
+use App\Adapter\Http\Action\Api\Auth\RefreshAction;
+use App\Adapter\Http\Action\Api\Auth\RequestPasswordResetAction;
+use App\Adapter\Http\Action\Api\Invitation\ActivateInvitationAction;
 use App\Adapter\Http\Input\Account\AccountAuthInput;
 use App\Adapter\Http\Input\Account\NewPasswordPolicy;
 use App\Adapter\Http\Input\Account\NewPasswordRejected;
-use App\Adapter\Http\Responder\Api\SessionResponder;
+use App\Adapter\Http\Responder\Api\Auth\ChangePasswordResponder;
+use App\Adapter\Http\Responder\Api\Auth\CompletePasswordResetResponder;
+use App\Adapter\Http\Responder\Api\Auth\LoginResponder;
+use App\Adapter\Http\Responder\Api\Auth\LogoutResponder;
+use App\Adapter\Http\Responder\Api\Auth\RefreshResponder;
+use App\Adapter\Http\Responder\Api\Auth\RequestPasswordResetResponder;
+use App\Adapter\Http\Responder\Api\Invitation\ActivateInvitationResponder;
+use App\Adapter\Http\Response\AccountResponse;
 use App\Adapter\Http\Security\Account\AccountAuthAttempts;
 use App\Adapter\Http\Security\Account\AccountBearerAuthenticator;
 use App\Adapter\Http\Security\Account\AccountCookies;
@@ -81,16 +88,23 @@ use Throwable;
 #[CoversClass(CookieMutationAdmission::class)]
 #[CoversClass(DbalAccountAuthAttempts::class)]
 #[CoversClass(LoginAction::class)]
+#[CoversClass(LoginResponder::class)]
 #[CoversClass(LogoutAction::class)]
+#[CoversClass(LogoutResponder::class)]
 #[CoversClass(RandomRefreshCredentialGenerator::class)]
 #[CoversClass(RefreshAction::class)]
-#[CoversClass(SessionResponder::class)]
+#[CoversClass(RefreshResponder::class)]
+#[CoversClass(AccountResponse::class)]
 #[CoversClass(ActivateInvitationAction::class)]
+#[CoversClass(ActivateInvitationResponder::class)]
 #[CoversClass(ChangePasswordAction::class)]
+#[CoversClass(ChangePasswordResponder::class)]
 #[CoversClass(CompletePasswordResetAction::class)]
+#[CoversClass(CompletePasswordResetResponder::class)]
 #[CoversClass(NewPasswordPolicy::class)]
 #[CoversClass(NewPasswordRejected::class)]
 #[CoversClass(RequestPasswordResetAction::class)]
+#[CoversClass(RequestPasswordResetResponder::class)]
 final class AccountSessionActionsTest extends TestCase
 {
     private const string ORIGIN = 'https://symfony.example.test';
@@ -138,7 +152,7 @@ final class AccountSessionActionsTest extends TestCase
             $this->createStub(EventDispatcher::class)
         );
         $responder = $this->responder();
-        $login = new LoginAction($this->input(), $auth, $responder);
+        $login = new LoginAction($this->input(), $auth, new LoginResponder($responder));
         $body = '{"email":"account@example.test","password":"synthetic","remember":false}';
         $request = $this->request(self::REFRESH, $body);
 
@@ -183,8 +197,8 @@ final class AccountSessionActionsTest extends TestCase
         $input = $this->input();
         $responder = $this->responder();
         $action = match ($operation) {
-            'refresh' => new RefreshAction($input, $cookies, $sessions, $responder),
-            default   => new LogoutAction($input, $cookies, $sessions, $responder)
+            'refresh' => new RefreshAction($input, $cookies, $sessions, new RefreshResponder($responder)),
+            default   => new LogoutAction($input, $cookies, $sessions, new LogoutResponder($responder))
         };
         $response = $action->handle($this->request($cookie));
         self::assertSame($status, $response->getStatusCode());
@@ -257,7 +271,8 @@ final class AccountSessionActionsTest extends TestCase
             }
         );
         $sessions = $this->lifecycle($users, $store);
-        $action = new RefreshAction($this->input(), new AccountCookies(), $sessions, $this->responder());
+        $responder = new RefreshResponder($this->responder());
+        $action = new RefreshAction($this->input(), new AccountCookies(), $sessions, $responder);
         $rotated = $action->handle($this->request(self::REFRESH));
         self::assertSame(200, $rotated->getStatusCode());
         self::assertCount(1, $rotated->headers->getCookies());
@@ -288,7 +303,7 @@ final class AccountSessionActionsTest extends TestCase
         $action = new RequestPasswordResetAction(
             $this->input(),
             $bus,
-            $this->responder(),
+            new RequestPasswordResetResponder($this->responder()),
             static function (true $precise) use (&$ticks): int {
                 return (int) array_shift($ticks);
             },
@@ -360,7 +375,8 @@ final class AccountSessionActionsTest extends TestCase
             $hash,
             $this->createStub(EventDispatcher::class)
         );
-        $action = new ActivateInvitationAction($this->input(), $this->policy(...), $auth, $this->responder());
+        $responder = new ActivateInvitationResponder($this->responder());
+        $action = new ActivateInvitationAction($this->input(), $this->policy(...), $auth, $responder);
         $common = $action->handle($this->request(null, $this->redemption($user->getId(), 'Fixture1!', self::REFRESH)));
         self::assertSame(422, $common->getStatusCode());
         $envelope = json_decode((string) $common->getContent(), true, flags: JSON_THROW_ON_ERROR);
@@ -421,7 +437,7 @@ final class AccountSessionActionsTest extends TestCase
             $passwords,
             new AccountCookies(),
             $store,
-            $this->responder()
+            new CompletePasswordResetResponder($this->responder())
         );
         $bad = $this->redemption($user->getId(), 'Replacement1!', str_repeat('d', 64));
         $rejected = $action->handle($this->request(null, $bad));
@@ -475,7 +491,7 @@ final class AccountSessionActionsTest extends TestCase
             },
             $this->policy(...),
             $passwords,
-            $this->responder()
+            new ChangePasswordResponder($this->responder())
         );
         $body = '{"current_password":"current","password":"Replacement1!","password_confirmation":"Replacement1!"}';
         $wrong = $action->handle($this->request(null, str_replace('"current"', '"mistaken"', $body)));
@@ -668,9 +684,9 @@ final class AccountSessionActionsTest extends TestCase
     /**
      * Applies the real response projection to fixture outcomes
      */
-    private function responder(): SessionResponder
+    private function responder(): AccountResponse
     {
-        return new SessionResponder(new AccountCookies(), $this->clock(), new SafeHttpErrorPolicy(true));
+        return new AccountResponse(new AccountCookies(), $this->clock(), new SafeHttpErrorPolicy(true));
     }
 
     /**

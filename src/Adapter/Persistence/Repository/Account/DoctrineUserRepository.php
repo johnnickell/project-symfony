@@ -4,13 +4,15 @@ declare(strict_types=1);
 
 namespace App\Adapter\Persistence\Repository\Account;
 
-use App\Adapter\Persistence\Account\AccountRows;
 use App\Adapter\Persistence\Account\EmailClaimRecord;
 use App\Adapter\Persistence\Account\StoredUser;
 use App\Adapter\Persistence\Account\UserRecord;
+use App\Adapter\Persistence\Repository\BaseRepository;
 use Closure;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
+use Doctrine\DBAL\LockMode;
+use Doctrine\ORM\EntityManagerInterface;
 use Fight\AccessControl\Application\AccessControl\PasswordResetGrant\Service\PasswordResetRevocationService;
 use Fight\AccessControl\Domain\AccessControl\RefreshSession\RefreshSession;
 use Fight\AccessControl\Domain\AccessControl\Role\Role;
@@ -35,7 +37,7 @@ use LogicException;
  *
  * @phpstan-import-type UserRow from StoredUser
  */
-final readonly class DoctrineUserRepository implements UserRepository
+final readonly class DoctrineUserRepository extends BaseRepository implements UserRepository
 {
     /**
      * Constructs DoctrineUserRepository
@@ -45,8 +47,9 @@ final readonly class DoctrineUserRepository implements UserRepository
         private DoctrineRefreshSessionRepository $sessions,
         private RoleRepository $roles,
         private PasswordResetRevocationService $passwordResets,
-        private AccountRows $rows
+        EntityManagerInterface $manager
     ) {
+        parent::__construct($manager, UserRecord::class);
     }
 
     /**
@@ -58,6 +61,31 @@ final readonly class DoctrineUserRepository implements UserRepository
             'SELECT 1 FROM account_user WHERE JSON_CONTAINS(role_ids, JSON_QUOTE(?)) LIMIT 1',
             [$roleId->toString()]
         ) !== false;
+    }
+
+    /**
+     * Reads complete User authority under the shared User lock without depending on grant services
+     */
+    public static function lockAuthority(EntityManagerInterface $manager, UserId $id): ?User
+    {
+        $metadata = $manager->getClassMetadata(UserRecord::class);
+        $columns = array_map(
+            static fn(string $field): string => 'r.'.$field.' AS '.$metadata->getColumnName($field),
+            $metadata->getFieldNames()
+        );
+        $row = $manager->createQueryBuilder()->select(...$columns)->from(UserRecord::class, 'r')
+            ->where('r.id = :value')->setParameter('value', $id->toString())
+            ->getQuery()->setLockMode(LockMode::PESSIMISTIC_WRITE)->getScalarResult()[0] ?? null;
+
+        return $row === null ? null : self::hydrate($row);
+    }
+
+    /**
+     * Acquires a lock on the User identity inside the owning transaction
+     */
+    public function lock(UserId $id): bool
+    {
+        return $this->lockId($id->toString());
     }
 
     /**
@@ -73,10 +101,10 @@ final readonly class DoctrineUserRepository implements UserRepository
      */
     public function getByEmail(EmailAddress $email): ?User
     {
-        $query = $this->rows->query(UserRecord::class)
+        $query = $this->createQueryBuilder()
             ->innerJoin(EmailClaimRecord::class, 'c', 'ON', 'r.id = c.userId')
             ->where('c.email = :email')->setParameter('email', $email->canonical());
-        $row = $this->rows->project(UserRecord::class, $query)[0] ?? null;
+        $row = $this->project($query)[0] ?? null;
         $user = $row === null ? null : self::hydrate($row);
 
         // A reservation blocks new claims, but does not grant lookup or authentication by that address.
@@ -88,7 +116,7 @@ final readonly class DoctrineUserRepository implements UserRepository
      */
     public function getById(UserId $id): ?User
     {
-        $row = $this->rows->fetch(UserRecord::class, 'r.id = :value', $id->toString())[0] ?? null;
+        $row = $this->fetch('r.id = :value', $id->toString())[0] ?? null;
 
         return $row === null ? null : self::hydrate($row);
     }
@@ -239,7 +267,7 @@ final readonly class DoctrineUserRepository implements UserRepository
      */
     public function getAll(Pagination $pagination): ResultSet
     {
-        return $this->rows->catalogPage(UserRecord::class, $pagination, User::class, self::hydrate(...));
+        return $this->catalogPage($pagination, User::class, self::hydrate(...));
     }
 
     /**
@@ -376,10 +404,9 @@ final readonly class DoctrineUserRepository implements UserRepository
                 }
 
                 foreach (array_diff($oldClaims, $newClaims) as $email) {
-                    $this->rows->mutate(
-                        'DELETE FROM '.EmailClaimRecord::class.' c WHERE c.email = :email AND c.userId = :owner',
-                        ['email' => $email, 'owner' => $next->getId()->toString()]
-                    );
+                    $this->manager->createQuery(
+                        'DELETE FROM '.EmailClaimRecord::class.' c WHERE c.email = :email AND c.userId = :owner'
+                    )->setParameters(['email' => $email, 'owner' => $next->getId()->toString()])->execute();
                 }
 
                 if ($session !== null) {
@@ -439,13 +466,7 @@ final readonly class DoctrineUserRepository implements UserRepository
     private function lockExpected(User $expected): ?User
     {
         $this->requireTransaction();
-        $row = $this->rows->fetch(
-            UserRecord::class,
-            'r.id = :value',
-            $expected->getId()->toString(),
-            forUpdate: true
-        )[0] ?? null;
-        $current = $row === null ? null : self::hydrate($row);
+        $current = self::lockAuthority($this->manager, $expected->getId());
 
         return $current !== null && StoredUser::state($current) === StoredUser::state($expected) ? $current : null;
     }
@@ -456,13 +477,13 @@ final readonly class DoctrineUserRepository implements UserRepository
     private function save(User $replacement): void
     {
         $record = UserRecord::class;
-        $this->rows->mutate(<<<DQL
+        $this->manager->createQuery(<<<DQL
             UPDATE $record r SET r.email = :email, r.pendingEmail = :pending_email, r.state = :state,
                 r.passwordHash = :password_hash, r.authenticationVersion = :authentication_version,
                 r.authRevision = :auth_revision, r.canonicalRevision = :canonical_revision,
                 r.reservationRevision = :reservation_revision, r.assignmentRevision = :assignment_revision,
                 r.roleIds = :role_ids, r.createdAt = :created_at, r.updatedAt = :updated_at WHERE r.id = :id
-            DQL, StoredUser::state($replacement));
+            DQL)->setParameters(StoredUser::state($replacement))->execute();
     }
 
     /**

@@ -5,14 +5,12 @@ declare(strict_types=1);
 namespace App\Adapter\Http\Account;
 
 use App\Adapter\Http\Security\Account\ProtectedAccountAccess;
-use App\Adapter\Persistence\Account\AccountRows;
 use App\Adapter\Persistence\Account\DbalCatalog;
 use App\Adapter\Persistence\Account\GuardedAccountCommit;
-use App\Adapter\Persistence\Account\RefreshSessionRecord;
-use App\Adapter\Persistence\Account\UserRecord;
 use Closure;
 use Doctrine\DBAL\Connection;
 use Fight\AccessControl\Domain\AccessControl\Authorization\AuthenticatedUserPrincipal;
+use Fight\AccessControl\Domain\AccessControl\RefreshSession\RefreshSessionId;
 use Fight\AccessControl\Domain\AccessControl\User\UserId;
 use Fight\Common\Application\Error\Exception\AuthenticationRequired;
 use Fight\Common\Application\Error\Exception\PermissionDenied;
@@ -28,10 +26,14 @@ final readonly class AccountAdministrationCommit
 {
     /**
      * Constructs AccountAdministrationCommit
+     *
+     * @phpstan-param Closure(UserId): bool $lockUser
+     * @phpstan-param Closure(RefreshSessionId): bool $lockSession
      */
     public function __construct(
         private Connection $connection,
-        private AccountRows $rows,
+        private Closure $lockUser,
+        private Closure $lockSession,
         private ProtectedAccountAccess $access,
         private GuardedAccountCommit $commit,
         private CommandBus $commands
@@ -53,7 +55,7 @@ final readonly class AccountAdministrationCommit
             DbalCatalog::lock($this->connection);
             if (
                 !$this->lockUser($actor->getUserId())
-                || !$this->rows->lockId(RefreshSessionRecord::class, $actor->getRefreshSessionId()->toString())
+                || !($this->lockSession)($actor->getRefreshSessionId())
             ) {
                 throw new AuthenticationRequired();
             }
@@ -77,6 +79,6 @@ final readonly class AccountAdministrationCommit
      */
     public function lockUser(UserId $id): bool
     {
-        return $this->rows->lockId(UserRecord::class, $id->toString());
+        return ($this->lockUser)($id);
     }
 }

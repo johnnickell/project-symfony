@@ -13,18 +13,18 @@ use DateTimeImmutable;
  */
 final class UserRecord
 {
-    public string $id;
-    public string $email;
-    public ?string $pendingEmail = null;
-    public string $state;
-    public ?string $passwordHash = null;
-    public int $authenticationVersion;
-    public int $authRevision;
-    public int $canonicalRevision;
-    public int $reservationRevision;
-    public int $assignmentRevision;
+    private string $id;
+    private string $email;
+    private ?string $pendingEmail = null;
+    private string $state;
+    private ?string $passwordHash = null;
+    private int $authenticationVersion;
+    private int $authRevision;
+    private int $canonicalRevision;
+    private int $reservationRevision;
+    private int $assignmentRevision;
     /** @var list<string> */
-    public array $roleIds;
-    public DateTimeImmutable $createdAt;
-    public DateTimeImmutable $updatedAt;
+    private array $roleIds;
+    private DateTimeImmutable $createdAt;
+    private DateTimeImmutable $updatedAt;
 }

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Adapter\Http\Security\Account;
 
 use App\Adapter\Http\Input\Account\AccountAuthInput;
-use App\Adapter\Http\Responder\Api\SessionResponder;
+use App\Adapter\Http\Response\AccountResponse;
 use Closure;
 use Fight\AccessControl\Domain\AccessControl\Authorization\AuthenticatedUserPrincipal;
 use Fight\AccessControl\Domain\AccessControl\Authorization\Exception\PrincipalResolutionException;
@@ -46,7 +46,7 @@ final class AccountBearerAuthenticator extends AbstractAuthenticator
         private readonly Closure $principals,
         private readonly CookieMutationAdmission $transport,
         private readonly AccountAuthInput $input,
-        private readonly SessionResponder $responder
+        private readonly AccountResponse $responder
     ) {
     }
 
@@ -103,7 +103,7 @@ final class AccountBearerAuthenticator extends AbstractAuthenticator
         #[SensitiveParameter] Request $request,
         AuthenticationException $exception
     ): Response {
-        return $this->responder->respond($exception->getPrevious() ?? new AuthenticationRequired());
+        return $this->responder->failure($exception->getPrevious() ?? new AuthenticationRequired());
     }
 
     /**
@@ -116,7 +116,7 @@ final class AccountBearerAuthenticator extends AbstractAuthenticator
             $event->getThrowable() instanceof AccessDeniedException
             && str_starts_with((string) $event->getRequest()->attributes->get('_route'), 'account_')
         ) {
-            $event->setResponse($this->responder->respond(new PermissionDenied()));
+            $event->setResponse($this->responder->failure(new PermissionDenied()));
         }
     }
 
