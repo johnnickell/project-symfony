@@ -4,13 +4,17 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Adapter\Persistence\Account;
 
+use App\Adapter\Persistence\Account\AccountRows;
+use App\Adapter\Persistence\Account\CanonicalEmail;
+use App\Adapter\Persistence\Account\GrantDeliveryRows;
 use App\Adapter\Persistence\Account\StoredActivationDelivery;
 use App\Adapter\Persistence\Account\StoredActivationGrant;
 use App\Adapter\Persistence\Account\StoredUser;
-use App\Adapter\Persistence\Repository\Account\DbalActivationGrantRepository;
+use App\Adapter\Persistence\Repository\Account\DoctrineActivationGrantRepository;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
+use Doctrine\DBAL\Result;
 use Fight\AccessControl\Domain\AccessControl\ActivationGrant\ActivationCredential;
 use Fight\AccessControl\Domain\AccessControl\ActivationGrant\ActivationGrant;
 use Fight\AccessControl\Domain\AccessControl\ActivationGrant\ActivationOrigin;
@@ -27,18 +31,34 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use ValueError;
 
 /**
- * Class DbalActivationGrantRepositoryTest
+ * Class DoctrineActivationGrantRepositoryTest
  */
-#[CoversClass(DbalActivationGrantRepository::class)]
+#[CoversClass(DoctrineActivationGrantRepository::class)]
 #[CoversClass(StoredActivationGrant::class)]
 #[CoversClass(StoredActivationDelivery::class)]
+#[CoversClass(CanonicalEmail::class)]
+#[CoversClass(GrantDeliveryRows::class)]
 #[UsesClass(StoredUser::class)]
-final class DbalActivationGrantRepositoryTest extends TestCase
+#[UsesClass(AccountRows::class)]
+final class DoctrineActivationGrantRepositoryTest extends TestCase
 {
+    use MappedAccountRows;
+
+    /**
+     * Builds the adapter with real mapped reads and writes over the supplied connection
+     */
+    private function repository(Connection&Stub $connection): DoctrineActivationGrantRepository
+    {
+        $rows = $this->mappedRows($connection);
+
+        return new DoctrineActivationGrantRepository($connection, $rows, new GrantDeliveryRows($rows));
+    }
+
     /**
      * Restores immutable origin even when the historical delivery no longer has material
      */
@@ -52,12 +72,13 @@ final class DbalActivationGrantRepositoryTest extends TestCase
         $delivered = $claimed->confirmDelivery($token, $at->modify('+1 second'));
         $consumed = $delivered->consume($at->modify('+2 seconds'));
         $connection = $this->createStub(Connection::class);
-        $connection->method('fetchAssociative')->willReturn(
-            StoredActivationGrant::state($claimed),
-            StoredActivationGrant::state($consumed),
-            false
-        );
-        $repository = new DbalActivationGrantRepository($connection);
+        $states = [StoredActivationGrant::state($claimed), StoredActivationGrant::state($consumed)];
+        $connection->method('executeQuery')->willReturnCallback(function (string $sql) use (&$states): Result {
+            $state = array_shift($states);
+
+            return $state === null ? $this->scalarResult() : $this->projectedResult($sql, ['generation' => 1] + $state);
+        });
+        $repository = $this->repository($connection);
 
         $loaded = $repository->getLatestByUserId($user->getId());
         self::assertNotNull($loaded);
@@ -87,14 +108,13 @@ final class DbalActivationGrantRepositoryTest extends TestCase
     {
         $grant = self::issue(self::user());
         $connection = $this->createStub(Connection::class);
-        $connection->method('fetchAllAssociative')->willReturn([[
-            'user_id'     => $grant->getUserId()->toString(),
-            'delivery_id' => $grant->getDelivery()->getId()->toString(),
-            'work_at'     => '2026-12-02 12:00:00.234567',
-            'revision'    => '3',
-            'status'      => 'claimed'
-        ]]);
-        $repository = new DbalActivationGrantRepository($connection);
+        $owner = $grant->getUserId()->toString();
+        $delivery = $grant->getDelivery()->getId()->toString();
+        $connection->method('executeQuery')->willReturn(
+            $this->discoveryResult($owner, $delivery, false),
+            $this->discoveryResult($owner, $delivery, true)
+        );
+        $repository = $this->repository($connection);
         [$due] = $repository->findDue(self::at(), 1);
         [$expiry] = $repository->findExpired(self::at(), 100);
 
@@ -116,8 +136,8 @@ final class DbalActivationGrantRepositoryTest extends TestCase
     public function testDiscoveryRejectsInvalidLimits(string $method, int $limit): void
     {
         $connection = $this->createMock(Connection::class);
-        $connection->expects($this->never())->method('fetchAllAssociative');
-        $repository = new DbalActivationGrantRepository($connection);
+        $connection->expects($this->never())->method('executeQuery');
+        $repository = $this->repository($connection);
         $this->expectException(DomainException::class);
         $repository->$method(self::at(), $limit);
     }
@@ -139,7 +159,7 @@ final class DbalActivationGrantRepositoryTest extends TestCase
      */
     public function testWriteRequiresAccountTransaction(): void
     {
-        $repository = new DbalActivationGrantRepository($this->createStub(Connection::class));
+        $repository = $this->repository($this->createStub(Connection::class));
         $this->expectException(LogicException::class);
         $repository->add(self::issue(self::user()));
     }
@@ -153,13 +173,15 @@ final class DbalActivationGrantRepositoryTest extends TestCase
         $connection = $this->createMock(Connection::class);
         $connection->method('isTransactionActive')->willReturn(true);
         $queries = [];
-        $connection->expects($this->exactly(2))->method('fetchAssociative')->willReturnCallback(
-            static function (string $sql, array $parameters) use ($user, &$queries): array|false {
+        $connection->expects($this->exactly(2))->method('executeQuery')->willReturnCallback(
+            function (string $sql, array $parameters) use ($user, &$queries): Result {
                 self::assertSame([$user->getId()->toString()], $parameters);
                 self::assertStringEndsWith(' FOR UPDATE', $sql);
                 $queries[] = str_contains($sql, 'account_user') ? 'user' : 'grant';
 
-                return count($queries) === 1 ? StoredUser::state($user) : false;
+                $rows = count($queries) === 1 ? [StoredUser::state($user)] : [];
+
+                return $this->projectedResult($sql, ...$rows);
             }
         );
         $connection->expects($this->once())->method('insert')->willReturnCallback(
@@ -175,7 +197,7 @@ final class DbalActivationGrantRepositoryTest extends TestCase
             }
         );
 
-        self::assertTrue(new DbalActivationGrantRepository($connection)->add(self::issue($user)));
+        self::assertTrue($this->repository($connection)->add(self::issue($user)));
     }
 
     /**
@@ -188,7 +210,7 @@ final class DbalActivationGrantRepositoryTest extends TestCase
         $new = self::issue($user, 'new-fixture');
         $current = $this->writer($user, $grant);
         $current->expects($this->never())->method('insert');
-        $repository = new DbalActivationGrantRepository($current);
+        $repository = $this->repository($current);
         self::assertFalse($repository->add($new));
         self::assertFalse($repository->addSuccessor($new));
 
@@ -197,7 +219,7 @@ final class DbalActivationGrantRepositoryTest extends TestCase
             $this->throwException($this->createStub(UniqueConstraintViolationException::class)),
             1
         );
-        $repository = new DbalActivationGrantRepository($terminal);
+        $repository = $this->repository($terminal);
         self::assertFalse($repository->addSuccessor($grant));
         self::assertTrue($repository->addSuccessor($new));
     }
@@ -212,10 +234,14 @@ final class DbalActivationGrantRepositoryTest extends TestCase
         $revoked = $grant->revoke(self::at());
         $connection = $this->createMock(Connection::class);
         $connection->method('isTransactionActive')->willReturn(true);
-        $connection->method('fetchAssociative')->willReturn(false, StoredUser::state($user), StoredUser::state($user));
+        $connection->method('executeQuery')->willReturnCallback($this->projectionSequence(
+            false,
+            StoredUser::state($user),
+            StoredUser::state($user)
+        ));
         $connection->expects($this->never())->method('insert');
-        $connection->expects($this->never())->method('update');
-        $repository = new DbalActivationGrantRepository($connection);
+        $connection->expects($this->never())->method('executeStatement');
+        $repository = $this->repository($connection);
 
         self::assertFalse($repository->replace($grant, $revoked));
         self::assertFalse($repository->addSuccessor(self::issue(self::user())));
@@ -231,7 +257,7 @@ final class DbalActivationGrantRepositoryTest extends TestCase
         $current = self::issue($user);
         $connection = $this->writer($user, $current);
         $connection->expects($this->never())->method('transactional');
-        self::assertFalse(new DbalActivationGrantRepository($connection)->replaceWithSuccessor(
+        self::assertFalse($this->repository($connection)->replaceWithSuccessor(
             $current,
             $current->expireDeliveryAt($current->getExpiresAt()),
             self::issue($user, 'new-fixture')
@@ -250,10 +276,11 @@ final class DbalActivationGrantRepositoryTest extends TestCase
         $connection->expects($this->once())->method('transactional')->willReturnCallback(
             static fn(callable $writes): mixed => $writes()
         );
-        $connection->expects($this->once())->method('update')->willReturnCallback(
-            static function (string $table, array $fields, array $where) use ($grant): int {
-                self::assertSame('account_activation', $table);
-                self::assertSame(['id' => $grant->getId()->toString()], $where);
+        $connection->expects($this->once())->method('executeStatement')->willReturnCallback(
+            static function (string $sql, array $parameters) use ($grant): int {
+                self::assertStringStartsWith('UPDATE account_activation ', $sql);
+                $fields = self::writtenColumns($sql, $parameters);
+                self::assertSame($grant->getId()->toString(), $fields['id']);
                 self::assertArrayNotHasKey('origin', $fields);
                 self::assertNull($fields['ciphertext']);
                 self::assertSame('2026-12-02 12:00:00.234567', $fields['revoked_at']);
@@ -268,7 +295,7 @@ final class DbalActivationGrantRepositoryTest extends TestCase
             $insert->willReturn(1);
         }
 
-        self::assertSame(!$collision, new DbalActivationGrantRepository($connection)->replaceWithSuccessor(
+        self::assertSame(!$collision, $this->repository($connection)->replaceWithSuccessor(
             $grant,
             $grant->revoke(self::at()),
             self::issue($user, 'new-fixture')
@@ -298,8 +325,8 @@ final class DbalActivationGrantRepositoryTest extends TestCase
         bool $accepted
     ): void {
         $connection = $this->writer($owner, $stored);
-        $connection->expects($accepted ? $this->once() : $this->never())->method('update')->willReturn(1);
-        self::assertSame($accepted, new DbalActivationGrantRepository($connection)->replace($expected, $next));
+        $connection->expects($accepted ? $this->once() : $this->never())->method('executeStatement')->willReturn(1);
+        self::assertSame($accepted, $this->repository($connection)->replace($expected, $next));
     }
 
     /**
@@ -367,12 +394,12 @@ final class DbalActivationGrantRepositoryTest extends TestCase
     {
         $connection = $this->createMock(Connection::class);
         $connection->method('isTransactionActive')->willReturn(true);
-        $connection->method('fetchAssociative')->willReturnOnConsecutiveCalls(
+        $connection->method('executeQuery')->willReturnCallback($this->projectionSequence(
             StoredUser::state($user),
             StoredActivationGrant::state($grant),
             StoredUser::state($user),
             StoredActivationGrant::state($grant)
-        );
+        ));
 
         return $connection;
     }

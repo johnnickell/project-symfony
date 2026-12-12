@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<doctrine-mapping xmlns="http://doctrine-project.org/schemas/orm/doctrine-mapping">
+    <entity name="App\Adapter\Persistence\Account\ActivationGrantRecord" table="account_activation" read-only="true">
+        <field name="origin" type="ascii_string" length="24"/>
+    </entity>
+</doctrine-mapping>

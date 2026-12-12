@@ -2,24 +2,26 @@
 
 declare(strict_types=1);
 
+use App\Adapter\Persistence\Account\CanonicalEmail;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
 
 return static function (ContainerConfigurator $container): void {
     $container->extension('doctrine', [
         'dbal' => [
             'default_connection' => 'default',
-            'connections' => ['default' => ['url' => 'sqlite:///:memory:']],
+            'connections'        => ['default' => ['url' => 'sqlite:///:memory:']]
         ],
-        'orm' => [
+        'orm'  => [
             'auto_mapping' => false,
-            'mappings' => [
+            'dql'          => ['string_functions' => ['CANONICAL_EMAIL' => CanonicalEmail::class]],
+            'mappings'     => [
                 'Account' => [
-                    'type' => 'xml',
-                    'dir' => '%kernel.project_dir%/database/schema',
-                    'prefix' => 'App\Adapter\Persistence\Account',
-                    'is_bundle' => false,
-                ],
-            ],
-        ],
+                    'type'      => 'xml',
+                    'dir'       => '%kernel.project_dir%/database/schema',
+                    'prefix'    => 'App\Adapter\Persistence\Account',
+                    'is_bundle' => false
+                ]
+            ]
+        ]
     ]);
 };

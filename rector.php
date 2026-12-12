@@ -19,7 +19,12 @@ return RectorConfig::configure()
         // Fight Common PHPCS groups consecutive properties and constants of the same visibility.
         NewlineBetweenClassLikeStmtsRector::class => [
             __DIR__.'/src/Adapter/Http/OpenApi/AccountWire.php',
+            __DIR__.'/src/Adapter/Persistence/Account/EmailClaimRecord.php',
+            __DIR__.'/src/Adapter/Persistence/Account/GrantRecord.php',
+            __DIR__.'/src/Adapter/Persistence/Account/PasswordResetGrantRecord.php',
             __DIR__.'/src/Adapter/Persistence/Account/PermissionRecord.php',
+            __DIR__.'/src/Adapter/Persistence/Account/RefreshDigestRecord.php',
+            __DIR__.'/src/Adapter/Persistence/Account/RefreshSessionRecord.php',
             __DIR__.'/src/Adapter/Persistence/Account/RoleRecord.php',
             __DIR__.'/src/Adapter/Persistence/Account/UserRecord.php',
         ],

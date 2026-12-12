@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<doctrine-mapping xmlns="http://doctrine-project.org/schemas/orm/doctrine-mapping">
+    <mapped-superclass name="App\Adapter\Persistence\Account\GrantRecord">
+        <id name="generation" type="bigint"><generator strategy="IDENTITY"/></id>
+        <field name="id" type="ascii_string" length="36" unique="true"/>
+        <field name="userId" column="user_id" type="ascii_string" length="36"/>
+        <field name="deliveryId" column="delivery_id" type="ascii_string" length="36" unique="true"/>
+        <field name="credentialHash" column="credential_hash" type="ascii_string" length="64"/>
+        <field name="revision" type="bigint"/>
+        <field name="email" type="string"/>
+        <field name="expiresAt" column="expires_at" type="string"/>
+        <field name="consumedAt" column="consumed_at" type="string" nullable="true"/>
+        <field name="revokedAt" column="revoked_at" type="string" nullable="true"/>
+        <field name="ciphertext" type="string" nullable="true"/>
+        <field name="dueAt" column="due_at" type="string"/>
+        <field name="status" type="ascii_string"/>
+        <field name="claimToken" column="claim_token" type="ascii_string" length="36" nullable="true"/>
+        <field name="claimedAt" column="claimed_at" type="string" nullable="true"/>
+        <field name="leaseUntil" column="lease_until" type="string" nullable="true"/>
+        <field name="attemptCount" column="attempt_count" type="bigint"/>
+        <field name="lastAttemptAt" column="last_attempt_at" type="string" nullable="true"/>
+        <field name="lastOutcomeAt" column="last_outcome_at" type="string" nullable="true"/>
+        <field name="lastFailure" column="last_failure" type="ascii_string" nullable="true"/>
+    </mapped-superclass>
+</doctrine-mapping>

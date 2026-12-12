@@ -5,12 +5,12 @@ declare(strict_types=1);
 namespace App\Adapter\Persistence\Repository\Account;
 
 use App\Adapter\Persistence\Account\AccountRows;
+use App\Adapter\Persistence\Account\EmailClaimRecord;
 use App\Adapter\Persistence\Account\StoredUser;
 use App\Adapter\Persistence\Account\UserRecord;
 use Closure;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
-use Doctrine\DBAL\ParameterType;
 use Fight\AccessControl\Application\AccessControl\PasswordResetGrant\Service\PasswordResetRevocationService;
 use Fight\AccessControl\Domain\AccessControl\RefreshSession\RefreshSession;
 use Fight\AccessControl\Domain\AccessControl\Role\Role;
@@ -22,7 +22,6 @@ use Fight\AccessControl\Domain\AccessControl\User\User;
 use Fight\AccessControl\Domain\AccessControl\User\UserId;
 use Fight\AccessControl\Domain\AccessControl\User\UserRepository;
 use Fight\AccessControl\Domain\AccessControl\User\UserState;
-use Fight\Common\Domain\Collection\ArrayList;
 use Fight\Common\Domain\Exception\DomainException;
 use Fight\Common\Domain\Repository\Pagination;
 use Fight\Common\Domain\Repository\ResultSet;
@@ -43,7 +42,7 @@ final readonly class DoctrineUserRepository implements UserRepository
      */
     public function __construct(
         private Connection $connection,
-        private DbalRefreshSessionRepository $sessions,
+        private DoctrineRefreshSessionRepository $sessions,
         private RoleRepository $roles,
         private PasswordResetRevocationService $passwordResets,
         private AccountRows $rows
@@ -74,10 +73,11 @@ final readonly class DoctrineUserRepository implements UserRepository
      */
     public function getByEmail(EmailAddress $email): ?User
     {
-        $user = $this->find(
-            'SELECT u.* FROM account_user_email_claim c JOIN account_user u ON u.id = c.user_id WHERE c.email = ?',
-            $email->canonical()
-        );
+        $query = $this->rows->query(UserRecord::class)
+            ->innerJoin(EmailClaimRecord::class, 'c', 'ON', 'r.id = c.userId')
+            ->where('c.email = :email')->setParameter('email', $email->canonical());
+        $row = $this->rows->project(UserRecord::class, $query)[0] ?? null;
+        $user = $row === null ? null : self::hydrate($row);
 
         // A reservation blocks new claims, but does not grant lookup or authentication by that address.
         return $user?->getEmail()->canonical() === $email->canonical() ? $user : null;
@@ -88,10 +88,9 @@ final readonly class DoctrineUserRepository implements UserRepository
      */
     public function getById(UserId $id): ?User
     {
-        /** @var UserRow|null $row */
         $row = $this->rows->fetch(UserRecord::class, 'r.id = :value', $id->toString())[0] ?? null;
 
-        return $row === null ? null : StoredUser::fromRow($row);
+        return $row === null ? null : self::hydrate($row);
     }
 
     /**
@@ -240,49 +239,7 @@ final readonly class DoctrineUserRepository implements UserRepository
      */
     public function getAll(Pagination $pagination): ResultSet
     {
-        $order = $pagination->orderings();
-        if (count($order) > 1) {
-            throw new DomainException('Only one primary User sort field is supported.');
-        }
-
-        foreach (array_keys($order) as $field) {
-            if (!in_array($field, ['id', 'created_at'], true)) {
-                throw new DomainException('Unsupported User sort field.');
-            }
-        }
-
-        if ($pagination->page() < 1 || $pagination->limit() < 1 || $pagination->limit() > 100) {
-            throw new DomainException('User page bounds are invalid.');
-        }
-
-        $order += ['id' => Pagination::ASC];
-        $sort = implode(', ', array_map(
-            static fn(string $field, string $dir): string => "$field $dir",
-            array_keys($order),
-            $order
-        ));
-        $sql = <<<SQL
-            WITH user_page AS (SELECT * FROM account_user ORDER BY $sort LIMIT ? OFFSET ?)
-            SELECT user_page.*, totals.total FROM (SELECT COUNT(*) AS total FROM account_user) AS totals
-            LEFT JOIN user_page ON TRUE ORDER BY $sort
-            SQL;
-        /** @var list<array{total: int|numeric-string, id: null}|UserRow> $rows */
-        $rows = $this->connection->fetchAllAssociative(
-            $sql,
-            [$pagination->limit(), $pagination->offset()],
-            [ParameterType::INTEGER, ParameterType::INTEGER]
-        );
-        $users = ArrayList::of(User::class);
-        foreach ($rows as $row) {
-            if ($row['id'] !== null) {
-                $users->add(StoredUser::fromRow($row));
-            }
-        }
-
-        /** @var int|numeric-string $total */
-        $total = $rows[0]['total'] ?? 0;
-
-        return ResultSet::strict($pagination->page(), $pagination->perPage(), (int) $total, $users);
+        return $this->rows->catalogPage(UserRecord::class, $pagination, User::class, self::hydrate(...));
     }
 
     /**
@@ -328,6 +285,17 @@ final readonly class DoctrineUserRepository implements UserRepository
         $this->insert($user);
 
         return true;
+    }
+
+    /**
+     * Reconstitutes the User from its mapped scalar projection
+     *
+     * @param array<string, mixed> $row
+     */
+    private static function hydrate(array $row): User
+    {
+        /** @var UserRow $row */
+        return StoredUser::fromRow($row);
     }
 
     /**
@@ -408,10 +376,10 @@ final readonly class DoctrineUserRepository implements UserRepository
                 }
 
                 foreach (array_diff($oldClaims, $newClaims) as $email) {
-                    $this->connection->delete('account_user_email_claim', [
-                        'email'   => $email,
-                        'user_id' => $next->getId()->toString()
-                    ]);
+                    $this->rows->mutate(
+                        'DELETE FROM '.EmailClaimRecord::class.' c WHERE c.email = :email AND c.userId = :owner',
+                        ['email' => $email, 'owner' => $next->getId()->toString()]
+                    );
                 }
 
                 if ($session !== null) {
@@ -466,23 +434,18 @@ final readonly class DoctrineUserRepository implements UserRepository
     }
 
     /**
-     * Maps an optional User row
-     */
-    private function find(string $sql, string $key): ?User
-    {
-        /** @var UserRow|false $row */
-        $row = $this->connection->fetchAssociative($sql, [$key]);
-
-        return $row === false ? null : StoredUser::fromRow($row);
-    }
-
-    /**
      * Validates every stored authority field under the User lock
      */
     private function lockExpected(User $expected): ?User
     {
         $this->requireTransaction();
-        $current = $this->find('SELECT * FROM account_user WHERE id = ? FOR UPDATE', $expected->getId()->toString());
+        $row = $this->rows->fetch(
+            UserRecord::class,
+            'r.id = :value',
+            $expected->getId()->toString(),
+            forUpdate: true
+        )[0] ?? null;
+        $current = $row === null ? null : self::hydrate($row);
 
         return $current !== null && StoredUser::state($current) === StoredUser::state($expected) ? $current : null;
     }
@@ -492,9 +455,14 @@ final readonly class DoctrineUserRepository implements UserRepository
      */
     private function save(User $replacement): void
     {
-        $this->connection->update('account_user', StoredUser::state($replacement), [
-            'id' => $replacement->getId()->toString()
-        ]);
+        $record = UserRecord::class;
+        $this->rows->mutate(<<<DQL
+            UPDATE $record r SET r.email = :email, r.pendingEmail = :pending_email, r.state = :state,
+                r.passwordHash = :password_hash, r.authenticationVersion = :authentication_version,
+                r.authRevision = :auth_revision, r.canonicalRevision = :canonical_revision,
+                r.reservationRevision = :reservation_revision, r.assignmentRevision = :assignment_revision,
+                r.roleIds = :role_ids, r.createdAt = :created_at, r.updatedAt = :updated_at WHERE r.id = :id
+            DQL, StoredUser::state($replacement));
     }
 
     /**

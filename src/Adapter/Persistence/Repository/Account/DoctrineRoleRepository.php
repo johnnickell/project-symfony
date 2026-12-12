@@ -96,7 +96,13 @@ final readonly class DoctrineRoleRepository implements RoleRepository
      */
     public function getAll(Pagination $pagination): ResultSet
     {
-        return DbalCatalog::page($this->connection, 'account_role', $pagination, Role::class, self::hydrate(...));
+        return $this->rows->catalogPage(
+            RoleRecord::class,
+            $pagination,
+            Role::class,
+            self::hydrate(...),
+            sortByName: true
+        );
     }
 
     /**

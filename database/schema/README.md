@@ -1,27 +1,32 @@
 # Doctrine ORM XML mappings
 
-These XML mappings describe the existing account User, Role and Permission tables. They are not the full
-account schema. The repositories read scalar projections to preserve raw values, including subsecond timestamps
-and JSON membership, before reconstructing released aggregates. They do not use the EntityManager's identity map
-for permission decisions or expected-state checks.
+The mappings describe the existing account records, not the full MySQL schema. The repositories read live scalar
+projections instead of reusing Doctrine's identity map. The projections preserve stored values such as UTC
+microseconds, JSON membership and credential digests before reconstituting package aggregates. Repositories use
+pessimistic ORM queries for existing User, grant and session row locks. Fenced DQL writes execute immediately so
+the next read in the transaction sees them. The account unit of work owns ORM flush and commit.
+
+Active sessions and the User, Role and Permission catalogs use separate count and page queries, with the same
+filter and stable ordering. Empty pages retain the filtered total. Concurrent writes can briefly change the count
+between reads; it cannot be lower than the number of rows returned, as required by the package result type.
+These pages do not authorize writes.
+
+The grant scheduler uses mapped queries for bounded due and expiry scans. Its `CANONICAL_EMAIL` DQL expression
+keeps MySQL's binary comparison against the stored delivery address: plain `LOWER` on a `VARBINARY` column does
+not fold ASCII uppercase. The repository does not claim work while scanning.
 
 Check the mappings with `./bin/console --env=local doctrine:schema:validate --skip-sync`. Do not run ORM schema
-update or use its schema diff as a migration: the mappings do not own the claims, reference fences, or other
-DBAL tables. Keep schema changes in explicit [Doctrine migrations](../migrations/).
+update or use its schema diff as a migration. Keep schema changes in explicit [Doctrine migrations](../migrations/).
 
 ## Where we keep DBAL
 
-The [User, Role and Permission repositories](../../src/Adapter/Persistence/Repository/Account/) use Doctrine
-for ordinary mapped reads. Role and Permission updates and deletes use immediate DQL so later checks in the
-same transaction see the change. The repositories do not flush or commit; `DoctrineUnitOfWork` owns both.
-The remaining SQL serves a specific requirement:
-
-| Adapter | Why SQL remains |
+| Operation | Why DBAL remains |
 | --- | --- |
-| `DoctrineUserRepository` | Resolve canonical email through the shared address-claim index, compare the complete stored User under a row lock, and couple replacement, claims, sessions and reset cancellation. MySQL JSON checks protect assignment references. |
-| `DoctrineRoleRepository` and `DoctrinePermissionRepository` | Lock the catalog before exact-state and reference checks, preserve Role incarnation and normalized-name claims, and keep raw column comparisons. All three catalog pages read rows and totals from one SQL statement, including empty and out-of-range pages. |
-| `DbalRefreshSessionRepository` | Lock and compare the stored revision; update the digest index in the same transaction. Read active pages with their totals and resolve current and spent credentials exactly. |
-| `DbalActivationGrantRepository` and `DbalPasswordResetGrantRepository` | Fence the current generation under a User lock, match the exact expected state, preserve predecessor/successor atomicity and return bounded due or expired identities without claiming work. |
-| `DbalAuditEvidenceRepository` | Insert package evidence on the caller's already active transaction without changing it. |
-| `DbalFirstAdminProgress` | Serialize the one bootstrap reservation with the catalog fence and correlate the persisted steps with the exact audit records. |
-| `DbalAccountAuthAttempts` | Serialize and commit admission buckets on the independent connection, even if the account operation later rolls back. |
+| Catalog fence | One locking statement confirms both the singleton and MySQL `READ COMMITTED` before checking live references. A mapped row lock by itself cannot verify the session isolation level. |
+| User, Role and Permission membership checks | MySQL JSON containment checks exact IDs in existing JSON arrays without reading and filtering the whole catalog. DQL has no native JSON containment operator. The catalog lock still serializes protected checks and mutations. |
+| User, email claim, Role incarnation, Role and Permission insertion | The claims, dependent rows and conflict outcomes must be visible in the existing catalog or User transaction. User creation needs its row before the FK claim, and role creation couples the incarnation and unique name under a savepoint. Managed bootstrap reads definitions again before commit. DQL has no insert; deferred `persist()` would move failure detection or same-transaction visibility past those checks. |
+| Session start and digest insertion | Start inserts the owning session before its index entry. Rotation must reserve the new unique digest before changing authority and return `false` on collision. A deferred insert would discover the collision at flush, too late for that outcome. |
+| Grant generation insertion | A historical-ID or digest collision must return `false` before the transaction settles. The savepoint for replacement must undo predecessor terminalization on collision, even if the caller commits. DQL updates the predecessor immediately; the successor cannot wait for flush. |
+| Audit evidence insert | Bootstrap initializes its managed catalog and audit inside its own DBAL reservation transaction. It does not flush Doctrine, and the package unit of work rejects nesting. An ORM insert deferred to flush would lose or delay those audit rows. The same append-only writer stays synchronous on the caller's connection for both bootstrap and normal account commands. |
+| First-admin progress and audit correlation | Bootstrap owns a separate singleton reservation/confirmation sequence and the activation gate checks that persisted reservation. Its restricted evidence reads use exact MySQL JSON containment for correlation, without loading audit payloads. This task leaves the bootstrap transaction and its independently visible checkpoints in place. |
+| Admission counters | Native upsert and row locks serialize the buckets on the independently committed admission connection. The account EntityManager must not enlist those writes in account rollback. |

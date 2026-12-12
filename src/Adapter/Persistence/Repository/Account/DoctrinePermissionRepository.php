@@ -94,12 +94,12 @@ final readonly class DoctrinePermissionRepository implements PermissionRepositor
      */
     public function getAll(Pagination $pagination): ResultSet
     {
-        return DbalCatalog::page(
-            $this->connection,
-            'account_permission',
+        return $this->rows->catalogPage(
+            PermissionRecord::class,
             $pagination,
             Permission::class,
-            self::hydrate(...)
+            self::hydrate(...),
+            sortByName: true
         );
     }
 

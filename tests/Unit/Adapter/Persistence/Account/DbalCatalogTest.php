@@ -68,25 +68,13 @@ final class DbalCatalogTest extends TestCase
             $this->databaseResult($roleRow),
             $this->databaseResult($roleRow),
             $this->databaseResult($permissionRow),
-            $this->databaseResult($permissionRow)
+            $this->databaseResult($permissionRow),
+            $this->scalarResult(['sclr_0' => 3]),
+            $this->databaseResult($roleRow),
+            $this->scalarResult(['sclr_0' => 3]),
+            $this->scalarResult()
         );
-        $connection->method('fetchAllAssociative')->willReturnCallback(
-            static function (string $sql, array $params = []) use ($roleRow, $permissionRow): array {
-                if (str_contains($sql, 'ORDER BY name DESC, id ASC LIMIT ? OFFSET ?')) {
-                    self::assertSame([1, 0], $params);
-
-                    return [$roleRow + ['total' => 3]];
-                }
-
-                if (str_contains($sql, 'ORDER BY created_at DESC, id ASC LIMIT ? OFFSET ?')) {
-                    self::assertSame([1, 4], $params);
-
-                    return [['id' => null, 'total' => 3]];
-                }
-
-                return str_contains($sql, 'account_role') ? [$roleRow] : [$permissionRow];
-            }
-        );
+        $connection->method('fetchAllAssociative')->willReturn([$roleRow]);
         [$roles, $permissions] = $this->repositories($connection);
 
         self::assertSame(true, $roles->getByName($role->getName())?->hasSameState($role));

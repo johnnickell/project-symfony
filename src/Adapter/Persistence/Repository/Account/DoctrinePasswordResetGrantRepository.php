@@ -4,13 +4,16 @@ declare(strict_types=1);
 
 namespace App\Adapter\Persistence\Repository\Account;
 
+use App\Adapter\Persistence\Account\AccountRows;
+use App\Adapter\Persistence\Account\GrantDeliveryRows;
+use App\Adapter\Persistence\Account\PasswordResetGrantRecord;
 use App\Adapter\Persistence\Account\StoredPasswordResetGrant;
 use App\Adapter\Persistence\Account\StoredUser;
+use App\Adapter\Persistence\Account\UserRecord;
 use DateTimeImmutable;
 use DateTimeZone;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
-use Doctrine\DBAL\ParameterType;
 use Fight\AccessControl\Domain\AccessControl\CredentialDelivery\CredentialDeliveryStatus;
 use Fight\AccessControl\Domain\AccessControl\CredentialDelivery\DueCredentialDelivery;
 use Fight\AccessControl\Domain\AccessControl\CredentialDelivery\Exception\CredentialDeliveryTransitionException;
@@ -25,30 +28,23 @@ use Fight\Common\Domain\Exception\DomainException;
 use LogicException;
 
 /**
- * Class DbalPasswordResetGrantRepository
+ * Class DoctrinePasswordResetGrantRepository
  *
  * Fences each reset generation and its delivery on the account User row through commit.
  *
  * @phpstan-import-type UserRow from StoredUser
  * @phpstan-import-type GrantRow from StoredPasswordResetGrant
- * @phpstan-type WorkRow array{
- *     user_id: string, delivery_id: string, work_at: string, revision: int|numeric-string, status: string
- * }
  */
-final readonly class DbalPasswordResetGrantRepository implements PasswordResetGrantRepository
+final readonly class DoctrinePasswordResetGrantRepository implements PasswordResetGrantRepository
 {
-    private const string RECOVERABLE = <<<'SQL'
-        g.consumed_at IS NULL AND g.revoked_at IS NULL AND g.ciphertext IS NOT NULL
-        AND g.status IN ('pending', 'retry_pending', 'claimed')
-        AND NOT EXISTS (SELECT 1 FROM account_password_reset newer
-                        WHERE newer.user_id = g.user_id AND newer.generation > g.generation)
-        SQL;
-
     /**
-     * Constructs DbalPasswordResetGrantRepository
+     * Constructs DoctrinePasswordResetGrantRepository
      */
-    public function __construct(private Connection $connection)
-    {
+    public function __construct(
+        private Connection $connection,
+        private AccountRows $rows,
+        private GrantDeliveryRows $deliveryRows
+    ) {
     }
 
     /**
@@ -60,20 +56,13 @@ final readonly class DbalPasswordResetGrantRepository implements PasswordResetGr
             throw new DomainException('The due work limit must be positive.');
         }
 
-        $now = StoredPasswordResetGrant::stamp($at);
-        $eligibleAt = "CASE WHEN g.status = 'claimed' THEN g.lease_until ELSE g.due_at END";
-        $recoverable = self::RECOVERABLE;
-        // The released EmailAddress validates ASCII and compares the lowercase form byte-for-byte.
-        /** @var list<WorkRow> $rows */
-        $rows = $this->connection->fetchAllAssociative(<<<SQL
-            SELECT g.user_id, g.delivery_id, $eligibleAt AS work_at, g.revision, g.status
-            FROM account_password_reset g JOIN account_user u ON u.id = g.user_id
-            WHERE $recoverable AND g.expires_at > ? AND $eligibleAt <= ?
-              AND u.state = 'active' AND u.password_hash IS NOT NULL
-              AND CAST(LOWER(CONVERT(u.email USING ascii)) AS BINARY) = g.email
-              AND u.authentication_version = g.authentication_version AND u.canonical_revision = g.canonical_revision
-            ORDER BY work_at, g.delivery_id LIMIT ?
-            SQL, [$now, $now, $limit], [2 => ParameterType::INTEGER]);
+        $rows = $this->deliveryRows->due(
+            PasswordResetGrantRecord::class,
+            StoredPasswordResetGrant::stamp($at),
+            $limit,
+            "u.state = 'active' AND u.passwordHash IS NOT NULL
+                AND u.authenticationVersion = r.authenticationVersion AND u.canonicalRevision = r.canonicalRevision"
+        );
 
         return array_map(static fn(array $row): DueCredentialDelivery => new DueCredentialDelivery(
             'password_reset',
@@ -94,13 +83,11 @@ final readonly class DbalPasswordResetGrantRepository implements PasswordResetGr
             throw new DomainException('The expiry work limit must be between 1 and 100.');
         }
 
-        $recoverable = self::RECOVERABLE;
-        /** @var list<WorkRow> $rows */
-        $rows = $this->connection->fetchAllAssociative(<<<SQL
-            SELECT g.user_id, g.delivery_id, g.expires_at AS work_at, g.revision, g.status
-            FROM account_password_reset g WHERE $recoverable AND g.expires_at <= ?
-            ORDER BY work_at, g.delivery_id LIMIT ?
-            SQL, [StoredPasswordResetGrant::stamp($at), $limit], [1 => ParameterType::INTEGER]);
+        $rows = $this->deliveryRows->expired(
+            PasswordResetGrantRecord::class,
+            StoredPasswordResetGrant::stamp($at),
+            $limit
+        );
 
         return array_map(static fn(array $row): ExpiredCredentialDelivery => new ExpiredCredentialDelivery(
             'password_reset',
@@ -118,7 +105,7 @@ final readonly class DbalPasswordResetGrantRepository implements PasswordResetGr
      */
     public function getById(PasswordResetGrantId $passwordResetGrantId): ?PasswordResetGrant
     {
-        return $this->find('SELECT * FROM account_password_reset WHERE id = ?', $passwordResetGrantId->toString());
+        return $this->find('r.id = :value', $passwordResetGrantId->toString());
     }
 
     /**
@@ -126,10 +113,7 @@ final readonly class DbalPasswordResetGrantRepository implements PasswordResetGr
      */
     public function getByDeliveryId(PasswordResetDeliveryId $passwordResetDeliveryId): ?PasswordResetGrant
     {
-        return $this->find(
-            'SELECT * FROM account_password_reset WHERE delivery_id = ?',
-            $passwordResetDeliveryId->toString()
-        );
+        return $this->find('r.deliveryId = :value', $passwordResetDeliveryId->toString());
     }
 
     /**
@@ -334,13 +318,10 @@ final readonly class DbalPasswordResetGrantRepository implements PasswordResetGr
             throw new LogicException('Reset grant writes require the owning account transaction.');
         }
 
-        /** @var UserRow|false $row */
-        $row = $this->connection->fetchAssociative(
-            'SELECT * FROM account_user WHERE id = ? FOR UPDATE',
-            [$id->toString()]
-        );
+        /** @var UserRow|null $row */
+        $row = $this->rows->fetch(UserRecord::class, 'r.id = :value', $id->toString(), forUpdate: true)[0] ?? null;
 
-        return $row === false ? null : StoredUser::fromRow($row);
+        return $row === null ? null : StoredUser::fromRow($row);
     }
 
     /**
@@ -348,23 +329,23 @@ final readonly class DbalPasswordResetGrantRepository implements PasswordResetGr
      */
     private function findLatest(UserId $id, bool $forUpdate = false): ?PasswordResetGrant
     {
-        $suffix = $forUpdate ? ' FOR UPDATE' : '';
+        $query = $this->rows->query(PasswordResetGrantRecord::class)->where('r.userId = :value')
+            ->setParameter('value', $id->toString())->orderBy('r.generation', 'DESC')->setMaxResults(1);
+        /** @var GrantRow|null $row */
+        $row = $this->rows->project(PasswordResetGrantRecord::class, $query, $forUpdate)[0] ?? null;
 
-        return $this->find(
-            'SELECT * FROM account_password_reset WHERE user_id = ? ORDER BY generation DESC LIMIT 1'.$suffix,
-            $id->toString()
-        );
+        return $row === null ? null : StoredPasswordResetGrant::fromRow($row);
     }
 
     /**
      * Maps a complete stored generation, including terminal history
      */
-    private function find(string $sql, string $key): ?PasswordResetGrant
+    private function find(string $condition, string $key): ?PasswordResetGrant
     {
-        /** @var GrantRow|false $row */
-        $row = $this->connection->fetchAssociative($sql, [$key]);
+        /** @var GrantRow|null $row */
+        $row = $this->rows->fetch(PasswordResetGrantRecord::class, $condition, $key)[0] ?? null;
 
-        return $row === false ? null : StoredPasswordResetGrant::fromRow($row);
+        return $row === null ? null : StoredPasswordResetGrant::fromRow($row);
     }
 
     /**
@@ -387,7 +368,16 @@ final readonly class DbalPasswordResetGrantRepository implements PasswordResetGr
     private function save(PasswordResetGrant $grant): void
     {
         $state = StoredPasswordResetGrant::state($grant);
-        unset($state['id'], $state['user_id'], $state['delivery_id'], $state['credential_hash']);
-        $this->connection->update('account_password_reset', $state, ['id' => $grant->getId()->toString()]);
+        unset($state['user_id'], $state['delivery_id'], $state['credential_hash']);
+        $record = PasswordResetGrantRecord::class;
+        $this->rows->mutate(<<<DQL
+            UPDATE $record r SET r.authenticationVersion = :authentication_version,
+                r.canonicalRevision = :canonical_revision, r.revision = :revision, r.email = :email,
+                r.expiresAt = :expires_at, r.consumedAt = :consumed_at, r.revokedAt = :revoked_at,
+                r.ciphertext = :ciphertext, r.dueAt = :due_at, r.status = :status, r.claimToken = :claim_token,
+                r.claimedAt = :claimed_at, r.leaseUntil = :lease_until, r.attemptCount = :attempt_count,
+                r.lastAttemptAt = :last_attempt_at, r.lastOutcomeAt = :last_outcome_at, r.lastFailure = :last_failure
+                WHERE r.id = :id
+            DQL, $state);
     }
 }

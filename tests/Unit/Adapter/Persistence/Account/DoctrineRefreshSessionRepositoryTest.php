@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Adapter\Persistence\Account;
 
+use App\Adapter\Persistence\Account\AccountRows;
 use App\Adapter\Persistence\Account\StoredRefreshSession;
-use App\Adapter\Persistence\Repository\Account\DbalRefreshSessionRepository;
+use App\Adapter\Persistence\Repository\Account\DoctrineRefreshSessionRepository;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
+use Doctrine\DBAL\Result;
 use Fight\AccessControl\Domain\AccessControl\RefreshSession\RefreshCredential;
 use Fight\AccessControl\Domain\AccessControl\RefreshSession\RefreshSession;
 use Fight\AccessControl\Domain\AccessControl\RefreshSession\RefreshSessionId;
@@ -16,17 +18,22 @@ use Fight\AccessControl\Domain\AccessControl\User\UserId;
 use Fight\Common\Domain\Repository\Pagination;
 use LogicException;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\UsesClass;
+use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Class DbalRefreshSessionRepositoryTest
+ * Class DoctrineRefreshSessionRepositoryTest
  *
  * Checks session mapping, transaction admission and rejected storage transitions.
  */
-#[CoversClass(DbalRefreshSessionRepository::class)]
+#[CoversClass(DoctrineRefreshSessionRepository::class)]
 #[CoversClass(StoredRefreshSession::class)]
-final class DbalRefreshSessionRepositoryTest extends TestCase
+#[UsesClass(AccountRows::class)]
+final class DoctrineRefreshSessionRepositoryTest extends TestCase
 {
+    use MappedAccountRows;
+
     private const string ID = '018bcfe5-6800-7000-8000-000000000001';
 
     private const string USER = '018bcfe5-6800-7000-8000-000000000002';
@@ -41,7 +48,7 @@ final class DbalRefreshSessionRepositoryTest extends TestCase
         $connection->expects($this->never())->method('insert');
         $this->expectException(LogicException::class);
 
-        new DbalRefreshSessionRepository($connection)->addStartedSession(self::session());
+        $this->repository($connection)->addStartedSession(self::session());
     }
 
     /**
@@ -54,7 +61,7 @@ final class DbalRefreshSessionRepositoryTest extends TestCase
         $connection->expects($this->never())->method('insert');
         $this->expectException(LogicException::class);
 
-        new DbalRefreshSessionRepository($connection)->addStartedSession(self::session()->revoke());
+        $this->repository($connection)->addStartedSession(self::session()->revoke());
     }
 
     /**
@@ -73,7 +80,7 @@ final class DbalRefreshSessionRepositoryTest extends TestCase
             }
         );
 
-        new DbalRefreshSessionRepository($connection)->addStartedSession(self::session());
+        $this->repository($connection)->addStartedSession(self::session());
 
         self::assertSame('2026-12-02 12:00:00.123456', $writes['account_refresh_session']['created_at']);
         self::assertSame(hash('sha256', str_repeat('a', 64)), $writes['account_refresh_session']['credential_digest']);
@@ -90,8 +97,14 @@ final class DbalRefreshSessionRepositoryTest extends TestCase
     {
         $connection = $this->createStub(Connection::class);
         $connection->method('isTransactionActive')->willReturn(true);
-        $connection->method('fetchAllAssociative')->willReturn([['id' => null, 'total' => 2]], [self::row()]);
-        $repository = new DbalRefreshSessionRepository($connection);
+        $connection->method('executeQuery')->willReturnCallback(function (string $sql): Result {
+            if (str_contains($sql, 'COUNT(')) {
+                return $this->scalarResult(['sclr_0' => 2]);
+            }
+
+            return str_contains($sql, 'FOR UPDATE') ? $this->projectedResult($sql, self::row()) : $this->scalarResult();
+        });
+        $repository = $this->repository($connection);
         $owner = UserId::fromString(self::USER);
         $at = new DateTimeImmutable('2026-12-02T12:01:00Z');
 
@@ -104,23 +117,40 @@ final class DbalRefreshSessionRepositoryTest extends TestCase
     }
 
     /**
-     * Maps an active result and refuses malformed stored digest history
+     * Returns a valid page when a session appears after its count
      */
-    public function testActivePageMapsRealRowsAndFailsClosedOnInvalidHistory(): void
+    public function testPageAcceptsRowsThatAppearAfterCounting(): void
     {
         $connection = $this->createStub(Connection::class);
-        $connection->method('fetchAllAssociative')->willReturn([self::row() + ['total' => 1]]);
-        $connection->method('fetchAssociative')->willReturn(['used_digests' => '[17]'] + self::row());
-        $repository = new DbalRefreshSessionRepository($connection);
+        $connection->method('executeQuery')->willReturnCallback(function (string $sql): Result {
+            if (str_contains($sql, 'COUNT(')) {
+                return $this->scalarResult(['sclr_0' => 0]);
+            }
+
+            return $this->projectedResult($sql, self::row());
+        });
+        $repository = $this->repository($connection);
         $page = $repository->getByUserId(
             UserId::fromString(self::USER),
             new DateTimeImmutable('2026-12-02T12:01:00Z'),
             Pagination::strict(1, 1)
         );
         self::assertCount(1, $page);
+        self::assertSame(1, $page->totalRecords());
+    }
+
+    /**
+     * Rejects malformed stored credential history during an exact lookup
+     */
+    public function testExactLookupRejectsMalformedDigestHistory(): void
+    {
+        $connection = $this->createStub(Connection::class);
+        $connection->method('executeQuery')->willReturnCallback($this->projectionSequence(
+            ['used_digests' => '[17]'] + self::row()
+        ));
         $this->expectException(LogicException::class);
 
-        $repository->getById(RefreshSessionId::fromString(self::ID));
+        $this->repository($connection)->getById(RefreshSessionId::fromString(self::ID));
     }
 
     /**
@@ -131,12 +161,20 @@ final class DbalRefreshSessionRepositoryTest extends TestCase
         $first = self::credential('a');
         $second = self::credential('b');
         $connection = $this->createStub(Connection::class);
-        $connection->method('fetchAssociative')->willReturn(false, [
-            'credential_digest' => $second->digest(),
-            'used_digests'      => json_encode([$first->digest()], JSON_THROW_ON_ERROR),
-            'revision'          => 1
-        ] + self::row());
-        $repository = new DbalRefreshSessionRepository($connection);
+        $connection->method('executeQuery')->willReturnCallback(function (string $sql) use ($first, $second): Result {
+            if (str_contains($sql, 'credential_digest =')) {
+                return $this->scalarResult();
+            }
+
+            self::assertStringContainsString('account_refresh_digest', $sql);
+
+            return $this->projectedResult($sql, [
+                'credential_digest' => $second->digest(),
+                'used_digests'      => json_encode([$first->digest()], JSON_THROW_ON_ERROR),
+                'revision'          => 1
+            ] + self::row());
+        });
+        $repository = $this->repository($connection);
 
         self::assertNull($repository->getByCredential($first));
         $current = $repository->getByUsedCredential($first);
@@ -160,19 +198,24 @@ final class DbalRefreshSessionRepositoryTest extends TestCase
         );
         $connection = $this->createMock(Connection::class);
         $connection->method('isTransactionActive')->willReturn(true);
-        $connection->method('fetchAssociative')->willReturn(self::row());
+        $connection->method('executeQuery')->willReturnCallback($this->projectionSequence(self::row()));
         $connection->expects($this->once())->method('insert')->with('account_refresh_digest', [
             'digest'     => $credential->digest(),
             'session_id' => self::ID
         ])->willReturn(1);
-        $connection->expects($this->once())->method('update')->with(
-            'account_refresh_session',
-            $this->callback(static fn(array $columns): bool => $columns['revision'] === 1
-                && json_decode($columns['used_digests'], true) === [hash('sha256', str_repeat('a', 64))]),
-            ['id' => self::ID]
-        )->willReturn(1);
+        $connection->expects($this->once())->method('executeStatement')->willReturnCallback(
+            static function (string $sql, array $values): int {
+                self::assertStringStartsWith('UPDATE account_refresh_session ', $sql);
+                $columns = self::writtenColumns($sql, $values);
+                self::assertSame(self::ID, $columns['id']);
+                self::assertSame(1, $columns['revision']);
+                self::assertSame([hash('sha256', str_repeat('a', 64))], json_decode($columns['used_digests'], true));
 
-        self::assertTrue(new DbalRefreshSessionRepository($connection)->replace($original, $rotated));
+                return 1;
+            }
+        );
+
+        self::assertTrue($this->repository($connection)->replace($original, $rotated));
     }
 
     /**
@@ -183,15 +226,20 @@ final class DbalRefreshSessionRepositoryTest extends TestCase
         $original = self::session();
         $connection = $this->createMock(Connection::class);
         $connection->method('isTransactionActive')->willReturn(true);
-        $connection->method('fetchAssociative')->willReturn(self::row());
+        $connection->method('executeQuery')->willReturnCallback($this->projectionSequence(self::row()));
         $connection->expects($this->never())->method('insert');
-        $connection->expects($this->once())->method('update')->with(
-            'account_refresh_session',
-            $this->callback(static fn(array $columns): bool => $columns['revoked'] === 1 && $columns['revision'] === 1),
-            ['id' => self::ID]
-        )->willReturn(1);
+        $connection->expects($this->once())->method('executeStatement')->willReturnCallback(
+            static function (string $sql, array $values): int {
+                $columns = self::writtenColumns($sql, $values);
+                self::assertSame(self::ID, $columns['id']);
+                self::assertSame(1, $columns['revoked']);
+                self::assertSame(1, $columns['revision']);
 
-        self::assertTrue(new DbalRefreshSessionRepository($connection)->replace($original, $original->revoke()));
+                return 1;
+            }
+        );
+
+        self::assertTrue($this->repository($connection)->replace($original, $original->revoke()));
     }
 
     /**
@@ -207,16 +255,28 @@ final class DbalRefreshSessionRepositoryTest extends TestCase
         );
         $connection = $this->createMock(Connection::class);
         $connection->method('isTransactionActive')->willReturn(true);
-        $connection->method('fetchAssociative')->willReturn(['revision' => 1] + self::row(), self::row(), self::row());
-        $connection->expects($this->never())->method('update');
+        $connection->method('executeQuery')->willReturnCallback($this->projectionSequence(
+            ['revision' => 1] + self::row(),
+            self::row(),
+            self::row()
+        ));
+        $connection->expects($this->never())->method('executeStatement');
         $connection->expects($this->once())->method('insert')->willThrowException(
             $this->createStub(UniqueConstraintViolationException::class)
         );
-        $repository = new DbalRefreshSessionRepository($connection);
+        $repository = $this->repository($connection);
 
         self::assertFalse($repository->replace($original, $new));
         self::assertFalse($repository->replace($original, $original));
         self::assertFalse($repository->replace($original, $new));
+    }
+
+    /**
+     * Builds the session adapter with real XML mapping over the supplied connection
+     */
+    private function repository(Connection&Stub $connection): DoctrineRefreshSessionRepository
+    {
+        return new DoctrineRefreshSessionRepository($connection, $this->mappedRows($connection));
     }
 
     /**

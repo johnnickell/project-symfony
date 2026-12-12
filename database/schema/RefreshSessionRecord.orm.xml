@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<doctrine-mapping xmlns="http://doctrine-project.org/schemas/orm/doctrine-mapping">
+    <entity name="App\Adapter\Persistence\Account\RefreshSessionRecord" table="account_refresh_session" read-only="true">
+        <id name="id" type="ascii_string" length="36"/>
+        <field name="userId" column="user_id" type="ascii_string" length="36"/>
+        <field name="credentialDigest" column="credential_digest" type="ascii_string" length="64"/>
+        <field name="createdAt" column="created_at" type="string"/>
+        <field name="lastActivityAt" column="last_activity_at" type="string"/>
+        <field name="idleExpiresAt" column="idle_expires_at" type="string"/>
+        <field name="absoluteExpiresAt" column="absolute_expires_at" type="string"/>
+        <field name="authenticationVersion" column="authentication_version" type="bigint"/>
+        <field name="remembered" type="integer"/>
+        <field name="revision" type="bigint"/>
+        <field name="revoked" type="integer"/>
+        <field name="usedDigests" column="used_digests" type="string"/>
+    </entity>
+</doctrine-mapping>

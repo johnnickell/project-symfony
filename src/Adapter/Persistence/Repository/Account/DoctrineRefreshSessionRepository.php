@@ -4,39 +4,37 @@ declare(strict_types=1);
 
 namespace App\Adapter\Persistence\Repository\Account;
 
+use App\Adapter\Persistence\Account\AccountRows;
+use App\Adapter\Persistence\Account\RefreshDigestRecord;
+use App\Adapter\Persistence\Account\RefreshSessionRecord;
 use App\Adapter\Persistence\Account\StoredRefreshSession;
 use DateTimeImmutable;
 use DateTimeZone;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
-use Doctrine\DBAL\ParameterType;
+use Doctrine\ORM\QueryBuilder;
 use Fight\AccessControl\Domain\AccessControl\RefreshSession\RefreshCredential;
 use Fight\AccessControl\Domain\AccessControl\RefreshSession\RefreshSession;
 use Fight\AccessControl\Domain\AccessControl\RefreshSession\RefreshSessionId;
 use Fight\AccessControl\Domain\AccessControl\RefreshSession\RefreshSessionRepository;
 use Fight\AccessControl\Domain\AccessControl\User\UserId;
-use Fight\Common\Domain\Collection\ArrayList;
 use Fight\Common\Domain\Repository\Pagination;
 use Fight\Common\Domain\Repository\ResultSet;
 use LogicException;
 
 /**
- * Class DbalRefreshSessionRepository
+ * Class DoctrineRefreshSessionRepository
  *
  * Stores complete refresh authority and its digest index on the caller's account connection.
  *
  * @phpstan-import-type SessionRow from StoredRefreshSession
  */
-final readonly class DbalRefreshSessionRepository implements RefreshSessionRepository
+final readonly class DoctrineRefreshSessionRepository implements RefreshSessionRepository
 {
-    private const string ACTIVE_OWNER = <<<'SQL'
-        user_id = ? AND revoked = 0 AND idle_expires_at > ? AND absolute_expires_at > ?
-        SQL;
-
     /**
-     * Constructs DbalRefreshSessionRepository
+     * Constructs DoctrineRefreshSessionRepository
      */
-    public function __construct(private Connection $connection)
+    public function __construct(private Connection $connection, private AccountRows $rows)
     {
     }
 
@@ -63,7 +61,9 @@ final readonly class DbalRefreshSessionRepository implements RefreshSessionRepos
     public function getById(RefreshSessionId $id): ?RefreshSession
     {
         // The account database uses READ COMMITTED; a retry sees the winner without taking a session-before-User lock.
-        return $this->find('SELECT * FROM account_refresh_session WHERE id = ?', [$id->toString()]);
+        $row = $this->rows->fetch(RefreshSessionRecord::class, 'r.id = :value', $id->toString())[0] ?? null;
+
+        return $row === null ? null : self::hydrate($row);
     }
 
     /**
@@ -71,28 +71,14 @@ final readonly class DbalRefreshSessionRepository implements RefreshSessionRepos
      */
     public function getByUserId(UserId $userId, DateTimeImmutable $at, Pagination $pagination): ResultSet
     {
-        // A single statement preserves the total even when the requested page is empty.
-        $predicate = self::ACTIVE_OWNER;
-        $sql = <<<SQL
-            WITH active AS (SELECT * FROM account_refresh_session WHERE $predicate),
-            session_page AS (SELECT * FROM active ORDER BY created_at ASC, id ASC LIMIT ? OFFSET ?)
-            SELECT session_page.*, totals.total FROM (SELECT COUNT(*) AS total FROM active) AS totals
-            LEFT JOIN session_page ON TRUE ORDER BY session_page.created_at ASC, session_page.id ASC
-            SQL;
-        /** @var list<array{total: int|numeric-string, id: null}|SessionRow> $rows */
-        $rows = $this->connection->fetchAllAssociative(
-            $sql,
-            [...self::activeParameters($userId, $at), $pagination->limit(), $pagination->offset()],
-            [3 => ParameterType::INTEGER, 4 => ParameterType::INTEGER]
+        return $this->rows->page(
+            RefreshSessionRecord::class,
+            $this->activeSessions($userId, $at),
+            $pagination,
+            ['createdAt' => 'ASC', 'id' => 'ASC'],
+            RefreshSession::class,
+            self::hydrate(...)
         );
-        $records = ArrayList::of(RefreshSession::class);
-        foreach ($rows as $row) {
-            if ($row['id'] !== null) {
-                $records->add(StoredRefreshSession::fromRow($row));
-            }
-        }
-
-        return ResultSet::strict($pagination->page(), $pagination->perPage(), (int) ($rows[0]['total'] ?? 0), $records);
     }
 
     /**
@@ -102,9 +88,10 @@ final readonly class DbalRefreshSessionRepository implements RefreshSessionRepos
     {
         $this->requireTransaction();
         /** @var list<SessionRow> $rows */
-        $rows = $this->connection->fetchAllAssociative(
-            'SELECT * FROM account_refresh_session WHERE '.self::ACTIVE_OWNER.' ORDER BY id ASC FOR UPDATE',
-            self::activeParameters($userId, $at)
+        $rows = $this->rows->project(
+            RefreshSessionRecord::class,
+            $this->activeSessions($userId, $at)->orderBy('r.id'),
+            forUpdate: true
         );
 
         return array_map(StoredRefreshSession::fromRow(...), $rows);
@@ -132,12 +119,14 @@ final readonly class DbalRefreshSessionRepository implements RefreshSessionRepos
     public function replace(RefreshSession $expected, RefreshSession $replacement): bool
     {
         $this->requireTransaction();
-        /** @var SessionRow|false $row */
-        $row = $this->connection->fetchAssociative(
-            'SELECT * FROM account_refresh_session WHERE id = ? FOR UPDATE',
-            [$expected->getId()->toString()]
-        );
-        if ($row === false || self::state(StoredRefreshSession::fromRow($row)) !== self::state($expected)) {
+        /** @var SessionRow|null $row */
+        $row = $this->rows->fetch(
+            RefreshSessionRecord::class,
+            'r.id = :value',
+            $expected->getId()->toString(),
+            forUpdate: true
+        )[0] ?? null;
+        if ($row === null || self::state(StoredRefreshSession::fromRow($row)) !== self::state($expected)) {
             return false;
         }
 
@@ -156,9 +145,17 @@ final readonly class DbalRefreshSessionRepository implements RefreshSessionRepos
             $history[] = $expected->getCredentialDigest();
         }
 
-        $this->connection->update('account_refresh_session', self::state($replacement) + [
-            'used_digests' => json_encode($history, JSON_THROW_ON_ERROR)
-        ], ['id' => $expected->getId()->toString()]);
+        $record = RefreshSessionRecord::class;
+        $this->rows->mutate(<<<DQL
+            UPDATE $record r SET r.userId = :user_id, r.credentialDigest = :credential_digest,
+                r.createdAt = :created_at, r.lastActivityAt = :last_activity_at, r.idleExpiresAt = :idle_expires_at,
+                r.absoluteExpiresAt = :absolute_expires_at, r.authenticationVersion = :authentication_version,
+                r.remembered = :remembered, r.revision = :revision, r.revoked = :revoked,
+                r.usedDigests = :used_digests WHERE r.id = :id
+            DQL, self::state($replacement) + [
+                'used_digests' => json_encode($history, JSON_THROW_ON_ERROR),
+                'id'           => $expected->getId()->toString()
+            ]);
 
         return true;
     }
@@ -213,23 +210,32 @@ final readonly class DbalRefreshSessionRepository implements RefreshSessionRepos
     }
 
     /**
-     * Returns lookup parameters with the same instant for both expiry predicates
-     *
-     * @return list<string>
-     */
-    private static function activeParameters(UserId $userId, DateTimeImmutable $at): array
-    {
-        $timestamp = self::timestamp($at);
-
-        return [$userId->toString(), $timestamp, $timestamp];
-    }
-
-    /**
      * Stores UTC without losing subsecond rotation and expiry boundaries
      */
     private static function timestamp(DateTimeImmutable $value): string
     {
         return $value->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s.u');
+    }
+
+    /**
+     * Reconstitutes the authority from its mapped scalar projection
+     *
+     * @param array<string, mixed> $row
+     */
+    private static function hydrate(array $row): RefreshSession
+    {
+        /** @var SessionRow $row */
+        return StoredRefreshSession::fromRow($row);
+    }
+
+    /**
+     * Applies the owner and active lifetime filters before counting or paging
+     */
+    private function activeSessions(UserId $userId, DateTimeImmutable $at): QueryBuilder
+    {
+        return $this->rows->query(RefreshSessionRecord::class)
+            ->where('r.userId = :owner AND r.revoked = 0 AND r.idleExpiresAt > :at AND r.absoluteExpiresAt > :at')
+            ->setParameter('owner', $userId->toString())->setParameter('at', self::timestamp($at));
     }
 
     /**
@@ -250,25 +256,13 @@ final readonly class DbalRefreshSessionRepository implements RefreshSessionRepos
      */
     private function findByDigest(RefreshCredential $credential, string $comparison): ?RefreshSession
     {
-        $sql = <<<SQL
-            SELECT s.* FROM account_refresh_digest d JOIN account_refresh_session s ON s.id = d.session_id
-            WHERE d.digest = ? AND s.credential_digest $comparison d.digest
-            SQL;
+        $query = $this->rows->query(RefreshSessionRecord::class)
+            ->innerJoin(RefreshDigestRecord::class, 'd', 'ON', 'r.id = d.sessionId')
+            ->where('d.digest = :digest AND r.credentialDigest '.$comparison.' d.digest')
+            ->setParameter('digest', $credential->digest());
+        $row = $this->rows->project(RefreshSessionRecord::class, $query)[0] ?? null;
 
-        return $this->find($sql, [$credential->digest()]);
-    }
-
-    /**
-     * Maps an optional authority row
-     *
-     * @phpstan-param list<string> $parameters
-     */
-    private function find(string $sql, array $parameters): ?RefreshSession
-    {
-        /** @var SessionRow|false $row */
-        $row = $this->connection->fetchAssociative($sql, $parameters);
-
-        return $row === false ? null : StoredRefreshSession::fromRow($row);
+        return $row === null ? null : self::hydrate($row);
     }
 
     /**

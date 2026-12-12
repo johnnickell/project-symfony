@@ -3,48 +3,32 @@
 declare(strict_types=1);
 
 use App\Adapter\Account\AccountClock;
-use App\Adapter\Console\Account\BootstrapFirstAdminCommand;
-use App\Adapter\Console\Account\DeliverAccountCredentialsCommand;
-use App\Adapter\Console\Account\AccountDeliverySchedule;
-use App\Adapter\Mail\Account\MailpitCredentialDelivery;
 use App\Adapter\Account\Credential\RandomActivationCredentialGenerator;
 use App\Adapter\Account\Credential\RandomPasswordResetCredentialGenerator;
 use App\Adapter\Account\Credential\SodiumDeliveryCipher;
-use App\Adapter\Http\Security\Account\AccountAccessJwt;
+use App\Adapter\Account\RandomRefreshCredentialGenerator;
+use App\Adapter\Console\Account\AccountDeliverySchedule;
+use App\Adapter\Console\Account\BootstrapFirstAdminCommand;
+use App\Adapter\Console\Account\DeliverAccountCredentialsCommand;
 use App\Adapter\Http\Account\AccountAdministrationCommit;
-use App\Adapter\Http\Security\Account\AccountBearerAuthenticator;
-use App\Adapter\Http\Security\Account\AccountAuthAttempts;
-use App\Adapter\Http\Input\Account\AccountAuthInput;
 use App\Adapter\Http\Account\AccountCatalogReferences;
-use App\Adapter\Http\Responder\Api\AccountCatalogResponder;
-use App\Adapter\Http\Security\Account\AccountCookies;
-use App\Adapter\Http\Security\Account\AccountPermissionVoter;
-use App\Adapter\Http\Responder\Api\AccountSessionListResponder;
+use App\Adapter\Http\Account\InvitationIssuance;
+use App\Adapter\Http\Account\SessionAdministration;
+use App\Adapter\Http\Account\UserAdministration;
 use App\Adapter\Http\Action\Api\AccountValidationAction;
-use App\Adapter\Http\Responder\Api\AccountValidationResponder;
 use App\Adapter\Http\Action\Api\ActivateInvitationAction;
-use App\Adapter\Http\Security\Account\BearerAuthenticationContext;
 use App\Adapter\Http\Action\Api\ChangeCustomRoleAction;
 use App\Adapter\Http\Action\Api\ChangePasswordAction;
 use App\Adapter\Http\Action\Api\ChangeUserLifecycleAction;
 use App\Adapter\Http\Action\Api\ChangeUserRoleAction;
 use App\Adapter\Http\Action\Api\CompletePasswordResetAction;
-use App\Adapter\Http\Security\Account\CookieMutationAdmission;
 use App\Adapter\Http\Action\Api\CsrfBootstrapAction;
-use App\Adapter\Http\Responder\Api\CsrfBootstrapResponder;
 use App\Adapter\Http\Action\Api\CurrentPrincipalAction;
-use App\Adapter\Http\Responder\Api\CurrentPrincipalResponder;
-use App\Adapter\Http\Security\Account\FirewallAccountContext;
-use App\Adapter\Http\Account\InvitationIssuance;
-use App\Adapter\Http\Responder\Api\InvitationStatusResponder;
 use App\Adapter\Http\Action\Api\IssueInvitationAction;
-use App\Adapter\Http\Responder\Api\IssueInvitationResponder;
 use App\Adapter\Http\Action\Api\ListAccountCatalogAction;
 use App\Adapter\Http\Action\Api\ListAccountSessionsAction;
 use App\Adapter\Http\Action\Api\LoginAction;
 use App\Adapter\Http\Action\Api\LogoutAction;
-use App\Adapter\Http\Input\Account\NewPasswordPolicy;
-use App\Adapter\Http\Security\Account\ProtectedAccountAccess;
 use App\Adapter\Http\Action\Api\ReadAccountCatalogAction;
 use App\Adapter\Http\Action\Api\ReadInvitationStatusAction;
 use App\Adapter\Http\Action\Api\ReadRoleMembershipAction;
@@ -52,22 +36,39 @@ use App\Adapter\Http\Action\Api\RecoverInvitationAction;
 use App\Adapter\Http\Action\Api\RefreshAction;
 use App\Adapter\Http\Action\Api\RequestPasswordResetAction;
 use App\Adapter\Http\Action\Api\RevokeAccountSessionAction;
-use App\Adapter\Http\Account\SessionAdministration;
+use App\Adapter\Http\Input\Account\AccountAuthInput;
+use App\Adapter\Http\Input\Account\NewPasswordPolicy;
+use App\Adapter\Http\Responder\Api\AccountCatalogResponder;
+use App\Adapter\Http\Responder\Api\AccountSessionListResponder;
+use App\Adapter\Http\Responder\Api\AccountValidationResponder;
+use App\Adapter\Http\Responder\Api\CsrfBootstrapResponder;
+use App\Adapter\Http\Responder\Api\CurrentPrincipalResponder;
+use App\Adapter\Http\Responder\Api\InvitationStatusResponder;
+use App\Adapter\Http\Responder\Api\IssueInvitationResponder;
 use App\Adapter\Http\Responder\Api\SessionResponder;
-use App\Adapter\Http\Account\UserAdministration;
+use App\Adapter\Http\Security\Account\AccountAccessJwt;
+use App\Adapter\Http\Security\Account\AccountAuthAttempts;
+use App\Adapter\Http\Security\Account\AccountBearerAuthenticator;
+use App\Adapter\Http\Security\Account\AccountCookies;
+use App\Adapter\Http\Security\Account\AccountPermissionVoter;
+use App\Adapter\Http\Security\Account\BearerAuthenticationContext;
+use App\Adapter\Http\Security\Account\CookieMutationAdmission;
+use App\Adapter\Http\Security\Account\FirewallAccountContext;
+use App\Adapter\Http\Security\Account\ProtectedAccountAccess;
+use App\Adapter\Mail\Account\MailpitCredentialDelivery;
 use App\Adapter\Persistence\Account\AccountRows;
 use App\Adapter\Persistence\Account\DbalAccountAuthAttempts;
-use App\Adapter\Persistence\Repository\Account\DbalActivationGrantRepository;
-use App\Adapter\Persistence\Repository\Account\DbalAuditEvidenceRepository;
 use App\Adapter\Persistence\Account\DbalFirstAdminProgress;
-use App\Adapter\Persistence\Repository\Account\DbalPasswordResetGrantRepository;
+use App\Adapter\Persistence\Account\DoctrineUnitOfWork;
+use App\Adapter\Persistence\Account\GrantDeliveryRows;
+use App\Adapter\Persistence\Account\GuardedAccountCommit;
+use App\Adapter\Persistence\Repository\Account\DoctrineActivationGrantRepository;
+use App\Adapter\Persistence\Repository\Account\DbalAuditEvidenceRepository;
+use App\Adapter\Persistence\Repository\Account\DoctrinePasswordResetGrantRepository;
 use App\Adapter\Persistence\Repository\Account\DoctrinePermissionRepository;
-use App\Adapter\Persistence\Repository\Account\DbalRefreshSessionRepository;
+use App\Adapter\Persistence\Repository\Account\DoctrineRefreshSessionRepository;
 use App\Adapter\Persistence\Repository\Account\DoctrineRoleRepository;
 use App\Adapter\Persistence\Repository\Account\DoctrineUserRepository;
-use App\Adapter\Persistence\Account\DoctrineUnitOfWork;
-use App\Adapter\Persistence\Account\GuardedAccountCommit;
-use App\Adapter\Account\RandomRefreshCredentialGenerator;
 use App\Application\Account\FirstAdmin;
 use App\Application\Account\FirstAdminProgress;
 use App\Application\Account\HumanAccountPolicy;
@@ -270,6 +271,7 @@ return static function (ContainerConfigurator $container): void {
     $account = service('doctrine.dbal.account_connection');
     $manager = service('doctrine.orm.default_entity_manager');
     $services->set(AccountRows::class)->args([$manager]);
+    $services->set(GrantDeliveryRows::class)->args([service(AccountRows::class)]);
     $services->set(DoctrineUnitOfWork::class)->args([$manager]);
     $services->alias(TransactionalUnitOfWork::class, DoctrineUnitOfWork::class);
     $services->set(GuardedAccountCommit::class)->autowire();
@@ -292,22 +294,26 @@ return static function (ContainerConfigurator $container): void {
     }
     $services->set(DbalAuditEvidenceRepository::class)->args([$account]);
     $services->alias(AuditEvidenceRepository::class, DbalAuditEvidenceRepository::class);
-    $services->set(DbalRefreshSessionRepository::class)->args([$account]);
-    $services->alias(RefreshSessionRepository::class, DbalRefreshSessionRepository::class);
+    $services->set(DoctrineRefreshSessionRepository::class)->args([$account, service(AccountRows::class)]);
+    $services->alias(RefreshSessionRepository::class, DoctrineRefreshSessionRepository::class);
     $services->set(DoctrinePermissionRepository::class)->args([$account, service(AccountRows::class)]);
     $services->alias(PermissionRepository::class, DoctrinePermissionRepository::class);
     $services->set(DoctrineRoleRepository::class)->args([
         $account, service(DoctrinePermissionRepository::class), service(AccountRows::class)
     ]);
     $services->alias(RoleRepository::class, DoctrineRoleRepository::class);
-    $services->set(DbalActivationGrantRepository::class)->args([$account]);
-    $services->alias(ActivationGrantRepository::class, DbalActivationGrantRepository::class);
-    $services->set(DbalPasswordResetGrantRepository::class)->args([$account]);
-    $services->alias(PasswordResetGrantRepository::class, DbalPasswordResetGrantRepository::class);
+    $services->set(DoctrineActivationGrantRepository::class)->args([
+        $account, service(AccountRows::class), service(GrantDeliveryRows::class)
+    ]);
+    $services->alias(ActivationGrantRepository::class, DoctrineActivationGrantRepository::class);
+    $services->set(DoctrinePasswordResetGrantRepository::class)->args([
+        $account, service(AccountRows::class), service(GrantDeliveryRows::class)
+    ]);
+    $services->alias(PasswordResetGrantRepository::class, DoctrinePasswordResetGrantRepository::class);
     $services->set(PasswordResetRevocationService::class)->args([service(PasswordResetGrantRepository::class)]);
     $services->set(DoctrineUserRepository::class)->args([
         $account,
-        service(DbalRefreshSessionRepository::class),
+        service(DoctrineRefreshSessionRepository::class),
         service(RoleRepository::class),
         service(PasswordResetRevocationService::class),
         service(AccountRows::class)

@@ -4,13 +4,17 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Adapter\Persistence\Account;
 
+use App\Adapter\Persistence\Account\AccountRows;
+use App\Adapter\Persistence\Account\CanonicalEmail;
+use App\Adapter\Persistence\Account\GrantDeliveryRows;
 use App\Adapter\Persistence\Account\StoredPasswordResetDelivery;
 use App\Adapter\Persistence\Account\StoredPasswordResetGrant;
 use App\Adapter\Persistence\Account\StoredUser;
-use App\Adapter\Persistence\Repository\Account\DbalPasswordResetGrantRepository;
+use App\Adapter\Persistence\Repository\Account\DoctrinePasswordResetGrantRepository;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
+use Doctrine\DBAL\Result;
 use Fight\AccessControl\Domain\AccessControl\CredentialDelivery\CredentialDeliveryClaimToken;
 use Fight\AccessControl\Domain\AccessControl\CredentialDelivery\CredentialDeliveryFailure;
 use Fight\AccessControl\Domain\AccessControl\CredentialDelivery\CredentialDeliveryStatus;
@@ -26,17 +30,33 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Class DbalPasswordResetGrantRepositoryTest
+ * Class DoctrinePasswordResetGrantRepositoryTest
  */
-#[CoversClass(DbalPasswordResetGrantRepository::class)]
+#[CoversClass(DoctrinePasswordResetGrantRepository::class)]
 #[CoversClass(StoredPasswordResetGrant::class)]
 #[CoversClass(StoredPasswordResetDelivery::class)]
 #[UsesClass(StoredUser::class)]
-final class DbalPasswordResetGrantRepositoryTest extends TestCase
+#[UsesClass(AccountRows::class)]
+#[UsesClass(CanonicalEmail::class)]
+#[UsesClass(GrantDeliveryRows::class)]
+final class DoctrinePasswordResetGrantRepositoryTest extends TestCase
 {
+    use MappedAccountRows;
+
+    /**
+     * Builds the adapter with real mapped reads and writes over the supplied connection
+     */
+    private function repository(Connection&Stub $connection): DoctrinePasswordResetGrantRepository
+    {
+        $rows = $this->mappedRows($connection);
+
+        return new DoctrinePasswordResetGrantRepository($connection, $rows, new GrantDeliveryRows($rows));
+    }
+
     /**
      * Restores independent counters, digest, and full attempt evidence with UTC microseconds
      */
@@ -55,12 +75,16 @@ final class DbalPasswordResetGrantRepositoryTest extends TestCase
         $leased = $retry->claimDelivery($token, $at->modify('+61 seconds'), $at->modify('+90 seconds'));
         $revoked = $leased->revoke($at->modify('+62 seconds'));
         $connection = $this->createStub(Connection::class);
-        $connection->method('fetchAssociative')->willReturn(
+        $states = [
             self::grantRow($leased, ['canonical_revision' => '7', 'authentication_version' => '41']),
-            StoredPasswordResetGrant::state($revoked),
-            false
-        );
-        $repository = new DbalPasswordResetGrantRepository($connection);
+            StoredPasswordResetGrant::state($revoked)
+        ];
+        $connection->method('executeQuery')->willReturnCallback(function (string $sql) use (&$states): Result {
+            $state = array_shift($states);
+
+            return $state === null ? $this->scalarResult() : $this->projectedResult($sql, ['generation' => 1] + $state);
+        });
+        $repository = $this->repository($connection);
 
         $current = $repository->getById($grant->getId());
         self::assertSame(41, $current?->getAuthority()->getAuthenticationVersion());
@@ -88,14 +112,13 @@ final class DbalPasswordResetGrantRepositoryTest extends TestCase
         $grant = self::issue(self::user());
         $at = self::at();
         $connection = $this->createStub(Connection::class);
-        $connection->method('fetchAllAssociative')->willReturn([[
-            'user_id'     => $grant->getUserId()->toString(),
-            'delivery_id' => $grant->getDelivery()->getId()->toString(),
-            'work_at'     => '2026-12-02 12:00:00.234567',
-            'revision'    => '3',
-            'status'      => 'claimed'
-        ]]);
-        $repository = new DbalPasswordResetGrantRepository($connection);
+        $owner = $grant->getUserId()->toString();
+        $delivery = $grant->getDelivery()->getId()->toString();
+        $connection->method('executeQuery')->willReturn(
+            $this->discoveryResult($owner, $delivery, false),
+            $this->discoveryResult($owner, $delivery, true)
+        );
+        $repository = $this->repository($connection);
         [$due] = $repository->findDue($at, 1);
         [$expired] = $repository->findExpired($at, 100);
 
@@ -118,8 +141,8 @@ final class DbalPasswordResetGrantRepositoryTest extends TestCase
     public function testInvalidDiscoveryLimitIsRejected(string $method, int $limit): void
     {
         $connection = $this->createMock(Connection::class);
-        $connection->expects($this->never())->method('fetchAllAssociative');
-        $repository = new DbalPasswordResetGrantRepository($connection);
+        $connection->expects($this->never())->method('executeQuery');
+        $repository = $this->repository($connection);
         $this->expectException(DomainException::class);
         $repository->$method(self::at(), $limit);
     }
@@ -143,7 +166,7 @@ final class DbalPasswordResetGrantRepositoryTest extends TestCase
     {
         $this->expectException(LogicException::class);
         $this->expectExceptionMessage('owning account transaction');
-        $repository = new DbalPasswordResetGrantRepository($this->createStub(Connection::class));
+        $repository = $this->repository($this->createStub(Connection::class));
         $repository->add(self::issue(self::user()));
     }
 
@@ -157,13 +180,15 @@ final class DbalPasswordResetGrantRepositoryTest extends TestCase
         $connection = $this->createMock(Connection::class);
         $connection->method('isTransactionActive')->willReturn(true);
         $reads = [];
-        $connection->expects($this->exactly(2))->method('fetchAssociative')->willReturnCallback(
-            static function (string $sql, array $parameters) use (&$reads, $user): array|false {
+        $connection->expects($this->exactly(2))->method('executeQuery')->willReturnCallback(
+            function (string $sql, array $parameters) use (&$reads, $user): Result {
                 self::assertSame([$user->getId()->toString()], $parameters);
                 self::assertStringEndsWith(' FOR UPDATE', $sql);
                 $reads[] = str_contains($sql, 'account_user') ? 'user' : 'grant';
 
-                return count($reads) === 1 ? StoredUser::state($user) : false;
+                $rows = count($reads) === 1 ? [StoredUser::state($user)] : [];
+
+                return $this->projectedResult($sql, ...$rows);
             }
         );
         $connection->expects($this->once())->method('insert')->willReturnCallback(
@@ -178,7 +203,7 @@ final class DbalPasswordResetGrantRepositoryTest extends TestCase
             }
         );
 
-        self::assertTrue(new DbalPasswordResetGrantRepository($connection)->add($grant));
+        self::assertTrue($this->repository($connection)->add($grant));
     }
 
     /**
@@ -191,17 +216,17 @@ final class DbalPasswordResetGrantRepositoryTest extends TestCase
         $stale = self::fromState($grant, ['canonical_revision' => '5']);
         $connection = $this->createMock(Connection::class);
         $connection->method('isTransactionActive')->willReturn(true);
-        $connection->expects($this->exactly(5))->method('fetchAssociative')->willReturn(
+        $connection->expects($this->exactly(5))->method('executeQuery')->willReturnCallback($this->projectionSequence(
             StoredUser::state($user),
             StoredUser::state($user),
             StoredPasswordResetGrant::state($grant),
             StoredUser::state($user),
             false
-        );
+        ));
         $connection->expects($this->once())->method('insert')->willThrowException(
             $this->createStub(UniqueConstraintViolationException::class)
         );
-        $repository = new DbalPasswordResetGrantRepository($connection);
+        $repository = $this->repository($connection);
 
         self::assertFalse($repository->add($stale));
         self::assertFalse($repository->add($grant));
@@ -219,15 +244,15 @@ final class DbalPasswordResetGrantRepositoryTest extends TestCase
         $fabricated = self::fromState($current, ['authentication_version' => '88']);
         $connection = $this->createMock(Connection::class);
         $connection->method('isTransactionActive')->willReturn(true);
-        $connection->method('fetchAssociative')->willReturn(
+        $connection->method('executeQuery')->willReturnCallback($this->projectionSequence(
             StoredUser::state($user),
             StoredPasswordResetGrant::state($current),
             StoredUser::state($user),
             StoredPasswordResetGrant::state($current)
-        );
+        ));
         $connection->expects($this->once())->method('insert')->willReturn(1);
-        $connection->expects($this->never())->method('update');
-        $repository = new DbalPasswordResetGrantRepository($connection);
+        $connection->expects($this->never())->method('executeStatement');
+        $repository = $this->repository($connection);
 
         self::assertFalse($repository->appendAfterTerminal($fabricated, $next));
         self::assertTrue($repository->appendAfterTerminal($current, $next));
@@ -244,10 +269,14 @@ final class DbalPasswordResetGrantRepositoryTest extends TestCase
         $other = self::issue(self::user());
         $connection = $this->createMock(Connection::class);
         $connection->method('isTransactionActive')->willReturn(true);
-        $connection->method('fetchAssociative')->willReturn(false, StoredUser::state($user), StoredUser::state($user));
+        $connection->method('executeQuery')->willReturnCallback($this->projectionSequence(
+            false,
+            StoredUser::state($user),
+            StoredUser::state($user)
+        ));
         $connection->expects($this->never())->method('insert');
-        $connection->expects($this->never())->method('update');
-        $repository = new DbalPasswordResetGrantRepository($connection);
+        $connection->expects($this->never())->method('executeStatement');
+        $repository = $this->repository($connection);
 
         self::assertFalse($repository->replace($current, $revoked));
         self::assertFalse($repository->appendAfterTerminal($revoked, $other));
@@ -266,7 +295,7 @@ final class DbalPasswordResetGrantRepositoryTest extends TestCase
         $connection = $this->writer($user, $grant);
         $connection->expects($this->never())->method('transactional');
 
-        self::assertFalse(new DbalPasswordResetGrantRepository($connection)->replaceWithSuccessor(
+        self::assertFalse($this->repository($connection)->replaceWithSuccessor(
             $grant,
             $claimed,
             self::issue($user, 'fresh-fixture')
@@ -287,9 +316,11 @@ final class DbalPasswordResetGrantRepositoryTest extends TestCase
         $connection->expects($this->once())->method('transactional')->willReturnCallback(
             static fn(callable $writes): mixed => $writes()
         );
-        $connection->expects($this->once())->method('update')->willReturnCallback(
-            static function (string $table, array $fields, array $where) use ($grant): int {
-                self::assertSame(['id' => $grant->getId()->toString()], $where);
+        $connection->expects($this->once())->method('executeStatement')->willReturnCallback(
+            static function (string $sql, array $parameters) use ($grant): int {
+                self::assertStringStartsWith('UPDATE account_password_reset ', $sql);
+                $fields = self::writtenColumns($sql, $parameters);
+                self::assertSame($grant->getId()->toString(), $fields['id']);
                 self::assertNull($fields['ciphertext']);
                 self::assertSame('2026-12-02 12:00:00.234567', $fields['revoked_at']);
 
@@ -303,7 +334,7 @@ final class DbalPasswordResetGrantRepositoryTest extends TestCase
             $write->willReturn(1);
         }
 
-        self::assertSame(!$collision, new DbalPasswordResetGrantRepository($connection)->replaceWithSuccessor(
+        self::assertSame(!$collision, $this->repository($connection)->replaceWithSuccessor(
             $grant,
             $terminal,
             $next
@@ -333,8 +364,8 @@ final class DbalPasswordResetGrantRepositoryTest extends TestCase
         bool $accepted
     ): void {
         $connection = $this->writer($user, $stored);
-        $connection->expects($accepted ? $this->once() : $this->never())->method('update')->willReturn(1);
-        $repository = new DbalPasswordResetGrantRepository($connection);
+        $connection->expects($accepted ? $this->once() : $this->never())->method('executeStatement')->willReturn(1);
+        $repository = $this->repository($connection);
 
         self::assertSame($accepted, $repository->replace($expected, $next));
     }
@@ -401,10 +432,10 @@ final class DbalPasswordResetGrantRepositoryTest extends TestCase
     {
         $connection = $this->createMock(Connection::class);
         $connection->method('isTransactionActive')->willReturn(true);
-        $connection->method('fetchAssociative')->willReturn(
+        $connection->method('executeQuery')->willReturnCallback($this->projectionSequence(
             StoredUser::state($user),
             StoredPasswordResetGrant::state($grant)
-        );
+        ));
 
         return $connection;
     }

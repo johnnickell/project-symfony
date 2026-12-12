@@ -27,7 +27,8 @@ Align the owned adapter layout, route and HTTP metadata, shell rendering, and re
 
 - [ ] Existing adapter entry points and bindings use the new layout and naming. The Symfony route collection, private OpenAPI export, actual HTTP behavior and CLI entry points agree with the retained contracts.
 - [ ] Direct browser deep links receive the shell without capturing reserved paths or wrong-method requests. The development profiler retains its current collection boundary.
-- [ ] Ordinary ORM access and any remaining DBAL exceptions are distinguishable without weakening writes, rollback, concurrency, paging or existing data compatibility.
+- [ ] Ordinary persistence uses Doctrine ORM. Any remaining DBAL exception names the guarantee it protects. Preserve existing data, write fences, conflicts and rollback.
+- [ ] Active sessions and the User, Role and Permission catalogs keep the same filters, bounded page sizes, stable ordering and totals on empty and out-of-range pages. Page and count may come from separate ORM queries; they need not share a snapshot during concurrent writes.
 
 ## Dependencies and verification
 

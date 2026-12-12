@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Adapter\Persistence\Account;
 
 use App\Adapter\Persistence\Account\AccountRows;
+use App\Adapter\Persistence\Account\CanonicalEmail;
+use Closure;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Platforms\MySQLPlatform;
 use Doctrine\DBAL\Result;
@@ -21,6 +23,20 @@ use PHPUnit\Framework\MockObject\Stub;
 trait MappedAccountRows
 {
     /**
+     * Maps converted SQL update parameters back to their column names
+     *
+     * @phpstan-param list<mixed> $parameters
+     *
+     * @return array<string, mixed>
+     */
+    private static function writtenColumns(string $sql, array $parameters): array
+    {
+        preg_match_all('/(\w+) = \?/', $sql, $matches);
+
+        return array_combine($matches[1], $parameters);
+    }
+
+    /**
      * Uses the real Doctrine mappings without a live database
      */
     private function mappedRows(Connection&Stub $connection): AccountRows
@@ -31,6 +47,7 @@ trait MappedAccountRows
             __DIR__.'/../../../../../database/schema' => 'App\\Adapter\\Persistence\\Account'
         ]));
         $config->enableNativeLazyObjects(true);
+        $config->addCustomStringFunction('CANONICAL_EMAIL', CanonicalEmail::class);
 
         return new AccountRows(new EntityManager($connection, $config));
     }
@@ -60,8 +77,70 @@ trait MappedAccountRows
 
             return $driver;
         }, $rows);
+
+        return $this->scalarResult(...$driverRows);
+    }
+
+    /**
+     * Builds successive results for unlocked or locked reads
+     *
+     * @phpstan-param (array<string, mixed>|false) ...$rows
+     *
+     * @return Closure(string): Result
+     */
+    private function projectionSequence(array|false ...$rows): Closure
+    {
+        return function (string $sql) use (&$rows): Result {
+            $row = array_shift($rows);
+
+            return is_array($row) ? $this->projectedResult($sql, $row + ['generation' => 1]) : $this->scalarResult();
+        };
+    }
+
+    /**
+     * Builds fixture rows under the SQL aliases emitted by Doctrine
+     *
+     * @phpstan-param array<string, mixed> ...$rows
+     */
+    private function projectedResult(string $sql, array ...$rows): Result
+    {
+        preg_match_all('/\w+\.(\w+) AS (\w+)/', strstr($sql, ' FROM ', true) ?: '', $matches, PREG_SET_ORDER);
+        $driverRows = array_map(static function (array $row) use ($matches): array {
+            $driver = [];
+            foreach ($matches as [, $column, $alias]) {
+                $driver[$alias] = $row[$column];
+            }
+
+            return $driver;
+        }, $rows);
+
+        return $this->scalarResult(...$driverRows);
+    }
+
+    /**
+     * Maps the common work identity projection back to its synthetic driver row
+     */
+    private function discoveryResult(string $owner, string $delivery, bool $expiry): Result
+    {
+        return $this->scalarResult([
+            'user_id_0'                           => $owner,
+            'delivery_id_1'                       => $delivery,
+            ($expiry ? 'expires_at_2' : 'sclr_2') => '2026-12-02 12:00:00.234567',
+            'revision_3'                          => '3',
+            'status_4'                            => 'claimed'
+        ]);
+    }
+
+    /**
+     * Builds raw rows for a scalar query
+     *
+     * @param array<string, mixed> ...$rows
+     */
+    private function scalarResult(array ...$rows): Result
+    {
         $result = $this->createStub(Result::class);
-        $result->method('fetchAssociative')->willReturn(...[...array_values($driverRows), false]);
+        $result->method('fetchAssociative')->willReturn(...[...array_values($rows), false]);
+        $result->method('fetchAllAssociative')->willReturn(array_values($rows));
 
         return $result;
     }

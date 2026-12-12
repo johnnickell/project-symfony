@@ -6,12 +6,13 @@ namespace App\Tests\Unit\Adapter\Persistence\Account;
 
 use App\Adapter\Persistence\Account\AccountRows;
 use App\Adapter\Persistence\Account\StoredUser;
-use App\Adapter\Persistence\Repository\Account\DbalRefreshSessionRepository;
+use App\Adapter\Persistence\Repository\Account\DoctrineRefreshSessionRepository;
 use App\Adapter\Persistence\Repository\Account\DoctrineUserRepository;
 use Closure;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
+use Doctrine\DBAL\Result;
 use Fight\AccessControl\Application\AccessControl\PasswordResetGrant\Service\PasswordResetRevocationService;
 use Fight\AccessControl\Domain\AccessControl\PasswordResetGrant\PasswordResetCredential;
 use Fight\AccessControl\Domain\AccessControl\PasswordResetGrant\PasswordResetGrant;
@@ -41,10 +42,10 @@ use UnexpectedValueException;
 /**
  * Class DoctrineUserRepositoryTest
  */
+#[CoversClass(AccountRows::class)]
 #[CoversClass(DoctrineUserRepository::class)]
 #[CoversClass(StoredUser::class)]
-#[UsesClass(DbalRefreshSessionRepository::class)]
-#[UsesClass(AccountRows::class)]
+#[UsesClass(DoctrineRefreshSessionRepository::class)]
 final class DoctrineUserRepositoryTest extends TestCase
 {
     use MappedAccountRows;
@@ -65,12 +66,12 @@ final class DoctrineUserRepositoryTest extends TestCase
         $user->requestEmailChange(EmailAddress::fromString('Next@example.test'), self::time());
 
         $connection = $this->createMock(Connection::class);
-        $connection->expects($this->exactly(3))->method('fetchAssociative')->willReturnCallback(
-            function (string $sql, array $params) use ($user): array {
+        $connection->expects($this->exactly(3))->method('executeQuery')->willReturnCallback(
+            function (string $sql, array $params) use ($user): Result {
                 self::assertStringContainsString('account_user_email_claim', $sql);
                 self::assertSame(strtolower($params[0]), $params[0]);
 
-                return StoredUser::state($user);
+                return $this->databaseResult(StoredUser::state($user));
             }
         );
         $repository = $this->repository($connection);
@@ -124,10 +125,20 @@ final class DoctrineUserRepositoryTest extends TestCase
     public function testPagingUsesStableOrderAndTheFullTotal(): void
     {
         $connection = $this->createMock(Connection::class);
-        $connection->expects($this->exactly(2))->method('fetchAllAssociative')->with(
-            $this->stringContains('ORDER BY created_at DESC, id ASC LIMIT ? OFFSET ?'),
-            $this->logicalOr([2, 0], [2, 2])
-        )->willReturn([StoredUser::state(self::pending()) + ['total' => '1']], [['id' => null, 'total' => '1']]);
+        $pageSql = [];
+        $connection->expects($this->exactly(4))->method('executeQuery')->willReturnCallback(
+            function (string $sql) use (&$pageSql): Result {
+                if (str_contains($sql, 'COUNT(')) {
+                    return $this->scalarResult(['sclr_0' => '1']);
+                }
+
+                $pageSql[] = $sql;
+
+                $rows = count($pageSql) === 1 ? [StoredUser::state(self::pending())] : [];
+
+                return $this->databaseResult(...$rows);
+            }
+        );
         $repository = $this->repository($connection);
         $first = $repository->getAll(Pagination::strict(1, 2, ['created_at' => 'desc']));
         $pastEnd = $repository->getAll(Pagination::strict(2, 2, ['created_at' => 'desc']));
@@ -135,6 +146,8 @@ final class DoctrineUserRepositoryTest extends TestCase
         self::assertCount(1, $first);
         self::assertSame(1, $pastEnd->totalRecords());
         self::assertCount(0, $pastEnd);
+        self::assertMatchesRegularExpression('/ORDER BY \w+\.created_at DESC, \w+\.id ASC LIMIT 2$/', $pageSql[0]);
+        self::assertStringEndsWith('LIMIT 2 OFFSET 2', $pageSql[1]);
     }
 
     /**
@@ -187,10 +200,14 @@ final class DoctrineUserRepositoryTest extends TestCase
         $row = StoredUser::state($expected);
         $connection = $this->createMock(Connection::class);
         $connection->method('isTransactionActive')->willReturn(true);
-        $connection->expects($this->exactly(3))->method('fetchAssociative')->with(
+        $connection->expects($this->exactly(3))->method('executeQuery')->with(
             $this->stringContains('FOR UPDATE'),
             [self::ID]
-        )->willReturn($row, ['reservation_revision' => 1] + $row, StoredUser::state(self::pending()));
+        )->willReturnCallback($this->projectionSequence(
+            $row,
+            ['reservation_revision' => 1] + $row,
+            StoredUser::state(self::pending())
+        ));
         $repository = $this->repository($connection);
 
         self::assertTrue($repository->validateRecoveryAuthority($expected));
@@ -206,7 +223,11 @@ final class DoctrineUserRepositoryTest extends TestCase
         $user = self::active();
         $connection = $this->createMock(Connection::class);
         $connection->method('isTransactionActive')->willReturn(true);
-        $connection->method('fetchAssociative')->willReturn(false, StoredUser::state($user), StoredUser::state($user));
+        $connection->method('executeQuery')->willReturnCallback($this->projectionSequence(
+            false,
+            StoredUser::state($user),
+            StoredUser::state($user)
+        ));
         $connection->expects($this->never())->method('transactional');
         $repository = $this->repository($connection);
         $disabled = clone $user;
@@ -228,8 +249,8 @@ final class DoctrineUserRepositoryTest extends TestCase
         $user = self::pending();
         $connection = $this->createMock(Connection::class);
         $connection->method('isTransactionActive')->willReturn(true);
-        $connection->method('fetchAssociative')->willReturn(StoredUser::state($user));
-        $connection->expects($this->never())->method('update');
+        $connection->method('executeQuery')->willReturnCallback($this->projectionSequence(StoredUser::state($user)));
+        $connection->expects($this->never())->method('executeStatement');
 
         self::assertFalse($this->repository($connection)->replaceAuthenticationAuthority($user, $user));
     }
@@ -261,14 +282,14 @@ final class DoctrineUserRepositoryTest extends TestCase
         $connection = $this->createMock(Connection::class);
         $connection->method('isTransactionActive')->willReturn(true);
         $connection->method('transactional')->willReturnCallback(static fn(Closure $operation) => $operation());
-        $connection->method('fetchAssociative')->willReturn(
+        $connection->method('executeQuery')->willReturnCallback($this->projectionSequence(
             StoredUser::state($user),
             StoredUser::state($user),
             StoredUser::state($disabled),
             StoredUser::state($deleted),
             StoredUser::state($deleted),
             StoredUser::state($disabled)
-        );
+        ));
         $grant = PasswordResetGrant::issue(
             $user->getId(),
             PasswordResetCredential::fromString(str_repeat('b', 64)),
@@ -286,7 +307,9 @@ final class DoctrineUserRepositoryTest extends TestCase
             $this->callback(static fn(PasswordResetGrant $cancelled): bool => $cancelled->isRevoked()
                 && !$cancelled->getDelivery()->hasRecoverableMaterial())
         )->willReturn(true);
-        $connection->expects($this->exactly(6))->method('update')->with('account_user');
+        $connection->expects($this->exactly(6))->method('executeStatement')->with(
+            $this->stringStartsWith('UPDATE account_user ')
+        );
         $repository = $this->repository($connection, resets: $reset);
 
         self::assertTrue($repository->replaceLifecycleState($user, $disabled));
@@ -313,18 +336,21 @@ final class DoctrineUserRepositoryTest extends TestCase
         $operations = [];
         $connection->method('fetchOne')->willReturn(false);
         $rows = [StoredUser::state($user), StoredUser::state($active)];
-        $connection->method('fetchAssociative')->willReturnCallback(
-            static function (string $sql) use (&$operations, &$rows): array {
+        $connection->method('executeQuery')->willReturnCallback(
+            function (string $sql) use (&$operations, &$rows): Result {
                 $operations[] = str_ends_with($sql, 'FOR UPDATE') ? 'lock-user' : 'read-user';
 
-                return array_shift($rows);
+                return $this->projectedResult($sql, array_shift($rows));
             }
         );
-        $connection->method('update')->willReturnCallback(static function (string $table) use (&$operations): int {
-            $operations[] = $table;
+        $connection->method('executeStatement')->willReturnCallback(
+            static function (string $sql) use (&$operations): int {
+                self::assertStringStartsWith('UPDATE account_user ', $sql);
+                $operations[] = 'account_user';
 
-            return 1;
-        });
+                return 1;
+            }
+        );
         $connection->method('insert')->willReturnCallback(static function (string $table) use (&$operations): int {
             $operations[] = $table;
 
@@ -365,12 +391,12 @@ final class DoctrineUserRepositoryTest extends TestCase
         $connection = $this->createMock(Connection::class);
         $connection->method('isTransactionActive')->willReturn(true);
         $connection->method('transactional')->willReturnCallback(static fn (Closure $work): mixed => $work());
-        $connection->method('fetchAssociative')->willReturn(StoredUser::state($user));
+        $connection->method('executeQuery')->willReturnCallback($this->projectionSequence(StoredUser::state($user)));
         $connection->expects($this->once())->method('fetchOne')->with(
             'SELECT 1 FROM account_first_admin WHERE id = 1 AND user_id = ? AND completed = FALSE',
             [$user->getId()->toString()]
         )->willReturn(1);
-        $connection->expects($this->never())->method('update');
+        $connection->expects($this->never())->method('executeStatement');
         $connection->expects($this->never())->method('insert');
 
         self::assertFalse($this->repository($connection)->replaceAuthenticationAuthority($user, $active));
@@ -394,19 +420,21 @@ final class DoctrineUserRepositoryTest extends TestCase
         $connection = $this->createMock(Connection::class);
         $connection->method('isTransactionActive')->willReturn(true);
         $connection->method('transactional')->willReturnCallback(static fn(Closure $operation) => $operation());
-        $connection->method('fetchAssociative')->willReturn(
+        $connection->method('executeQuery')->willReturnCallback($this->projectionSequence(
             StoredUser::state($user),
             StoredUser::state($reserved),
             StoredUser::state($reserved)
-        );
+        ));
         $connection->expects($this->once())->method('insert')->with(
             'account_user_email_claim',
             ['email' => 'next@example.test', 'user_id' => self::ID]
         );
         $deleted = [];
-        $connection->expects($this->exactly(2))->method('delete')->willReturnCallback(
-            static function (string $table, array $criteria) use (&$deleted): int {
-                $deleted[] = [$table, $criteria];
+        $connection->expects($this->exactly(5))->method('executeStatement')->willReturnCallback(
+            static function (string $sql, array $parameters) use (&$deleted): int {
+                if (str_starts_with($sql, 'DELETE FROM account_user_email_claim ')) {
+                    $deleted[] = ['account_user_email_claim', self::writtenColumns($sql, $parameters)];
+                }
 
                 return 1;
             }
@@ -433,13 +461,15 @@ final class DoctrineUserRepositoryTest extends TestCase
 
         $connection = $this->createMock(Connection::class);
         $connection->method('isTransactionActive')->willReturn(true);
-        $connection->method('fetchAssociative')->willReturn(StoredUser::state($user));
+        $connection->method('executeQuery')->willReturnCallback($this->projectionSequence(
+            StoredUser::state($user),
+            StoredUser::state($user)
+        ));
         $connection->method('transactional')->willReturnCallback(static fn(Closure $operation) => $operation());
         $connection->expects($this->once())->method('insert')->willThrowException(
             $this->createStub(UniqueConstraintViolationException::class)
         );
-        $connection->expects($this->never())->method('delete');
-        $connection->expects($this->never())->method('update');
+        $connection->expects($this->never())->method('executeStatement');
         $repository = $this->repository($connection);
 
         self::assertFalse($repository->replacePendingInvitationEmail($user, $correction));
@@ -458,16 +488,18 @@ final class DoctrineUserRepositoryTest extends TestCase
 
         $connection = $this->createMock(Connection::class);
         $connection->method('isTransactionActive')->willReturn(true);
-        $connection->method('fetchAssociative')->willReturn(
+        $connection->method('executeQuery')->willReturnCallback($this->projectionSequence(
             StoredUser::state($user),
             StoredUser::state($user),
             StoredUser::state($assigned)
-        );
+        ));
         $connection->expects($this->once())->method('fetchOne')->with(
             $this->stringContains('JSON_CONTAINS'),
             [self::ROLE]
         )->willReturn(1);
-        $connection->expects($this->once())->method('update')->with('account_user');
+        $connection->expects($this->once())->method('executeStatement')->with(
+            $this->stringStartsWith('UPDATE account_user ')
+        );
         $roles = $this->createMock(RoleRepository::class);
         $roles->method('getById')->willReturn($role);
         $roles->expects($this->exactly(2))->method('validateCurrent')->with($role)->willReturn(true, false);
@@ -549,12 +581,14 @@ final class DoctrineUserRepositoryTest extends TestCase
         ?RoleRepository $roles = null,
         ?PasswordResetGrantRepository $resets = null
     ): DoctrineUserRepository {
+        $rows = $this->mappedRows($connection);
+
         return new DoctrineUserRepository(
             $connection,
-            new DbalRefreshSessionRepository($connection),
+            new DoctrineRefreshSessionRepository($connection, $rows),
             $roles ?? $this->createStub(RoleRepository::class),
             new PasswordResetRevocationService($resets ?? $this->createStub(PasswordResetGrantRepository::class)),
-            $this->mappedRows($connection)
+            $rows
         );
     }
 
