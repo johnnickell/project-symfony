@@ -138,8 +138,8 @@ final readonly class Startup
         if (Native::exists($binding)) {
             Native::require(Native::canonical($binding) === $binding, 'Account origin file must belong to this checkout');
             $this->privateFile($binding);
-            Native::require(trim(Native::read($binding)) === $origin,
-                'A different account origin is recorded; reconcile the old binding before changing origin');
+            Native::require(VerifiedOrigin::read($binding) === $origin,
+                'A different or invalid account origin is recorded; reconcile the old binding before startup');
         }
     }
 

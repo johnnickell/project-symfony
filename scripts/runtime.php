@@ -9,7 +9,7 @@ use SymfonyStarter\Runtime\Native;
 use SymfonyStarter\Runtime\Removal;
 use SymfonyStarter\Runtime\Startup;
 
-foreach (['Native', 'Checkout', 'Docker', 'Ingress', 'Startup'] as $component) {
+foreach (['Native', 'Checkout', 'Docker', 'Ingress', 'VerifiedOrigin', 'Startup'] as $component) {
     require_once __DIR__.'/Runtime/'.$component.'.php';
 }
 
