@@ -95,7 +95,7 @@ git status --porcelain=v1
 ### Preserve sign-in and the web/console split
 
 Follow the `account_login` POST route to [`LoginAction::handle()`](../../src/Adapter/Http/Action/Api/Auth/LoginAction.php)
-and [`AccountResponse::respond()`](../../src/Adapter/Http/Response/AccountResponse.php). Sign-in uses the package's
+and [`LoginResponder::respond()`](../../src/Adapter/Http/Responder/Api/Auth/LoginResponder.php). Sign-in uses the package's
 public `UserAuthentication` capability after the Action's cookie and input admission, not an invented command
 or a bearer permission the caller cannot yet have. [`AccountSessionActionsTest`](../../tests/Unit/Adapter/Http/Account/AccountSessionActionsTest.php)
 checks the committed session response; the gate does not prove a live browser sign-in. Do not move account JSON
