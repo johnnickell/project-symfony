@@ -19,7 +19,8 @@ HTTPS_PORT=18483 ./bin/prepare
 
 Use the command above for an unenrolled checkout. For an enrolled primary use `./bin/up`. For an enrolled
 worktree run `./bin/up --worktree "$PWD" --task TASK-NNNNN` with its actual TASK ID. See
-[enrollment prerequisites](LOCAL_TOOLING.md#automatic-local-domain-registration) before starting.
+[enrollment prerequisites](LOCAL_TOOLING.md#automatic-local-domain-registration) before starting. Enrolled
+startup requires `APP_ENV=local`; use an unenrolled loopback checkout for `dev` diagnostics.
 
 The default Compose identity is `symfony-` plus the first twelve lowercase hex digits of SHA-256 of the
 canonical checkout path. It is not the enrolled hostname. An unenrolled browser origin is

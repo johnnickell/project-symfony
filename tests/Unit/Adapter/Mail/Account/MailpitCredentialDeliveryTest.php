@@ -37,7 +37,7 @@ final class MailpitCredentialDeliveryTest extends TestCase
      * Renders a same-origin fragment and stable capture identity for permitted journeys
      */
     #[DataProvider('journeys')]
-    public function testCapturesOnlyFragmentLinks(string $purpose, string $path): void
+    public function testCapturesOnlyFragmentLinks(string $purpose, string $path, string $httpsOrigin): void
     {
         $userId = UserId::generate();
         $email = EmailAddress::fromString('Synthetic@Example.TEST');
@@ -87,7 +87,7 @@ final class MailpitCredentialDeliveryTest extends TestCase
             static fn(): SmtpTransport => $transport,
             $invites,
             $resets,
-            'https://symfony.example.test:8443'
+            $httpsOrigin
         );
         $invocation = new CredentialDeliveryInvocation($purpose, $deliveryId, $email, $credential, $origin);
         self::assertSame(CredentialDeliveryOutcome::DELIVERED, $provider->deliver($invocation));
@@ -99,7 +99,8 @@ final class MailpitCredentialDeliveryTest extends TestCase
                 $message->getHeaders()->get('Message-ID')?->getBody()
             );
             $url = sprintf(
-                'https://symfony.example.test:8443%s#user_id=%s&credential=synthetic%%2B%%26%%25%%3F%%21',
+                '%s%s#user_id=%s&credential=synthetic%%2B%%26%%25%%3F%%21',
+                $httpsOrigin,
                 $path,
                 $userId->toString()
             );
@@ -110,12 +111,17 @@ final class MailpitCredentialDeliveryTest extends TestCase
     /**
      * Supplies the shared client's two local mail landing paths
      *
-     * @return iterable<array{string, string}>
+     * @return iterable<array{string, string, string}>
      */
     public static function journeys(): iterable
     {
-        yield ['activation', '/activate'];
-        yield ['password_reset', '/reset-password/complete'];
+        yield ['activation', '/activate', 'https://symfony.example.test:8443'];
+        yield ['password_reset', '/reset-password/complete', 'https://symfony.example.test:8443'];
+        yield 'Fight TASK at DNS limit' => [
+            'activation',
+            '/activate',
+            'https://task-00027-0123456789.local.'.str_repeat(str_repeat('a', 63).'.', 3).str_repeat('b', 33)
+        ];
     }
 
     /**
@@ -196,6 +202,7 @@ final class MailpitCredentialDeliveryTest extends TestCase
         yield ['https://symfony.example.test/path'];
         yield ['https://symfony.example.test:99999'];
         yield ['https://symfony.example.test:443'];
+        yield ['https://task-00027-0123456789.local.'.str_repeat(str_repeat('a', 63).'.', 3).str_repeat('b', 34)];
     }
 
     /**

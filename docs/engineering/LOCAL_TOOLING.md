@@ -211,8 +211,10 @@ preparation remain separate explicit operator operations.
 
 An enrolled primary uses `./bin/up`. Select an enrolled TASK worktree with
 `./bin/up --worktree /exact/path --task TASK-NNNNN`. Startup asks Fight for the exact checkout binding before
-writing runtime configuration, then passes the returned `UUID:HOST` unchanged to preview. `--build-only` skips
-preview; an explicit `--task` still resolves the binding. Gate-only preparation never uses Fight ingress.
+writing runtime configuration, then passes the returned `UUID:HOST` unchanged to preview. Enrolled startup
+requires `APP_ENV=local` and refuses other modes before starting services. Use an unenrolled checkout for
+private `dev` diagnostics. `--build-only` skips preview; an explicit `--task` still resolves the binding.
+Gate-only preparation never uses Fight ingress.
 
 Fight must independently verify the checkout's native `symfony-…` Compose project and its private `server`
 backend on `app-network` port `8080`, which is exposed on the bridge but not published to the host. A supplier

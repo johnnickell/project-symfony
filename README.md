@@ -74,8 +74,9 @@ Do not use `local` as a deployment mode.
 For private web diagnostics, select `APP_ENV=dev` and `APP_DEBUG=1` for the web runtime, open `/`, and follow
 the Web Debug Toolbar link to the profiler. It keeps only timing and memory for a plain homepage visit, not
 request or response details, logs, SQL, commands, API traffic or other workspace routes. The toolbar and profiler
-routes are available only in `dev`, not in the `local` account environment. Use a private listener, never a public
-one. Flex records official recipe versions in `symfony.lock`; the starter
+routes are available only in `dev`, not in the `local` account environment. Use an unenrolled checkout's
+private loopback listener. Fight-enrolled startup requires `APP_ENV=local` and refuses `dev` before starting
+services. Flex records official recipe versions in `symfony.lock`; the starter
 keeps its existing PHP configuration, wrappers, API boundary and private MySQL/Mailpit rather than using
 recipe-generated bootstrap, Compose database or mail settings.
 

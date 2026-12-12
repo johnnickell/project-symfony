@@ -40,8 +40,8 @@ final readonly class MailpitCredentialDelivery implements CredentialDeliveryProv
         $label = '[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?';
         $host = "~\Ahttps://(?:$label\.)*$label(?::([1-9][0-9]{0,4}))?\z~";
         if (
-            strlen($origin) > 253 || preg_match($host, $origin, $parts) !== 1
-            || (isset($parts[1]) && ((int) $parts[1] > 65535 || $parts[1] === '443'))
+            strlen($origin) > 261 || preg_match($host, $origin, $parts) !== 1
+            || (isset($parts[1]) && (strlen($origin) > 253 || (int) $parts[1] > 65535 || $parts[1] === '443'))
         ) {
             throw new InvalidArgumentException('Local mail requires an exact configured HTTPS origin.');
         }

@@ -35,6 +35,7 @@ final readonly class Startup
         $appEnv = $settings['LOCAL_APP_ENV'];
         $debug = $settings['LOCAL_APP_DEBUG'];
         Native::require(preg_match('/\A[a-z][a-z0-9_]*\z/D', $appEnv) === 1, 'Invalid APP_ENV for local HTTPS');
+        Native::require($ingress === null || $appEnv === 'local', 'Fight-enrolled startup requires APP_ENV=local; use an unenrolled checkout for private diagnostics');
         Native::require(in_array($debug, ['', '0', '1', 'true', 'false'], true), 'Invalid APP_DEBUG for local HTTPS');
         $binding = $path.'/var/account/verified-origin';
         $this->requireRecordedOrigin($binding, $origin);
