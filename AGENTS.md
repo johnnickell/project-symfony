@@ -32,6 +32,7 @@ For Docker preparation/teardown, isolated worktrees, guarded source removal and 
 application reuse; use `--force` for deliberate fresh application execution.
 
 - [Engineering standards](docs/engineering/STANDARDS.md): ownership, interfaces, PHP, HTTP and meaningful tests.
+  For PHP entry-point work and review, follow the [repeatable Symfony PHP checks](docs/engineering/PHP_STANDARDS_CHECKS.md).
 - [Execution](docs/engineering/EXECUTION.md): implementation, repair, verification and committed handoff.
 - [Review](docs/engineering/REVIEW.md), [QA](docs/engineering/QA.md), [Landing](docs/engineering/LANDING.md): independent
   acceptance, behavioral evidence and authorized publication, with human merge separate.
