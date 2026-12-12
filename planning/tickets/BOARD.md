@@ -108,7 +108,6 @@ approved scope.
 <!-- planning:waiting -->
 | Order | Record | Parent | Status | Blockers / gates | PR |
 | --- | --- | --- | --- | --- | --- |
-| 1 | [TASK-00028 — Qualify the Symfony PHP standards on a real entry point](../tasks/00028-TASK.md) | — | ready-for-agent | —; execution authorization missing | — |
 | 17 | [TASK-00017 — Prove first-admin setup resumes safely after interruption](../tasks/00017-TASK.md) | [TICKET-00017 — Preserve account data and first-admin setup with Doctrine ORM](00017-TICKET.md) | ready-for-agent | [TASK-00016 — Move account persistence to Doctrine ORM without weakening writes](../tasks/00016-TASK.md); execution authorization missing | — |
 | 20 | [TASK-00020 — Qualify private Mercure subscriptions before publishing account data](../tasks/00020-TASK.md) | [TICKET-00020 — Refresh account views through private Mercure events](00020-TICKET.md) | ready-for-agent | —; execution authorization missing | — |
 | 21 | [TASK-00021 — Publish approved account events and refresh authorized views](../tasks/00021-TASK.md) | [TICKET-00020 — Refresh account views through private Mercure events](00020-TICKET.md) | ready-for-agent | [TASK-00020 — Qualify private Mercure subscriptions before publishing account data](../tasks/00020-TASK.md); execution authorization missing; unfinished TASK-00020 | — |
@@ -150,6 +149,7 @@ approved scope.
 | --- | --- | --- | --- | --- | --- |
 | 1 | [TASK-00001 — Activate the Three-Level Planning Lifecycle](../tasks/00001-TASK.md) | [T-00008 — Adopt the Three-Level Planning Lifecycle](00008-TICKET.md) | done | — | https://github.com/johnnickell/project-symfony/pull/15 |
 | 1 | [TASK-00026 — Port Agent OS's guarded dependency removal to Symfony](../tasks/00026-TASK.md) | — | done | — | https://github.com/johnnickell/project-symfony/pull/61 |
+| 1 | [TASK-00028 — Qualify the Symfony PHP standards on a real entry point](../tasks/00028-TASK.md) | — | done | — | https://github.com/johnnickell/project-symfony/pull/65 |
 | 2 | [TASK-00002 — Codify Symfony Engineering and Independent Review Guidance](../tasks/00002-TASK.md) | [T-00009 — Establish Engineering and Independent Review Standards](00009-TICKET.md) | done | — | https://github.com/johnnickell/project-symfony/pull/19 |
 | 4 | [TASK-00004 — Upgrade HttpFoundation and Enforce the Patched Baseline](../tasks/00004-TASK.md) | [TICKET-00013 — Require a Patched Compatible HttpFoundation Baseline](00013-TICKET.md) | done | — | https://github.com/johnnickell/project-symfony/pull/21 |
 | 5 | [TASK-00005 — Prepare the Compose PHP Service for Reusable Verification](../tasks/00005-TASK.md) | [T-00010 — Establish Reusable Local and Hosted Verification](00010-TICKET.md) | done | — | https://github.com/johnnickell/project-symfony/pull/22 |
