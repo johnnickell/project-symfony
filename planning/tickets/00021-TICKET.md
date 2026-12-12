@@ -2,7 +2,7 @@
 id: TICKET-00021
 epic: EPIC-00005
 title: Align the Symfony starter adapters with Fight conventions
-status: ready-for-agent
+status: done
 approved: yes
 blocked_by:
 ---
@@ -39,9 +39,5 @@ Build on the completed [ORM cutover](../tasks/00016-TASK.md) and [Symfony securi
 <!-- planning:children -->
 | Order | Record | Parent | Status | Blockers / gates | PR |
 | --- | --- | --- | --- | --- | --- |
-| 1 | [TASK-00029 — Refactor Symfony HTTP, console, mail and persistence adapters](../tasks/00029-TASK.md) | [TICKET-00021 — Align the Symfony starter adapters with Fight conventions](00021-TICKET.md) | ready-for-human | — | — |
+| 1 | [TASK-00029 — Refactor Symfony HTTP, console, mail and persistence adapters](../tasks/00029-TASK.md) | [TICKET-00021 — Align the Symfony starter adapters with Fight conventions](00021-TICKET.md) | done | — | https://github.com/johnnickell/project-symfony/pull/66 |
 <!-- /planning:children -->
-
-## Progress and closeout
-
-The requested scope is recorded in [TASK-00029](../tasks/00029-TASK.md) as high priority. Planning does not authorize implementation or publication.

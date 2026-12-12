@@ -66,9 +66,8 @@ for human review/merge as [PR #25](https://github.com/johnnickell/project-symfon
 [Board](tickets/BOARD.md) shows current TASK status.
 The separate AccessControl [Wayfinder handoff](wayfinder/symfony-access-control-application-map.md#implementation-handoff)
 has been approved and recorded as [EPIC-00005 — Complete AccessControl for the Symfony project template](epics/00005-EPIC.md).
-The original five requirements have approved TASK plans. The requested adapter standards follow-up is recorded
-in [TICKET-00021](tickets/00021-TICKET.md) and [TASK-00029](tasks/00029-TASK.md). No decomposition remains for
-this scope; use `/skill:next` for Board-based selection. This is not an execution grant.
+No decomposition remains for this scope, including the [adapter standards follow-up](tickets/00021-TICKET.md).
+Use the [Work Board](tickets/BOARD.md) for current execution status.
 
 <!-- planning:frontier -->
 None.

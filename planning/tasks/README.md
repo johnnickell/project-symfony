@@ -10,7 +10,7 @@ Read [CONVENTIONS.md](../CONVENTIONS.md) and the actual TASK before execution.
 | 1 | [TASK-00001 — Activate the Three-Level Planning Lifecycle](00001-TASK.md) | [T-00008 — Adopt the Three-Level Planning Lifecycle](../tickets/00008-TICKET.md) | done | — | https://github.com/johnnickell/project-symfony/pull/15 |
 | 1 | [TASK-00026 — Port Agent OS's guarded dependency removal to Symfony](00026-TASK.md) | — | done | — | https://github.com/johnnickell/project-symfony/pull/61 |
 | 1 | [TASK-00028 — Qualify the Symfony PHP standards on a real entry point](00028-TASK.md) | — | done | — | https://github.com/johnnickell/project-symfony/pull/65 |
-| 1 | [TASK-00029 — Refactor Symfony HTTP, console, mail and persistence adapters](00029-TASK.md) | [TICKET-00021 — Align the Symfony starter adapters with Fight conventions](../tickets/00021-TICKET.md) | ready-for-human | — | — |
+| 1 | [TASK-00029 — Refactor Symfony HTTP, console, mail and persistence adapters](00029-TASK.md) | [TICKET-00021 — Align the Symfony starter adapters with Fight conventions](../tickets/00021-TICKET.md) | done | — | https://github.com/johnnickell/project-symfony/pull/66 |
 | 2 | [TASK-00002 — Codify Symfony Engineering and Independent Review Guidance](00002-TASK.md) | [T-00009 — Establish Engineering and Independent Review Standards](../tickets/00009-TICKET.md) | done | — | https://github.com/johnnickell/project-symfony/pull/19 |
 | 4 | [TASK-00004 — Upgrade HttpFoundation and Enforce the Patched Baseline](00004-TASK.md) | [TICKET-00013 — Require a Patched Compatible HttpFoundation Baseline](../tickets/00013-TICKET.md) | done | — | https://github.com/johnnickell/project-symfony/pull/21 |
 | 5 | [TASK-00005 — Prepare the Compose PHP Service for Reusable Verification](00005-TASK.md) | [T-00010 — Establish Reusable Local and Hosted Verification](../tickets/00010-TICKET.md) | done | — | https://github.com/johnnickell/project-symfony/pull/22 |
@@ -34,7 +34,7 @@ Read [CONVENTIONS.md](../CONVENTIONS.md) and the actual TASK before execution.
 | — | [TASK-00022 — Open checkout-local mail from the sidebar over Fight ingress](00022-TASK.md) | — | ready-for-agent | —; execution authorization missing | — |
 | — | [TASK-00023 — Keep Symfony account capabilities available with deploy-supplied configuration](00023-TASK.md) | — | needs-triage | —; execution authorization missing | — |
 | — | [TASK-00024 — Remove the remaining Python dependency from Symfony tooling](00024-TASK.md) | — | ready-for-agent | [TASK-00015 — Start two isolated HTTPS checkouts with private services](00015-TASK.md); execution authorization missing | — |
-| — | [TASK-00025 — Keep Symfony account navigation in one React document](00025-TASK.md) | — | ready-for-agent | [TASK-00029 — Refactor Symfony HTTP, console, mail and persistence adapters](00029-TASK.md); execution authorization missing; unfinished TASK-00029 | — |
+| — | [TASK-00025 — Keep Symfony account navigation in one React document](00025-TASK.md) | — | ready-for-agent | [TASK-00029 — Refactor Symfony HTTP, console, mail and persistence adapters](00029-TASK.md); execution authorization missing | — |
 | — | [TASK-00027 — Use Fight's enrolled hostname for Symfony startup](00027-TASK.md) | — | ready-for-agent | —; execution authorization missing | — |
 <!-- /planning:records -->
 
