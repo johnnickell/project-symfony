@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use App\Adapter\Homepage\HomeProfilerPanelAction;
+use App\Adapter\Http\Action\Web\HomeProfilerPanelAction;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
 
 use function Symfony\Component\DependencyInjection\Loader\Configurator\closure;

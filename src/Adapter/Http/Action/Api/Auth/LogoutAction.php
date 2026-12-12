@@ -1,0 +1,76 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Adapter\Http\Action\Api\Auth;
+
+use App\Adapter\Http\Input\Account\AccountAuthInput;
+use App\Adapter\Http\Input\Account\AccountAuthOperation;
+use App\Adapter\Http\OpenApi\AccountWire;
+use App\Adapter\Http\Responder\Api\Auth\LogoutResponder;
+use App\Adapter\Http\Security\Account\AccountCookies;
+use Fight\AccessControl\Application\AccessControl\RefreshSession\SessionLifecycle;
+use Fight\AccessControl\Domain\AccessControl\Audit\AnonymousId;
+use Fight\Common\Application\Error\Exception\AuthenticationRequired;
+use ProjectTooling\OpenApi\OpenApiOperation;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\Routing\Attribute\Route;
+use Throwable;
+
+/**
+ * Class LogoutAction
+ *
+ * Ends the current browser session without disclosing whether it existed
+ */
+final readonly class LogoutAction
+{
+    /**
+     * Constructs LogoutAction
+     */
+    public function __construct(
+        private AccountAuthInput $input,
+        private AccountCookies $cookies,
+        private SessionLifecycle $sessions,
+        private LogoutResponder $responder
+    ) {
+    }
+
+    /**
+     * Clears both cookies after admitted logout even when revocation is unconfirmed
+     */
+    #[OpenApiOperation(
+        'account_logout',
+        'Clear cookies and sign out the session if a refresh cookie is present.',
+        LogoutResponder::class,
+        AccountWire::NONCE,
+        body: []
+    )]
+    #[Route(
+        '/api/v1/auth/logout',
+        name: 'account_logout',
+        defaults: ['_account_no_bearer_method' => 'POST'],
+        methods: ['POST']
+    )]
+    public function handle(Request $request): JsonResponse
+    {
+        try {
+            $this->input->emptyMutation($request, AccountAuthOperation::LOGOUT);
+        } catch (Throwable $throwable) {
+            return $this->responder->respond($throwable);
+        }
+
+        try {
+            $credential = $this->cookies->credential($request);
+            if ($credential !== null) {
+                $this->sessions->logout($credential, AnonymousId::generate());
+            }
+        } catch (AuthenticationRequired) {
+            // An absent or terminal session is indistinguishable from admitted logout.
+        } catch (Throwable $failure) {
+            return $this->responder->respond($failure, clear: true);
+        }
+
+        return $this->responder->respond(null, clear: true);
+    }
+}

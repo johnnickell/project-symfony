@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use ProjectTooling\OpenApi\OpenApiOperation;
+use ProjectTooling\OpenApi\OpenApiResponse;
 use App\Adapter\Kernel;
 use OpenApi\Analysis;
 use OpenApi\Annotations\OpenApi;
@@ -10,8 +12,12 @@ use OpenApi\Context;
 use OpenApi\Generator;
 use OpenApi\Loggers\DefaultLogger;
 use OpenApi\Serializer;
+use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 require dirname(__DIR__).'/vendor/autoload.php';
+// The wire declarations are read only by this private exporter, never by request handling.
+require __DIR__.'/OpenApi/OpenApiOperation.php';
+require __DIR__.'/OpenApi/OpenApiResponse.php';
 
 $carriers = dirname(__DIR__).'/vendor/johnnickell/fight-access-control/openapi';
 require $carriers.'/bootstrap.php';
@@ -20,16 +26,51 @@ $kernel = new Kernel('local', false);
 $kernel->boot();
 $routes = $kernel->getContainer()->get('router')->getRouteCollection();
 $contract = require __DIR__.'/account-openapi-contract.php';
+$readMetadata = static function (string $controller, string $attribute): array {
+    $method = ReflectionMethod::createFromMethodName($controller);
+    $routes = [];
+    foreach ($method->getAttributes($attribute) as $declaration) {
+        $metadata = $declaration->newInstance();
+        if (isset($routes[$metadata->route])) {
+            throw new LogicException('Duplicate OpenAPI declaration: '.$metadata->route.' at '.$controller);
+        }
+        $routes[$metadata->route] = $metadata;
+    }
+
+    return $routes;
+};
 $paths = [];
+$actions = $responders = [];
 foreach ($routes as $name => $route) {
     if (!str_starts_with($route->getPath(), '/api/v1/')) {
         continue;
     }
-    if (!isset($contract['operations'][$name]) || count($route->getMethods()) !== 1) {
+    $controller = $route->getDefault('_controller');
+    $actions[$controller] ??= $readMetadata($controller, OpenApiOperation::class);
+    $declaration = $actions[$controller][$name] ?? null;
+    if ($declaration === null || count($route->getMethods()) !== 1) {
         throw new LogicException('Document exactly one operation for route '.$name);
     }
+    $responder = $declaration->responder.'::respond';
+    $responders[$responder] ??= $readMetadata($responder, OpenApiResponse::class);
+    $response = $responders[$responder][$name] ?? throw new LogicException('Document responses for route '.$name);
+    unset($actions[$controller][$name], $responders[$responder][$name]);
 
-    $operation = $contract['operations'][$name];
+    $operation = ($contract['describe'])($declaration, $response);
+    if (str_contains($operation['summary'], '%permissions%')) {
+        $permissions = [];
+        $controllerMethod = ReflectionMethod::createFromMethodName($controller);
+        foreach ($controllerMethod->getAttributes(IsGranted::class) as $attribute) {
+            $permission = $attribute->newInstance()->attribute;
+            if (is_string($permission) && str_starts_with($permission, 'PERMISSION_TO:')) {
+                $permissions[] = substr($permission, strlen('PERMISSION_TO:'));
+            }
+        }
+        if ($permissions === []) {
+            throw new LogicException('Missing Symfony permission declaration at '.$controller);
+        }
+        $operation['summary'] = str_replace('%permissions%', implode(' and ', $permissions), $operation['summary']);
+    }
     $method = $route->getMethods()[0];
     $exception = $route->getDefault('_account_no_bearer_method');
     $documentedBearer = isset($operation['security'][0]['AccessBearer']);
@@ -65,10 +106,11 @@ foreach ($routes as $name => $route) {
         throw new LogicException('Duplicate method and path in account contract: '.$name);
     }
     $paths[$path][strtolower($method)] = ['operationId' => $name] + $operation;
-    unset($contract['operations'][$name]);
 }
-if ($contract['operations'] !== []) {
-    throw new LogicException('Unknown routes in account contract: '.implode(', ', array_keys($contract['operations'])));
+foreach ($actions + $responders as $owner => $unmatched) {
+    if ($unmatched !== []) {
+        throw new LogicException('Unknown routes at '.$owner.': '.implode(', ', array_keys($unmatched)));
+    }
 }
 $kernel->shutdown();
 ksort($paths, SORT_STRING);

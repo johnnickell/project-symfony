@@ -108,7 +108,7 @@ slice retains direct HTTPS and its existing forwarded-header rejection.
 Keep a single stateless `/api` firewall. Require validated bearer identity by default; keep the approved
 no-JWT flows on that firewall as explicit method-and-route exceptions. Only activate the JWT authenticator
 where the route uses bearer authentication. The exception does not permit an alternate credential: refresh
-still uses the current refresh cookie and CSRF proof, and its [existing admission](../../../src/Adapter/Account/Http/CookieMutationAdmission.php)
+still uses the current refresh cookie and CSRF proof, and its [existing admission](../../../src/Adapter/Http/Security/Account/CookieMutationAdmission.php)
 rejects an `Authorization` header. This preserves the cookie route's own refusal rather than letting an expired
 JWT trigger the bearer authentication entry point. WF-008 records the exact route list and status contract.
 

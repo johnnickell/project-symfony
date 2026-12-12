@@ -3,6 +3,23 @@ includes:
 
 parameters:
     level: 6
+    # Private export attributes are loaded by the script, not by the web or Console runtime.
+    scanDirectories:
+        - scripts/OpenApi
     paths:
         - src
         - tests
+    ignoreErrors:
+        # These private fields are used by Doctrine through the XML mappings.
+        -
+            identifier: property.unused
+            paths:
+                - src/Adapter/Persistence/Account/EmailClaimRecord.php
+                - src/Adapter/Persistence/Account/PermissionRecord.php
+                - src/Adapter/Persistence/Account/RefreshDigestRecord.php
+                - src/Adapter/Persistence/Account/RefreshSessionRecord.php
+                - src/Adapter/Persistence/Account/RoleRecord.php
+                - src/Adapter/Persistence/Account/UserRecord.php
+        -
+            identifiers: [property.unusedType, property.onlyWritten]
+            path: src/Adapter/Persistence/Account/UserRecord.php

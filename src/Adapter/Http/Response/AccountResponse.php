@@ -1,0 +1,102 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Adapter\Http\Response;
+
+use App\Adapter\Http\Account\CurrentSessionConflict;
+use App\Adapter\Http\Input\Account\NewPasswordPolicy;
+use App\Adapter\Http\Input\Account\NewPasswordRejected;
+use App\Adapter\Http\Security\Account\AccountCookies;
+use Fight\AccessControl\Application\AccessControl\Timing\Service\Clock;
+use Fight\AccessControl\Application\AccessControl\User\Security\TokenSet;
+use Fight\Common\Adapter\Http\Error\SafeHttpErrorPolicy;
+use Fight\Common\Adapter\Http\Error\SafeHttpMetadata;
+use Fight\Common\Adapter\Http\Error\SafeHttpPresentation;
+use SensitiveParameter;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Throwable;
+
+/**
+ * Class AccountResponse
+ *
+ * Formats common account envelopes and applies scoped cookie changes.
+ */
+final readonly class AccountResponse
+{
+    /**
+     * Constructs AccountResponse
+     */
+    public function __construct(
+        private AccountCookies $cookies,
+        private Clock $clock,
+        private SafeHttpErrorPolicy $errors
+    ) {
+    }
+
+    /**
+     * Renders a sanitized account error
+     */
+    public function failure(Throwable $failure, bool $clear = false): JsonResponse
+    {
+        $presentation = match (true) {
+            $failure instanceof NewPasswordRejected => new SafeHttpPresentation(
+                data: ['fields' => ['body.password' => [NewPasswordPolicy::RULES['guidance']]]]
+            ),
+            $failure instanceof CurrentSessionConflict => new SafeHttpPresentation(data: [
+                'message' => 'Use Logout for the current session.', 'intent' => 'use_logout'
+            ]),
+            $this->errors->status($failure) === 401 => new SafeHttpPresentation(
+                metadata: new SafeHttpMetadata(challenge: 'Bearer')
+            ),
+            default => null,
+        };
+        [$status, $envelope, $headers] = $this->errors->present($failure, $presentation);
+
+        return $this->finish(new JsonResponse($envelope->toArray(), $status, $headers), $clear);
+    }
+
+    /**
+     * Returns the scoped acknowledgement without exposing grant or session material
+     *
+     * @phpstan-param array{accepted: true}|array{completed: true}|array{changed: true}|null $data
+     */
+    public function acknowledge(?array $data = null, bool $clear = false): JsonResponse
+    {
+        return $this->finish(new JsonResponse(['status' => 'success', 'data' => $data]), $clear);
+    }
+
+    /**
+     * Returns memory-only access data and refresh cookies
+     */
+    public function tokens(#[SensitiveParameter] TokenSet $tokens, bool $rotate = false): JsonResponse
+    {
+        $expiry = $tokens->getAccessTokenExpiresAt()->getTimestamp();
+        $response = new JsonResponse(['status' => 'success', 'data' => [
+            'access_token' => $tokens->getAccessToken()->toString(),
+            'issued_at'    => $expiry - 900,
+            'expires_at'   => $expiry
+        ]]);
+        $response->headers->setCookie($this->cookies->refresh($tokens, $this->clock->now()));
+        if ($rotate) {
+            $response->headers->setCookie($this->cookies->newNonce());
+        }
+
+        return $this->finish($response, false);
+    }
+
+    /**
+     * Disables caching and expires browser cookies only when requested by the operation
+     */
+    private function finish(JsonResponse $response, bool $clear): JsonResponse
+    {
+        $response->headers->set('Cache-Control', 'no-store');
+        if ($clear) {
+            foreach ($this->cookies->expired() as $cookie) {
+                $response->headers->setCookie($cookie);
+            }
+        }
+
+        return $response;
+    }
+}

@@ -1,0 +1,41 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Adapter\Http\Responder\Api\Auth;
+
+use App\Adapter\Http\OpenApi\AccountWire;
+use App\Adapter\Http\Response\AccountResponse;
+use ProjectTooling\OpenApi\OpenApiResponse;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Throwable;
+
+/**
+ * Class RequestPasswordResetResponder
+ */
+final readonly class RequestPasswordResetResponder
+{
+    /**
+     * Constructs RequestPasswordResetResponder
+     */
+    public function __construct(private AccountResponse $responses)
+    {
+    }
+
+    /**
+     * Returns the admitted outcome or a sanitized failure
+     */
+    #[OpenApiResponse(
+        'account_password_reset',
+        ['accepted' => AccountWire::CONFIRMED],
+        AccountWire::COOKIE_ATTEMPT
+    )]
+    public function respond(?Throwable $result): JsonResponse
+    {
+        if ($result instanceof Throwable) {
+            return $this->responses->failure($result);
+        }
+
+        return $this->responses->acknowledge(['accepted' => true]);
+    }
+}

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<doctrine-mapping xmlns="http://doctrine-project.org/schemas/orm/doctrine-mapping">
+    <entity name="App\Adapter\Persistence\Account\EmailClaimRecord" table="account_user_email_claim" read-only="true">
+        <id name="email" type="string" length="254"/>
+        <field name="userId" column="user_id" type="ascii_string" length="36"/>
+    </entity>
+</doctrine-mapping>
