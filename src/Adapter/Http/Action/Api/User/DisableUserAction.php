@@ -50,9 +50,9 @@ final readonly class DisableUserAction
         AccountWire::BEARER,
         body: ['confirm' => AccountWire::CONFIRMED]
     )]
-    #[IsGranted('PERMISSION_TO:'.self::PERMISSION)]
     #[JsonBody]
     #[Validation(rules: [['field' => 'confirm', 'label' => 'Confirmation', 'rules' => 'required']])]
+    #[IsGranted('PERMISSION_TO:'.self::PERMISSION)]
     #[Route(
         '/api/v1/users/{userId}/disable',
         name: 'account_user_disable',

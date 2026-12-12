@@ -52,9 +52,9 @@ final readonly class RevokeCustomRolePermissionAction
         AccountWire::BEARER,
         body: ['confirm' => AccountWire::CONFIRMED]
     )]
-    #[IsGranted('PERMISSION_TO:'.self::PERMISSION)]
     #[JsonBody]
     #[Validation(rules: [['field' => 'confirm', 'label' => 'Role mutation input', 'rules' => 'required']])]
+    #[IsGranted('PERMISSION_TO:'.self::PERMISSION)]
     #[Route(
         '/api/v1/roles/{roleId}/permissions/{permissionId}',
         name: 'account_role_revoke',

@@ -276,6 +276,30 @@ final class ProtectedSessionsTest extends TestCase
     }
 
     /**
+     * Denies self-targeted administrative revocation after body decoding but before reason validation
+     */
+    public function testAdministrativeSelfTargetDenialPrecedesReasonValidation(): void
+    {
+        $actor = UserId::generate();
+        $owner = $actor->toString();
+        $id = RefreshSessionId::generate()->toString();
+        $access = $this->access($actor, RefreshSessionId::generate(), 'DELETE_SESSIONS');
+        $sessions = $this->createMock(RefreshSessionRepository::class);
+        $sessions->expects($this->never())->method('getById');
+        $commands = $this->createMock(CommandBus::class);
+        $commands->expects($this->never())->method('execute');
+        [, $action] = $this->revoke($access, $sessions, $commands);
+
+        foreach (['[]', '{', '{"reason":"one","reason":"two"}', str_repeat(' ', 4095).'{}'] as $body) {
+            self::assertSame(400, $action->handle($this->delete($body), $id, $owner)->getStatusCode());
+        }
+
+        $other = UserId::generate()->toString();
+        self::assertSame(400, $action->handle($this->delete('{}'), $id, $other)->getStatusCode());
+        self::assertSame(403, $action->handle($this->delete('{}'), $id, $owner)->getStatusCode());
+    }
+
+    /**
      * Losing the acting session at the transaction boundary prevents self and administrative writes
      */
     public function testRevocationRequiresLiveActingSessionAtCommit(): void

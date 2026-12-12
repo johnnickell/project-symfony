@@ -55,9 +55,9 @@ final readonly class RemoveCustomRoleAction
             'confirm'           => AccountWire::CONFIRMED
         ]
     )]
-    #[IsGranted('PERMISSION_TO:'.self::PERMISSION)]
     #[JsonBody]
     #[Validation(rules: [['field' => 'expected_revision', 'label' => 'Role mutation input', 'rules' => 'required']])]
+    #[IsGranted('PERMISSION_TO:'.self::PERMISSION)]
     #[Route(
         '/api/v1/roles/{roleId}',
         name: 'account_role_remove',

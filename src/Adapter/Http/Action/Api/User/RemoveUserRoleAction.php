@@ -51,9 +51,9 @@ final readonly class RemoveUserRoleAction
         AccountWire::BEARER,
         body: ['confirm' => AccountWire::CONFIRMED]
     )]
-    #[IsGranted('PERMISSION_TO:'.self::PERMISSION)]
     #[JsonBody]
     #[Validation(rules: [['field' => 'confirm', 'label' => 'Confirmation', 'rules' => 'required']])]
+    #[IsGranted('PERMISSION_TO:'.self::PERMISSION)]
     #[Route(
         '/api/v1/users/{userId}/roles/{roleId}',
         name: 'account_user_role_delete',

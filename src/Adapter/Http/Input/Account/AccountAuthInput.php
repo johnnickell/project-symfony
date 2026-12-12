@@ -186,13 +186,23 @@ final readonly class AccountAuthInput
     }
 
     /**
-     * Enforces the operation's declared rules against the original admitted JSON object
+     * Reads and validates a bearer-route mutation when no admission check separates those steps
      *
      * @return array<string, mixed>
      */
     public function validatedMutation(#[SensitiveParameter] Request $request, string $method, string $operation): array
     {
-        $input = get_object_vars($this->protectedMutation($request, $method));
+        return $this->validateJsonBody($this->protectedMutation($request, $method), $operation);
+    }
+
+    /**
+     * Enforces the operation's declared rules against the original admitted JSON object
+     *
+     * @return array<string, mixed>
+     */
+    public function validateJsonBody(#[SensitiveParameter] stdClass $body, string $operation): array
+    {
+        $input = get_object_vars($body);
         $entry = ReflectionMethod::createFromMethodName($operation);
         $rules = $entry->getAttributes(Validation::class)[0] ?? null;
         if ($rules === null || $entry->getAttributes(JsonBody::class) === []) {

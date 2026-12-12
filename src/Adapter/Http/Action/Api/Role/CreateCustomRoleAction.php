@@ -58,9 +58,9 @@ final readonly class CreateCustomRoleAction
             ]
         ]
     )]
-    #[IsGranted('PERMISSION_TO:'.self::PERMISSION)]
     #[JsonBody]
     #[Validation(rules: [['field' => 'name', 'label' => 'Role mutation input', 'rules' => 'required']])]
+    #[IsGranted('PERMISSION_TO:'.self::PERMISSION)]
     #[Route(
         '/api/v1/roles',
         name: 'account_role_create',

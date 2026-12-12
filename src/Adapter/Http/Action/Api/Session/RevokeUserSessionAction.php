@@ -60,9 +60,9 @@ final readonly class RevokeUserSessionAction
         AccountWire::BEARER,
         body: ['reason' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 500]]
     )]
-    #[IsGranted('PERMISSION_TO:'.self::PERMISSION)]
     #[JsonBody]
     #[Validation(rules: [['field' => 'reason', 'label' => 'Reason', 'rules' => 'required']])]
+    #[IsGranted('PERMISSION_TO:'.self::PERMISSION)]
     #[Route(
         '/api/v1/users/{userId}/sessions/{sessionId}',
         name: 'account_revoke_other_session',
@@ -78,13 +78,13 @@ final readonly class RevokeUserSessionAction
             $actor = $principal->getUserId();
             $current = $principal->getRefreshSessionId();
             $id = RefreshSessionId::fromString(ProtectedAccountAccess::canonicalId($sessionId));
-            $input = $this->input->validatedMutation($request, 'DELETE', __METHOD__);
+            $body = $this->input->protectedMutation($request, 'DELETE');
             $owner = UserId::fromString(ProtectedAccountAccess::canonicalId($userId));
             if ($actor->equals($owner)) {
                 throw new PermissionDenied();
             }
 
-            $reason = $this->reason($input);
+            $reason = $this->reason($this->input->validateJsonBody($body, __METHOD__));
 
             $session = $this->sessions->getById($id);
             if ($session === null || !$session->getId()->equals($id) || !$session->getUserId()->equals($owner)) {

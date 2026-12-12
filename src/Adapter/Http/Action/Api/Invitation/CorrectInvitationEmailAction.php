@@ -50,9 +50,9 @@ final readonly class CorrectInvitationEmailAction
         AccountWire::BEARER,
         body: ['email' => AccountWire::EMAIL]
     )]
-    #[IsGranted('PERMISSION_TO:'.InvitationRecovery::PERMISSION)]
     #[JsonBody]
     #[Validation(rules: [['field' => 'email', 'label' => 'Invitation email', 'rules' => 'required']])]
+    #[IsGranted('PERMISSION_TO:'.InvitationRecovery::PERMISSION)]
     #[Route(
         '/api/v1/invitations/{userId}/email',
         name: 'account_invitation_email',

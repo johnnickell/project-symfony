@@ -52,9 +52,9 @@ final readonly class AssignUserRoleAction
         body: ['confirm' => AccountWire::CONFIRMED, 'confirm_super_admin' => ['type' => 'boolean']],
         required: ['confirm']
     )]
-    #[IsGranted('PERMISSION_TO:'.self::PERMISSION)]
     #[JsonBody]
     #[Validation(rules: [['field' => 'confirm', 'label' => 'Confirmation', 'rules' => 'required']])]
+    #[IsGranted('PERMISSION_TO:'.self::PERMISSION)]
     #[Route(
         '/api/v1/users/{userId}/roles/{roleId}',
         name: 'account_user_role_put',

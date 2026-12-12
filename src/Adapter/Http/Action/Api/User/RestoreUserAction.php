@@ -53,9 +53,9 @@ final readonly class RestoreUserAction
             'restoration_state' => ['type' => 'string', 'enum' => ['active', 'pending_activation']]
         ]
     )]
-    #[IsGranted('PERMISSION_TO:'.self::PERMISSION)]
     #[JsonBody]
     #[Validation(rules: [['field' => 'confirm', 'label' => 'Confirmation', 'rules' => 'required']])]
+    #[IsGranted('PERMISSION_TO:'.self::PERMISSION)]
     #[Route(
         '/api/v1/users/{userId}/restore',
         name: 'account_user_restore',

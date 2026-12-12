@@ -50,9 +50,9 @@ final readonly class EnableUserAction
         AccountWire::BEARER,
         body: ['confirm' => AccountWire::CONFIRMED]
     )]
-    #[IsGranted('PERMISSION_TO:'.self::PERMISSION)]
     #[JsonBody]
     #[Validation(rules: [['field' => 'confirm', 'label' => 'Confirmation', 'rules' => 'required']])]
+    #[IsGranted('PERMISSION_TO:'.self::PERMISSION)]
     #[Route(
         '/api/v1/users/{userId}/enable',
         name: 'account_user_enable',

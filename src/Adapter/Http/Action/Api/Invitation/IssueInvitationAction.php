@@ -60,11 +60,11 @@ final readonly class IssueInvitationAction
         ],
         required: ['email', 'mode']
     )]
-    #[IsGranted('PERMISSION_TO:'.self::PERMISSION)]
     #[JsonBody]
     #[Validation(rules: [
         ['field' => 'mode', 'label' => 'Invitation mode', 'rules' => 'required|in_list[ordinary,super_admin]']
     ])]
+    #[IsGranted('PERMISSION_TO:'.self::PERMISSION)]
     #[Route('/api/v1/invitations', name: 'account_invitation_issue', methods: ['POST'])]
     public function handle(#[SensitiveParameter] Request $request): JsonResponse
     {

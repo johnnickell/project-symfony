@@ -66,9 +66,9 @@ final readonly class RenameCustomRoleAction
             'expected_revision' => ['$ref' => '#/components/schemas/Fight.AccessControl.RoleRevision']
         ]
     )]
-    #[IsGranted('PERMISSION_TO:'.self::PERMISSION)]
     #[JsonBody]
     #[Validation(rules: [['field' => 'expected_revision', 'label' => 'Role mutation input', 'rules' => 'required']])]
+    #[IsGranted('PERMISSION_TO:'.self::PERMISSION)]
     #[Route(
         '/api/v1/roles/{roleId}',
         name: 'account_role_rename',
