@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use App\Adapter\Account\Http\AccountWebKernel;
+use App\Adapter\Http\Middleware\AccountWebKernel;
 use App\Adapter\Kernel;
 
 require_once dirname(__DIR__).'/vendor/autoload_runtime.php';

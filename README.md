@@ -184,8 +184,8 @@ mkdir -p var/reports
   mv var/reports/account-openapi.json.tmp var/reports/account-openapi.json
 ```
 
-The export uses Symfony’s `local` route collection for methods and paths, the account wire descriptions for
-inputs and responses, and the installed AccessControl schema carriers for reused types. It is not served over
+The export uses Symfony’s `local` route collection for methods and paths, the Actions’ OpenAPI attributes for
+inputs, the Responders’ attributes for responses, and the installed AccessControl schema carriers for reused types. It is not served over
 HTTP. The public `GET /api/v1/validations/{formName}` route returns only the five packed forms’ shape rules.
 
 In `local` only, Symfony serves the login, activation, password reset and password-change API, along

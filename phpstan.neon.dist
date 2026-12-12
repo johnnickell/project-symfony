@@ -3,6 +3,9 @@ includes:
 
 parameters:
     level: 6
+    # Private export attributes are loaded by the script, not by the web or Console runtime.
+    scanDirectories:
+        - scripts/OpenApi
     paths:
         - src
         - tests

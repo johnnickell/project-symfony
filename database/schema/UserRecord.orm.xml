@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <doctrine-mapping xmlns="http://doctrine-project.org/schemas/orm/doctrine-mapping">
-    <entity name="App\Adapter\Account\Persistence\UserRecord" table="account_user" read-only="true">
+    <entity name="App\Adapter\Persistence\Account\UserRecord" table="account_user" read-only="true">
         <indexes><index name="account_user_created" columns="created_at,id"/></indexes>
         <id name="id" type="ascii_string" length="36" column-definition="CHAR(36) CHARACTER SET ascii COLLATE ascii_bin"/>
         <field name="email" type="string" length="254" column-definition="VARBINARY(254) NOT NULL"/>

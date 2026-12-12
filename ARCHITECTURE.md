@@ -54,10 +54,12 @@ Existing lazy messaging visibility is owned adapter behavior, not permission to 
 ## Transport and future integrations
 
 Use `handle()` on HTTP Actions and `respond()` on Responders under the [engineering standards](docs/engineering/STANDARDS.md#http).
-This supersedes the earlier invokable-Action preference while preserving the homepage route.
-The HTML homepage and workspace routes are presentation-only. `Adapter\Homepage\HomeAction::handle()` passes the
-configured application name to `HomeResponder::respond()`. The responder renders a Twig shell and sets its content
-security and referrer headers. Neither class locates services or introduces an Application use case.
+Actions declare Symfony routes on `handle()`. Configuration imports web routes throughout the app, account API
+routes only in `local`, and private diagnostics only in `dev`. The [homepage Action](src/Adapter/Http/Action/Web/HomeAction.php)
+passes the configured application name to the [homepage Responder](src/Adapter/Http/Responder/Web/HomeResponder.php).
+The Responder renders the shell through Fight Common's `TemplateEngine` and sets its content security and referrer
+headers. The low-priority GET route serves browser deep links, not API, MCP, diagnostics, operational or asset paths.
+Serving the shell runs no business use case and grants no authority.
 
 The browser runs `/dist/bootstrap.js` first to remove private link material from the URL using the shared package's
 public readers, then loads the Symfony workspace from `/dist/app.js`. That entry owns navigation, branding and the
@@ -114,8 +116,8 @@ account_admission: begin → admission counters → independent commit
 
 Doctrine maps User, Role and Permission records with [XML](database/schema/). Mapped queries read live
 columns without reusing objects from Doctrine's identity cache. Catalog updates and deletions execute immediately
-through Doctrine, so later reference checks in the same transaction see them. DBAL still owns the locking reads,
-uniqueness claims, dependent inserts and single-statement pages that need exact SQL.
+through Doctrine, so later reference checks in the same transaction see them. The [mapping guide](database/schema/README.md#where-we-keep-dbal)
+names the exact-SQL exceptions that stay in the account persistence adapters.
 The session repository fences replacement by locking its current revision and persists the digest index in the same
 transaction. The audit writer joins its caller's transaction without committing or rewriting package evidence;
 it has no HTTP read path. The [checkout-owned HTTPS stack](docs/engineering/LOCAL_ACCOUNT.md) keeps MySQL and
@@ -199,8 +201,8 @@ and revoke carry a single confirmed desired membership, not a bulk change; a no-
 mutation audit record. Acknowledgements do not carry authority snapshots. The workspace holds the packed Roles
 page's pending permission operation across authority refresh. With fresh read access in the same table visit,
 the pack reopens the panel and reads committed membership. A table query change discards the pending reread,
-not the server operation. The client does not retry the write. The private OpenAPI export uses methods and paths
-from the `local` route collection, local wire descriptions and released AccessControl component schemas. The HTTP surface
+not the server operation. The client does not retry the write. The private OpenAPI export combines the `local` route collection with
+operation attributes on Actions, response attributes on Responders and released AccessControl component schemas. The HTTP surface
 exposes only the allowlisted form metadata, not the document. Activation and reset forms describe the two password fields;
 link identifiers and credentials are supplied separately by the packed client and validated on the server.
 

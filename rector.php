@@ -16,11 +16,12 @@ return RectorConfig::configure()
     ->withDeadCodeLevel(8)
     ->withCodeQualityLevel(8)
     ->withSkip([
-        // Fight Common PHPCS requires consecutive properties of the same visibility to stay together.
+        // Fight Common PHPCS groups consecutive properties and constants of the same visibility.
         NewlineBetweenClassLikeStmtsRector::class => [
-            __DIR__.'/src/Adapter/Account/Persistence/PermissionRecord.php',
-            __DIR__.'/src/Adapter/Account/Persistence/RoleRecord.php',
-            __DIR__.'/src/Adapter/Account/Persistence/UserRecord.php',
+            __DIR__.'/src/Adapter/Http/OpenApi/AccountWire.php',
+            __DIR__.'/src/Adapter/Persistence/Account/PermissionRecord.php',
+            __DIR__.'/src/Adapter/Persistence/Account/RoleRecord.php',
+            __DIR__.'/src/Adapter/Persistence/Account/UserRecord.php',
         ],
     ])
     ->withPreparedSets(

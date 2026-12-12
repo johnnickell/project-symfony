@@ -1,0 +1,102 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Adapter\Http\Action\Api;
+
+use App\Adapter\Http\Account\InvitationIssuance;
+use App\Adapter\Http\Input\Account\AccountAuthInput;
+use App\Adapter\Http\OpenApi\AccountWire;
+use App\Adapter\Http\Responder\Api\IssueInvitationResponder;
+use App\Adapter\Http\Security\Account\AccountAuthAttempts;
+use App\Adapter\Http\Security\Account\ProtectedAccountAccess;
+use Fight\AccessControl\Application\AccessControl\Authorization\Attribute\RequiresPermission;
+use Fight\Common\Application\Error\Exception\InvalidInput;
+use Fight\Common\Application\Error\Exception\RuleViolation;
+use Fight\Common\Domain\Exception\DomainException;
+use Fight\Common\Domain\Value\Internet\EmailAddress;
+use ProjectTooling\OpenApi\OpenApiOperation;
+use SensitiveParameter;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Security\Http\Attribute\IsGranted;
+use Throwable;
+
+/**
+ * Class IssueInvitationAction
+ *
+ * Admits only the two explicit invitation modes from a live human caller
+ */
+final readonly class IssueInvitationAction
+{
+    private const string PERMISSION = 'INVITE_USERS';
+
+    /**
+     * Constructs IssueInvitationAction
+     */
+    public function __construct(
+        private ProtectedAccountAccess $access,
+        private AccountAuthInput $input,
+        private AccountAuthAttempts $attempts,
+        private InvitationIssuance $issuance,
+        private IssueInvitationResponder $responder
+    ) {
+    }
+
+    /**
+     * Issues an invitation without accepting actor, target or role identities from the caller
+     */
+    #[OpenApiOperation(
+        'account_invitation_issue',
+        'Issue once (INVITE_USERS); super_admin also needs ASSIGN_SUPER_ADMIN and explicit confirmation.',
+        IssueInvitationResponder::class,
+        AccountWire::BEARER,
+        body: [
+            'email'               => AccountWire::EMAIL,
+            'mode'                => ['type' => 'string', 'enum' => ['ordinary', 'super_admin']],
+            'confirm_super_admin' => ['type' => 'boolean']
+        ],
+        required: ['email', 'mode']
+    )]
+    #[RequiresPermission(self::PERMISSION)]
+    #[IsGranted('PERMISSION_TO:'.self::PERMISSION)]
+    #[Route('/api/v1/invitations', name: 'account_invitation_issue', methods: ['POST'])]
+    public function handle(#[SensitiveParameter] Request $request): JsonResponse
+    {
+        try {
+            $principal = $this->access->requirePermission('INVITE_USERS');
+            $input = get_object_vars($this->input->protectedMutation($request, 'POST'));
+            $email = $input['email'] ?? null;
+            $mode = $input['mode'] ?? null;
+            if (
+                array_diff_key($input, array_flip(['email', 'mode', 'confirm_super_admin'])) !== []
+                || !is_string($email) || strlen($email) > AccountAuthInput::LIMITS['email']
+                || ($mode !== 'ordinary' && $mode !== 'super_admin')
+                || (array_key_exists('confirm_super_admin', $input) && !is_bool($input['confirm_super_admin']))
+            ) {
+                throw new InvalidInput();
+            }
+
+            $elevated = $mode === 'super_admin';
+            if ($elevated) {
+                $this->access->requirePermission('ASSIGN_SUPER_ADMIN');
+                if (($input['confirm_super_admin'] ?? false) !== true) {
+                    throw new RuleViolation();
+                }
+            }
+
+            try {
+                $address = EmailAddress::fromString(EmailAddress::fromString($email)->canonical());
+            } catch (DomainException) {
+                throw new InvalidInput();
+            }
+
+            $this->attempts->checkInvitationIssue($principal->getUserId());
+
+            return $this->responder->respond($this->issuance->issue($principal, $address, $elevated));
+        } catch (Throwable $throwable) {
+            return $this->responder->respond($throwable);
+        }
+    }
+}

@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Adapter;
 
 use App\Adapter\DependencyInjection\LazyMessagingServiceVisibilityCompilerPass;
-use App\Adapter\Homepage\HomeProfilerRequestMatcher;
 use Fight\Common\Adapter\ServiceContainer\Symfony\CommandFilterCompilerPass;
 use Fight\Common\Adapter\ServiceContainer\Symfony\CommandHandlerCompilerPass;
 use Fight\Common\Adapter\ServiceContainer\Symfony\EventSubscriberCompilerPass;
@@ -23,6 +22,8 @@ use Symfony\Component\DependencyInjection\Compiler\PassConfig;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
 use Symfony\Component\DependencyInjection\Reference;
+use Symfony\Component\ExpressionLanguage\ExpressionLanguage;
+use Symfony\Component\HttpFoundation\RequestMatcher\ExpressionRequestMatcher;
 use Symfony\Component\HttpKernel\Kernel as BaseKernel;
 
 /**
@@ -105,9 +106,14 @@ final class Kernel extends BaseKernel
                  */
                 public function process(ContainerBuilder $container): void
                 {
-                    $container->register(HomeProfilerRequestMatcher::class, HomeProfilerRequestMatcher::class);
+                    $container->register('.homepage_profiler.expression_language', ExpressionLanguage::class);
+                    $container->register('.homepage_profiler.matcher', ExpressionRequestMatcher::class)
+                        ->setArguments([
+                            new Reference('.homepage_profiler.expression_language'),
+                            'request.getRealMethod() === "GET" and request.getRequestUri() === "/"'
+                        ]);
                     $container->getDefinition('profiler_listener')
-                        ->replaceArgument(2, new Reference(HomeProfilerRequestMatcher::class));
+                        ->replaceArgument(2, new Reference('.homepage_profiler.matcher'));
                     $container->removeDefinition('console_profiler_listener');
                     foreach (array_keys($container->findTaggedServiceIds('data_collector')) as $id) {
                         if (!in_array($id, ['data_collector.time', 'data_collector.memory'], true)) {

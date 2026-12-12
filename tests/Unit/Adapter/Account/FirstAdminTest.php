@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Adapter\Account;
 
-use App\Adapter\Account\Console\BootstrapFirstAdminCommand;
+use App\Adapter\Console\Account\BootstrapFirstAdminCommand;
 use App\Application\Account\FirstAdmin;
 use App\Application\Account\FirstAdminProgress;
 use App\Application\Account\FirstAdminReservation;

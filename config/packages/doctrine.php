@@ -16,7 +16,7 @@ return static function (ContainerConfigurator $container): void {
                 'Account' => [
                     'type' => 'xml',
                     'dir' => '%kernel.project_dir%/database/schema',
-                    'prefix' => 'App\Adapter\Account\Persistence',
+                    'prefix' => 'App\Adapter\Persistence\Account',
                     'is_bundle' => false,
                 ],
             ],

@@ -47,7 +47,7 @@ Use Action–Domain–Responder. One final Action represents one interaction and
 entrypoint. Its Responder exposes `respond()` and owns status, headers and representation. Bind Symfony routes to
 the Action's `handle()` method; do not import Slim callable syntax or PSR response conventions into HttpFoundation.
 This replaces the earlier invokable-Action preference. The homepage example is
-`src/Adapter/Homepage/HomeAction.php` with `HomeResponder.php` in the same presentation boundary.
+`src/Adapter/Http/Action/Web/HomeAction.php` with `HomeResponder.php` in the same presentation boundary.
 
 - Actions map validated input and trusted actor/target context, dispatch one package or justified owned use case,
   and delegate presentation. No business policy, persistence, transaction control or external-provider work.

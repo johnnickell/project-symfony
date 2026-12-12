@@ -33,6 +33,9 @@ return static function (DeptracConfig $config): void {
             $framework = Layer::withName('Framework infrastructure')->collectors(
                 ClassLikeConfig::create('^(?:Doctrine|Symfony|Twig)\\'),
             ),
+            $apiMetadata = Layer::withName('Private OpenAPI declarations')->collectors(
+                ClassLikeConfig::create('^ProjectTooling\\OpenApi\\OpenApi(?:Operation|Response)$'),
+            ),
             $psr = Layer::withName('PSR contracts')->collectors(
                 ClassLikeConfig::create('^Psr\\'),
             ),
@@ -56,6 +59,7 @@ return static function (DeptracConfig $config): void {
                 $fightDomain,
                 $fightAdapter,
                 $framework,
+                $apiMetadata,
                 $psr,
                 $phpInternals,
             ),
@@ -69,6 +73,7 @@ return static function (DeptracConfig $config): void {
                 $phpInternals,
             ),
             Ruleset::forLayer($framework),
+            Ruleset::forLayer($apiMetadata),
             Ruleset::forLayer($psr),
             Ruleset::forLayer($phpInternals),
         )
