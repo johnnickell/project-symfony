@@ -1,0 +1,90 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Adapter\Http\Action\Api\Role;
+
+use App\Adapter\Http\Account\AccountAdministrationCommit;
+use App\Adapter\Http\Account\RoleMutationFailure;
+use App\Adapter\Http\Input\Account\AccountAuthInput;
+use App\Adapter\Http\Input\Account\JsonBody;
+use App\Adapter\Http\OpenApi\AccountWire;
+use App\Adapter\Http\Responder\Api\Role\GrantCustomRolePermissionResponder;
+use App\Adapter\Http\Security\Account\ProtectedAccountAccess;
+use Fight\AccessControl\Domain\AccessControl\Permission\PermissionId;
+use Fight\AccessControl\Domain\AccessControl\Role\Command\GrantPermissionToCustomRole;
+use Fight\AccessControl\Domain\AccessControl\Role\RoleId;
+use Fight\Common\Application\Attribute\Validation;
+use Fight\Common\Application\Error\Exception\InvalidInput;
+use ProjectTooling\OpenApi\OpenApiOperation;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Security\Http\Attribute\IsGranted;
+use Throwable;
+
+/**
+ * Class GrantCustomRolePermissionAction
+ */
+final readonly class GrantCustomRolePermissionAction
+{
+    private const string PERMISSION = 'MANAGE_ROLE_PERMISSIONS';
+    private const string METHOD = 'PUT';
+
+    /**
+     * Constructs GrantCustomRolePermissionAction
+     */
+    public function __construct(
+        private ProtectedAccountAccess $access,
+        private AccountAuthInput $input,
+        private AccountAdministrationCommit $commit,
+        private GrantCustomRolePermissionResponder $responder
+    ) {
+    }
+
+    /**
+     * Handles one requested custom Role mutation
+     */
+    #[OpenApiOperation(
+        'account_role_grant',
+        'Grant one eligible permission (%permissions%).',
+        GrantCustomRolePermissionResponder::class,
+        AccountWire::BEARER,
+        body: ['confirm' => AccountWire::CONFIRMED]
+    )]
+    #[JsonBody]
+    #[Validation(rules: [['field' => 'confirm', 'label' => 'Role mutation input', 'rules' => 'required']])]
+    #[IsGranted('PERMISSION_TO:'.self::PERMISSION)]
+    #[Route(
+        '/api/v1/roles/{roleId}/permissions/{permissionId}',
+        name: 'account_role_grant',
+        methods: [self::METHOD],
+        priority: -10
+    )]
+    public function handle(Request $request, string $roleId, string $permissionId): JsonResponse
+    {
+        try {
+            $actor = $this->access->requirePermission(self::PERMISSION);
+            $body = $this->input->validatedMutation($request, self::METHOD, __METHOD__);
+            $fields = array_flip(['confirm']);
+            if (
+                count($body) !== count($fields) || array_diff_key($body, $fields) !== []
+                || ($body['confirm'] ?? null) !== true
+            ) {
+                throw new InvalidInput();
+            }
+
+            $id = RoleId::fromString(ProtectedAccountAccess::canonicalId($roleId));
+            $command = new GrantPermissionToCustomRole(
+                $actor->getUserId(),
+                $id,
+                PermissionId::fromString(ProtectedAccountAccess::canonicalId($permissionId))
+            );
+            $this->commit->execute($actor, self::PERMISSION, $command);
+
+            return $this->responder->respond(null);
+        } catch (Throwable $throwable) {
+            return $this->responder->respond(RoleMutationFailure::from($throwable));
+        }
+    }
+}

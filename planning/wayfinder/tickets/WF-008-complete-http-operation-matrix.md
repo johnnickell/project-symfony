@@ -52,8 +52,8 @@ implementation work; closure grants no implementation authority.
 
 ### Accepted subscription token issuance
 
-Use the existing [Symfony routes](../../../config/routes.php) and [OpenAPI wire descriptions](../../../scripts/account-openapi-contract.php)
-for the current account API. Preserve the accepted packed client's operations rather than re-deciding methods or
+Use the current Symfony route imports and the [private OpenAPI export](../../../README.md#local-account-api)
+for the existing account API. Preserve the accepted packed client's operations rather than re-deciding methods or
 response shapes already covered by [WF-010's scoped contract](WF-010-implementation-handoff-acceptance-contract.md#api-and-admission).
 Reconcile the final matrix with those sources and the approved WF-005 firewall; this is not proof of live routing.
 

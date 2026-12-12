@@ -2,7 +2,11 @@
 
 declare(strict_types=1);
 
-use App\Adapter\Homepage\HomeAction;
+use App\Adapter\Http\Action\Web\HomeAction;
+use App\Adapter\Http\Action\Web\WorkspaceShellAction;
+use App\Adapter\Http\Responder\Web\HomeResponder;
+use App\Adapter\Http\Responder\Web\WorkspaceShellResponder;
+use App\Adapter\Http\Web\WorkspaceShell;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
 
 return static function (ContainerConfigurator $container): void {
@@ -15,11 +19,20 @@ return static function (ContainerConfigurator $container): void {
     $services->load('App\\', '../src/')
         ->exclude([
             '../src/Adapter/Account/',
+            '../src/Adapter/Console/',
             '../src/Adapter/DependencyInjection/',
+            '../src/Adapter/Http/',
+            '../src/Adapter/Mail/',
+            '../src/Adapter/Persistence/',
             '../src/Adapter/Kernel.php'
         ]);
 
-    $services->set(HomeAction::class)
-        ->arg('$applicationName', '%project.application_name%')
-        ->tag('controller.service_arguments');
+    $services->set(WorkspaceShell::class);
+    $services->set(HomeResponder::class);
+    $services->set(WorkspaceShellResponder::class);
+    foreach ([HomeAction::class, WorkspaceShellAction::class] as $action) {
+        $services->set($action)
+            ->arg('$applicationName', '%project.application_name%')
+            ->tag('controller.service_arguments');
+    }
 };

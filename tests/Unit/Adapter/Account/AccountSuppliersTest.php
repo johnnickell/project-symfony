@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Adapter\Account;
 
 use App\Adapter\Account\AccountClock;
-use App\Adapter\Account\Delivery\RandomActivationCredentialGenerator;
-use App\Adapter\Account\Delivery\RandomPasswordResetCredentialGenerator;
+use App\Adapter\Account\Credential\RandomActivationCredentialGenerator;
+use App\Adapter\Account\Credential\RandomPasswordResetCredentialGenerator;
 use DateTimeImmutable;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;

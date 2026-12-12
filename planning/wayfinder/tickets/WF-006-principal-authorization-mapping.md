@@ -41,8 +41,8 @@ cache without a separate requirement. Exact route and operation permissions rema
 ### Accepted HTTP permission declaration
 
 Carry forward the accepted human account checks rather than redesigning their permissions. The current slice uses
-[ProtectedAccountAccess](../../../src/Adapter/Account/Http/ProtectedAccountAccess.php) for exact permissions and
-[GuardedAccountCommit](../../../src/Adapter/Account/Persistence/GuardedAccountCommit.php) for checks that must hold
+[ProtectedAccountAccess](../../../src/Adapter/Http/Security/Account/ProtectedAccountAccess.php) for exact permissions and
+[GuardedAccountCommit](../../../src/Adapter/Persistence/Account/GuardedAccountCommit.php) for checks that must hold
 inside the write transaction. The proposed change is how the new firewall's authenticated identity reaches those checks.
 
 John approved thin Symfony voters and declarations such as `#[IsGranted('PERMISSION_TO:VIEW_DASHBOARD')]`.
