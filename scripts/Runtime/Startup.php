@@ -36,6 +36,8 @@ final readonly class Startup
         $debug = $settings['LOCAL_APP_DEBUG'];
         Native::require(preg_match('/\A[a-z][a-z0-9_]*\z/D', $appEnv) === 1, 'Invalid APP_ENV for local HTTPS');
         Native::require(in_array($debug, ['', '0', '1', 'true', 'false'], true), 'Invalid APP_DEBUG for local HTTPS');
+        $privateDiagnostics = $ingress === null && $appEnv === 'dev';
+        $debug = $privateDiagnostics ? $debug : '0';
         $binding = $path.'/var/account/verified-origin';
         $this->requireRecordedOrigin($binding, $origin);
         if ($ingress === null) {
@@ -69,8 +71,9 @@ final readonly class Startup
             '@INGRESS_REQUEST@' => $ingress === null ? '' : 'if ($request !~ "^[^ ]+ /") { return 421; }',
             '@PORT@' => $ingress === null ? (string) $port : '443', '@ENV@' => $appEnv,
             '@PRIVATE_DIAGNOSTICS@' => $ingress === null ? '' : 'location ~ ^/_(?:wdt|profiler)(?:/|$) { return 404; }',
-            '@MAIL_GATE@' => $appEnv === 'dev' && $ingress === null ? '' : 'return 404;',
+            '@MAIL_GATE@' => $privateDiagnostics ? '' : 'return 404;',
             '@DEBUG_PARAM@' => $debug === '' ? '' : 'fastcgi_param APP_DEBUG '.$debug.';',
+            '@PRIVATE_WEB@' => $privateDiagnostics ? 'fastcgi_param LOCAL_PRIVATE_DIAGNOSTICS 1;' : '',
         ]);
         Native::writePrivate($state.'/edge.conf', $config);
         $this->phase('pinned PHP and Nginx image preparation', ['build', '--pull', 'api', 'server'], imageBuild: true);
@@ -90,7 +93,8 @@ final readonly class Startup
         $this->healthy(['api']);
         $this->verifyConsoleOrigin($origin, $appEnv);
         $this->phase('account migrations (not account setup)',
-            ['exec', '-T', 'api', 'php', 'scripts/console.php', '--env='.$appEnv, 'doctrine:migrations:migrate', '--no-interaction'],
+            ['exec', '-T', 'api', 'php', 'scripts/console.php', '--env='.$appEnv,
+                ...($ingress === null ? [] : ['--no-debug']), 'doctrine:migrations:migrate', '--no-interaction'],
             hint: 'inspect the migration error above, then check status with ./bin/console --env='.$appEnv.' doctrine:migrations:status');
         // Recreate the edge so its bind mount sees the new inode after the atomic configuration write.
         $this->phase('checkout edge startup', ['up', '-d', '--no-build', '--no-deps', '--force-recreate', 'server'], ['server']);

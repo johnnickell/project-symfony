@@ -52,13 +52,13 @@ and keys. See [local tooling](docs/engineering/LOCAL_TOOLING.md) for diagnosis a
 Both the web entrypoint and the bare Symfony Console use Symfony Runtime and Dotenv. For local Compose, copy
 `.env.example` to `.env` if it is missing; the example selects `APP_ENV=local` and is not loaded automatically.
 Keep `.env` and optional `.env.local` checkout-local and secret-free. For example, set `APP_NAME="My Local Starter"`
-in `.env.local` to choose a local name. `APP_DEBUG` defaults to on outside `prod`.
+in `.env.local` to choose a local name.
 
 Symfony uses process or server settings first, then dotenv values. For `APP_ENV=local`, it loads `.env` and
 then the optional `.env.local`; it does not load `.env.local.local`. For other environments, it loads `.env`,
 then `.env.local` (except in `test`), then `.env.<environment>` and `.env.<environment>.local` when present.
-The TLS edge passes the selected `APP_ENV`, optional `APP_DEBUG` and exact origin to PHP-FPM. Choose those web
-settings in `.env` or in the shell, not `.env.local`. Compose gives the shell priority over this checkout's `.env`
+The local HTTPS edge passes the selected `APP_ENV` and exact origin to PHP-FPM. Choose the environment in
+`.env` or in the shell, not `.env.local`. Compose gives the shell priority over this checkout's `.env`
 for interpolation. Put other Symfony overrides such as `APP_NAME` in `.env.local`. Keep passwords and keys in
 ignored storage as described in [local account setup](docs/engineering/LOCAL_ACCOUNT.md#prepare-the-account-services).
 
@@ -66,14 +66,14 @@ The same login and account API are available in every Symfony environment, inclu
 Account requests require the configured exact HTTPS origin, private keys and, for persisted operations, a migrated
 account database. See [direct HTTPS configuration](docs/engineering/LOCAL_ACCOUNT.md#configure-direct-https).
 Fight ingress and Mailpit are optional local tools; neither is needed for login. If you do not use dotenv files,
-set `APP_ENV` and `APP_DEBUG` in the process environment and set `APP_RUNTIME_OPTIONS='{"disable_dotenv":true}'`.
+set `APP_ENV` in the process environment and set `APP_RUNTIME_OPTIONS='{"disable_dotenv":true}'`.
 This is an application configuration contract, not a production deployment guide.
 
-For private web diagnostics, select `APP_ENV=dev` and `APP_DEBUG=1` for the web runtime, open `/`, and follow
-the Web Debug Toolbar link to the profiler. It keeps only timing and memory for a plain homepage visit, not
-request or response details, logs, SQL, commands, API traffic or other workspace routes. The toolbar and profiler
-routes are enabled only in `dev`. Use an unenrolled checkout's private loopback listener for these diagnostics;
-the enrolled edge blocks the profiler and toolbar paths. Flex records official recipe versions in `symfony.lock`; the starter
+For private web diagnostics, start an unenrolled checkout with `APP_ENV=dev` and `APP_DEBUG=1`, open `/`, and
+follow the Web Debug Toolbar link to the profiler. It keeps only timing and memory for a plain homepage visit,
+not request or response details, logs, SQL, commands, API traffic or other workspace routes. Outside that
+private loopback mode, web debug is off; even `dev` or `test` dotenv selection does not load the profiler or
+fixture routes. Flex records official recipe versions in `symfony.lock`; the starter
 keeps its existing PHP configuration, wrappers, API boundary and private MySQL/Mailpit rather than using
 recipe-generated bootstrap, Compose database or mail settings.
 
@@ -191,8 +191,8 @@ The export uses Symfony’s `local` route collection for methods and paths, the 
 inputs, the Responders’ attributes for responses, and the installed AccessControl schema carriers for reused types. It is not served over
 HTTP. The public `GET /api/v1/validations/{formName}` route returns only the five packed forms’ shape rules.
 
-In `local` only, Symfony serves the login, activation, password reset and password-change API, along
-with CSRF bootstrap, `GET /api/v1/me`, session refresh and logout. Separately authorized users can list or revoke
+With the required account configuration, Symfony serves login, activation, password reset and password change,
+along with CSRF bootstrap, `GET /api/v1/me`, session refresh and logout. Separately authorized users can list or revoke
 sessions and inspect, retry, resend or correct persisted invitation work. Recovery does not issue a new account
 or send mail directly; refetch status and use the local worker. Issuing an invitation requires `INVITE_USERS`.
 Elevated invitations also require `ASSIGN_SUPER_ADMIN` and explicit confirmation. A 201 confirms the account,
@@ -215,8 +215,10 @@ cannot be removed. A separate permission admits confirmed grants and revocations
 one permission at a time; only eligible permissions can be added. Read current membership after changes;
 these actions do not return a membership snapshot.
 
-Symfony rejects forwarded scheme/host headers on account requests. Behind Fight, the private checkout edge
-sets the HTTPS context itself; `APP_ORIGIN` does not make browser-supplied proxy headers trustworthy. One stateless Symfony firewall verifies the access credential and
+The enrolled Fight route discards untrusted forwarding headers without rejecting the whole request for that
+reason alone. The private checkout edge sets the HTTPS context itself. Outside Fight, account admission still
+rejects untrusted forwarding headers that reach Symfony; `APP_ORIGIN` does not make them trustworthy. One
+stateless Symfony firewall verifies the access credential and
 resolves the current User, session and permissions before the protected Action runs. Tokens expire after 15 minutes;
 rotating the server-only signing key invalidates earlier access tokens without revoking refresh sessions. Approved
 no-bearer methods use their own origin, cookie and CSRF checks as applicable. Refresh rejects an Authorization header.

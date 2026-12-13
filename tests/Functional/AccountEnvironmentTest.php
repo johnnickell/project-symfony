@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
-use App\Adapter\Http\Middleware\AccountWebKernel;
-use App\Adapter\Kernel;
 use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
@@ -22,16 +20,20 @@ final class AccountEnvironmentTest extends TestCase
      */
     #[TestWith(['prod'])]
     #[TestWith(['foobar'])]
+    #[TestWith(['dev'])]
+    #[TestWith(['test'])]
     public function testAccountCsrfUsesTheConfiguredOrigin(string $environment): void
     {
         $origin = 'https://account.example.test';
         $original = $_SERVER;
         $file = tempnam(sys_get_temp_dir(), 'account-csrf-');
         self::assertIsString($file);
-        $kernel = new Kernel($environment, true);
-        $web = new AccountWebKernel($kernel);
 
         try {
+            unset($_SERVER['LOCAL_PRIVATE_DIAGNOSTICS']);
+            $factory = require dirname(__DIR__, 2).'/public/index.php';
+            $web = $factory(['APP_ENV' => $environment, 'APP_DEBUG' => true]);
+
             file_put_contents($file, bin2hex(random_bytes(32)));
             $_SERVER['APP_ORIGIN'] = $origin;
             $_SERVER['ACCOUNT_CSRF_KEY_FILE'] = $file;
@@ -54,7 +56,6 @@ final class AccountEnvironmentTest extends TestCase
             $web->terminate($request, $response);
             self::assertSame(403, $response->getStatusCode());
         } finally {
-            $kernel->shutdown();
             $_SERVER = $original;
             unlink($file);
         }

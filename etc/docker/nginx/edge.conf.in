@@ -69,6 +69,7 @@ server {
         fastcgi_param SCRIPT_FILENAME /app/public/index.php;
         fastcgi_param APP_ENV @ENV@;
         @DEBUG_PARAM@
+        @PRIVATE_WEB@
         fastcgi_param APP_ORIGIN @ORIGIN@;
         # The local edge uses only the checkout-owned Compose database.
         fastcgi_param ACCOUNT_DATABASE_HOST database;

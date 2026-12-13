@@ -20,7 +20,8 @@ HTTPS_PORT=18483 ./bin/prepare
 Use the command above for an unenrolled checkout. For an enrolled primary use `./bin/up`. For an enrolled
 worktree run `./bin/up --worktree "$PWD" --task TASK-NNNNN` with its actual TASK ID. See
 [enrollment prerequisites](LOCAL_TOOLING.md#automatic-local-domain-registration) before starting. Account readiness
-uses the same checks in any `APP_ENV`; use an unenrolled loopback checkout for `dev` diagnostics.
+uses the same checks in any `APP_ENV`. Enrolled web startup pins debug off and does not load private profiler
+or test routes; use an unenrolled loopback checkout for `dev` diagnostics.
 
 The default Compose identity is `symfony-` plus the first twelve lowercase hex digits of SHA-256 of the
 canonical checkout path. It is not the enrolled hostname. An unenrolled browser origin is
@@ -74,7 +75,11 @@ or print them in logs. Preserve the corresponding private files when backing up 
 For a separate runtime, set `APP_ORIGIN` to its exact canonical HTTPS origin (no path, trailing slash, or
 explicit default port) in the web and Console configuration. Serve the app through an HTTPS entry point
 that gives Symfony the actual HTTPS request context. Do not set arbitrary trusted proxies or treat
-browser-supplied forwarding headers as transport authority. Use `APP_DEBUG=0` outside private development.
+browser-supplied forwarding headers as transport authority. Direct account admission rejects untrusted
+forwarding headers that reach Symfony. The enrolled Fight route discards them before the application, without
+rejecting the request for that reason alone. The web entrypoint pins debug off unless the private `dev`
+loopback edge enables diagnostics. Do not set the edge's `LOCAL_PRIVATE_DIAGNOSTICS` parameter on a separate
+runtime.
 
 Supply a migrated MySQL account database. Set `ACCOUNT_DATABASE_HOST`, `ACCOUNT_DATABASE_PORT`,
 `ACCOUNT_DATABASE_NAME`, `ACCOUNT_DATABASE_USER` and `ACCOUNT_DATABASE_PASSWORD_FILE` to match that runtime.
