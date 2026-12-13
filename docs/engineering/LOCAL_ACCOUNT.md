@@ -1,7 +1,7 @@
 # Run local accounts over checkout-owned HTTPS
 
 Use the local stack for synthetic accounts only. An unenrolled checkout serves HTTPS on loopback. An enrolled
-checkout uses Fight's verified HTTPS origin and private HTTP backend. Startup does not set up a shared domain,
+checkout uses Fight's verified HTTPS origin, a Symfony-owned TLS gateway and a private HTTP backend. Startup does not set up a shared domain,
 change certificate trust, publish the HTTP backend or prepare an administrator.
 
 ## Prepare the account services
@@ -24,16 +24,19 @@ startup requires `APP_ENV=local`; use an unenrolled loopback checkout for `dev` 
 
 The default Compose identity is `symfony-` plus the first twelve lowercase hex digits of SHA-256 of the
 canonical checkout path. It is not the enrolled hostname. An unenrolled browser origin is
-`https://<project>.localhost:<port>`; different ports alone do not isolate host-only cookies. An optional
-`COMPOSE_PROJECT_NAME` shell override changes the resource name, not the enrolled origin. Use the same value
-for all wrappers, including the gate and down. A resource name owned by another checkout, an occupied loopback
+`https://<project>.localhost:<port>`; different ports alone do not isolate host-only cookies. New enrolled linked
+runtimes use Fight's Compose identity and do not accept `COMPOSE_PROJECT_NAME` at startup. If you use an
+explicit resource-name override in another mode, use the same value for all wrappers, including the gate and
+down. A resource name owned by another checkout, an occupied loopback
 port or a nonmatching `APP_ORIGIN` causes startup to stop rather than take over. Before local account readiness,
 startup also checks the origin Symfony Console resolves through Dotenv, including `.env.local`. Leave
 `APP_ORIGIN` unset or set it to the exact checkout origin; a conflicting value stops readiness and delivery.
 
 ```text
 Unenrolled: Browser -- loopback TLS --> checkout Nginx
-Enrolled:   Browser -- verified TLS --> Fight gateway -- private HTTP --> checkout Nginx
+Enrolled:   Browser -- verified TLS --> Fight ingress -- verified TLS --> Symfony gateway
+                                                                         |
+                                                            private HTTP to checkout Nginx
 
 Checkout app network:       Nginx -- FastCGI --> PHP-FPM
                             Nginx -- GET ------> Mercure, Mailpit UI (loopback dev only)
@@ -107,8 +110,9 @@ Do not drop tables, edit history or rerun blindly.
 
 ## Check readiness before using any credentials
 
-Startup checks the local CSRF response and served assets at the selected HTTPS origin before recording it in
-`var/account/verified-origin` for the delivery command. For an enrolled origin, use the exact URL printed by
+For enrolled startup, a fresh route check reaches this checkout's private backend through Fight and the Symfony
+TLS gateway. Startup also checks the local CSRF response and served assets at the selected HTTPS origin before
+recording it in `var/account/verified-origin` for the delivery command. For an enrolled origin, use the exact URL printed by
 startup with ordinary DNS and certificate verification. For example (replace the origin with the printed one):
 
 ```sh

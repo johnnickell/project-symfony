@@ -126,7 +126,7 @@ final class Removal
         if ($source !== null) {
             if ($started === null) {
                 $record = ['path' => $path, 'branch' => $branch, 'project' => $checkout->project,
-                    'finish' => ['oid' => $oid, 'source' => $source, 'admin' => $admin]];
+                    ...($checkout->enrolled ? ['enrolled' => true] : []), 'finish' => ['oid' => $oid, 'source' => $source, 'admin' => $admin]];
                 $json = Native::json($record)."\n";
                 if (Native::exists($locator)) {
                     Native::writePrivate($locator, $json);
@@ -280,6 +280,7 @@ final class Removal
         $teardown = static function () use ($checkout): void {
             $main = $checkout->main;
             $project = Checkout::identity($checkout->path);
+            Native::require(!$checkout->enrolled, 'Enrolled runtime locator remains; use the owning teardown');
             Native::require(Native::run(['git', 'remote'], $main, capture: true) === '',
                 'Runtime-free fixture must be a local generated repository without remotes');
             foreach (array_unique([$main, $checkout->path]) as $directory) {

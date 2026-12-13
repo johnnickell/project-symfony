@@ -15,6 +15,7 @@ final readonly class Checkout
         public string $path,
         public string $project,
         public ?array $entry,
+        public bool $enrolled = false,
     ) {
     }
 
@@ -48,6 +49,39 @@ final readonly class Checkout
         return 'symfony-'.substr(hash('sha256', $path), 0, 12);
     }
 
+    public static function fightProject(string $main, string $path): string
+    {
+        // Fight's native linked Compose identity, independent of the registered DNS hostname.
+        return 'fight-wt-'.substr(hash('sha256', $main."\0".$path), 0, 12);
+    }
+
+    public function forIngress(): self
+    {
+        $project = $this->project;
+        if ($this->isolated()) {
+            $override = getenv('COMPOSE_PROJECT_NAME');
+            Native::require($override === false || $override === '', 'Enrolled worktrees do not accept COMPOSE_PROJECT_NAME');
+            $project = self::fightProject($this->main, $this->path);
+        }
+
+        return new self($this->main, $this->path, $project, $this->entry, true);
+    }
+
+    private static function readLocator(string $main, string $path, string $project): ?array
+    {
+        $locator = $main.'/var/worktrees/'.$project.'/locator.json';
+        Native::require(Native::canonical($locator) === $locator && !is_link($locator), 'Runtime locator alias refused');
+        if (!Native::exists($locator)) {
+            return null;
+        }
+        Native::require(is_file($locator), 'Expected a regular runtime locator');
+        $record = Native::decode(Native::read($locator));
+        Native::require(($record['path'] ?? null) === $path && ($record['project'] ?? null) === $project,
+            'Locator identity mismatch');
+
+        return $record;
+    }
+
     public static function select(string $root, ?string $selector, bool $main = false, bool $removed = false): self
     {
         $entries = self::registrations($root);
@@ -64,14 +98,7 @@ final readonly class Checkout
         if ($entry === null) {
             Native::require($removed && str_starts_with($selector, '/'), 'Expected a registered worktree or exact retired absolute path');
             $path = $selector;
-            $name = self::identity($path);
-            $locator = $safe.'/var/worktrees/'.$name.'/locator.json';
-            Native::require(Native::canonical($path) === $path && Native::canonical($locator) === $locator && !is_link($locator), 'Runtime locator alias refused');
-            if (is_file($locator)) {
-                $entry = Native::decode(Native::read($locator));
-                Native::require($entry['path'] === $path && $entry['project'] === $name, 'Locator identity mismatch');
-                unset($entry['project']);
-            }
+            Native::require(Native::canonical($path) === $path, 'Runtime locator alias refused');
         } else {
             $path = $entry['path'];
         }
@@ -80,7 +107,22 @@ final readonly class Checkout
         Native::require(preg_match('/\A[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\z/D', $project) === 1,
             'COMPOSE_PROJECT_NAME must be one lowercase DNS label (letters, digits, hyphens)');
 
-        return new self($safe, $path, $project, $entry);
+        if ($path !== $safe) {
+            $fight = self::fightProject($safe, $path);
+            if ((self::readLocator($safe, $path, $fight)['enrolled'] ?? false) === true) {
+                Native::require($removed || $override === false || $override === '',
+                    'Unset COMPOSE_PROJECT_NAME to use the recorded enrolled runtime');
+                if ($override === false || $override === '') {
+                    $project = $fight;
+                }
+            }
+        }
+        $record = self::readLocator($safe, $path, $project);
+        if ($entry === null && $record !== null) {
+            $entry = array_intersect_key($record, array_flip(['path', 'branch']));
+        }
+
+        return new self($safe, $path, $project, $entry, ($record['enrolled'] ?? false) === true);
     }
 
     public function isolated(): bool
@@ -100,7 +142,7 @@ final readonly class Checkout
     {
         $locator = $this->state().'/locator.json';
         Native::require(!is_link($locator) && (!Native::exists($locator) ||
-            (is_file($locator) && Native::decode(Native::read($locator))['path'] === $this->path)),
+            (is_file($locator) && self::readLocator($this->main, $this->path, $this->project) !== null)),
             'Runtime project locator belongs to another checkout');
 
         return $locator;
@@ -145,6 +187,9 @@ final readonly class Checkout
             'FIGHT_CHECKOUT' => $this->path, 'FIGHT_PROJECT' => $this->project, 'FIGHT_UID' => $uid,
             'FIGHT_GID' => $gid, 'FIGHT_WRITER_UID' => $uid, 'FIGHT_WRITER_GID' => $gid,
         ]);
+        if ($this->enrolled) {
+            $env['HTTPS_PORT'] = '18083'; // The base mapping is removed below, regardless of loopback settings.
+        }
         $dotenv = $this->path.'/.env';
         Native::require(!is_link($dotenv), 'Compose environment must belong to this checkout');
         $command = ['docker', 'compose', '--project-directory', $this->path, '--project-name', $this->project,
@@ -167,6 +212,9 @@ final readonly class Checkout
                 $settings['volumes'] = [['type' => 'bind', 'source' => $common, 'target' => $common, 'read_only' => true]];
             }
             $override[] = '  '.$name.':';
+            if ($this->enrolled && $name === 'server') {
+                $override[] = '    ports: !reset []';
+            }
             foreach ($settings as $key => $setting) {
                 $override[] = '    '.$key.': '.Native::json($setting);
             }
@@ -183,7 +231,8 @@ final readonly class Checkout
                 $override[] = '    labels: '.Native::json($labels);
             }
         }
-        $record = Native::json([...$this->entry, 'project' => $this->project])."\n";
+        $record = Native::json([...$this->entry, 'project' => $this->project,
+            ...($this->enrolled ? ['enrolled' => true] : [])])."\n";
         if (!Native::exists($locator)) {
             Native::newFile($locator, $record);
         } elseif (Native::read($this->locator()) !== $record) {

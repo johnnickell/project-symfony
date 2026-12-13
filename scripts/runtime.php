@@ -100,7 +100,7 @@ function runRuntime(array $arguments): int
     Native::require(!isset($options['volumes']) || $selector !== null, 'Explicit volume retirement requires --worktree');
     Native::require(count(array_intersect_key($options, array_flip(['gate-only', 'build-only', 'logs']))) <= 1,
         '--build-only, --gate-only and --logs are mutually exclusive');
-    Native::require(!isset($options['gate-only'], $options['task']), 'Shared preview selection does not apply to gate-only preparation');
+    Native::require(!isset($options['gate-only'], $options['task']), 'Fight selection does not apply to gate-only preparation');
     $checkout = Checkout::select($root, $selector,
         main: in_array($action, ['up', 'down'], true), removed: in_array($action, ['down', 'finish'], true));
     $buildOnly = isset($options['build-only']);
@@ -122,6 +122,20 @@ function runRuntime(array $arguments): int
         return 0;
     }
     $config = Checkout::config($root);
+    $gateway = [];
+    if ($action === 'up' && !$buildOnly && !$gateOnly) {
+        Native::require(!$checkout->enrolled || $ingress !== null,
+            'The recorded enrolled runtime requires its exact Fight binding; ask the enrollment operator');
+        if ($ingress !== null) {
+            $recorded = $checkout->enrolled;
+            $checkout = $checkout->forIngress();
+            if ($checkout->isolated() && !$recorded) {
+                (new Docker($checkout, $root, $config))->requireNewIngressProject();
+            }
+            $gateway = $ingress->gatewayEnvironment();
+            $ingress->recheck($checkout);
+        }
+    }
     $docker = new Docker($checkout, $root, $config);
     if ($action === 'down') {
         $docker->down(isset($options['volumes']));
@@ -175,7 +189,7 @@ function runRuntime(array $arguments): int
     if ($buildOnly || $gateOnly) {
         $startup->images($gateOnly);
     } else {
-        $legacy = $checkout->isolated() ? 'fight-wt-'.substr(hash('sha256', $checkout->main."\0".$checkout->path), 0, 12) : 'project-symfony';
+        $legacy = $checkout->isolated() ? Checkout::fightProject($checkout->main, $checkout->path) : 'project-symfony';
         Native::require($legacy === $checkout->project || !in_array($legacy.'_account-database', $docker->ids('volumes', $legacy), true),
             'Existing database uses project '.$legacy.'; reconcile its state before choosing a new project');
         foreach ($docker->ids('networks') as $network) {
@@ -184,7 +198,7 @@ function runRuntime(array $arguments): int
                 'Legacy support network remains; use ordinary ./bin/down for this checkout before starting the two-network stack');
         }
         $startup->start($model['services']['server'], $containers,
-            in_array($checkout->project.'_account-database', $docker->ids('volumes'), true), $ingress);
+            in_array($checkout->project.'_account-database', $docker->ids('volumes'), true), $docker, $ingress, $gateway);
     }
     if (isset($options['logs'])) {
         Native::execute([...$command, 'logs', '--follow'], $checkout->path, $env);

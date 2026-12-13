@@ -24,10 +24,11 @@ if [ ! -e .env ]; then cp -n .env.example .env; fi
 
 Open only the HTTPS origin printed after startup verifies readiness. An unenrolled checkout uses
 `https://<project>.localhost:<port>` with a checkout-owned certificate. An enrolled checkout uses Fight's
-registered origin and requires a compatible Fight preview supplier. For an enrolled TASK worktree, replace
-`./bin/prepare` above with `./bin/up --worktree "$PWD" --task TASK-NNNNN` (using the actual TASK ID), then
-run `./bin/doctor`. The default loopback port is `18083`; choose a different `HTTPS_PORT` for each concurrent
-checkout. [Local account setup](docs/engineering/LOCAL_ACCOUNT.md) covers trust, readiness and safe restart.
+registered origin through a Symfony-owned gateway on the existing Fight ingress bridge. For an enrolled TASK
+worktree, replace `./bin/prepare` above with `./bin/up --worktree "$PWD" --task TASK-NNNNN` (using the actual
+TASK ID), then run `./bin/doctor`. Start the enrolled runtime before gate-only preparation in a fresh worktree;
+startup will not rename or migrate an older project. The default loopback port is `18083`; choose a different
+`HTTPS_PORT` for each concurrent unenrolled checkout. [Local account setup](docs/engineering/LOCAL_ACCOUNT.md) covers trust, readiness and safe restart.
 `./bin/build` is the noninteractive completion gate used by GitHub Actions. `planning/CONVENTIONS.md` defines the planning structure,
 `planning/README.md` names the local planning authority, while `planning/tickets/BOARD.md` gives the current
 human decision and TASK execution order. New work follows EPIC → TICKET → TASK; preserved legacy records retain
@@ -89,8 +90,9 @@ This retains the fixes for CVE-2026-109618 and CVE-2026-109619. The separate
 fixes every session-related issue. The FPM image includes this INI and Compose mounts the checkout's copy.
 
 From the intended checkout root, use `./bin/runtime docker compose config` and `./bin/runtime docker compose ps -a`
-to verify the project and source mounts before rebuilding. The wrapper selects the registered checkout; the default project name is derived from its canonical path.
-An explicit `COMPOSE_PROJECT_NAME` changes the resource name, not the checkout. If ownership checks refuse
+to verify the project and source mounts before rebuilding. The wrapper selects the registered checkout and its native Compose project. New enrolled linked runtimes use
+Fight's linked project identity, not a name override. Elsewhere an explicit `COMPOSE_PROJECT_NAME` changes the
+resource name, not the checkout. If ownership checks refuse
 startup, do not bypass them or stop another checkout’s services.
 
 For main, run from the main checkout:

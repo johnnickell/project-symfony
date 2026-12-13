@@ -15,6 +15,7 @@ any checkout. From an isolated registered worktree, pass the exact path to both 
 Tooling, Composer and focused wrappers inside
 that worktree select it automatically. The wrapper selects its Compose files. `COMPOSE_PROJECT_NAME` is an
 optional explicit resource-name override, not a checkout selector; use it consistently for all wrappers.
+Enrolled worktrees do not accept this override at browser startup.
 
 ```sh
 ./bin/up                                      # Main stack
@@ -26,8 +27,9 @@ optional explicit resource-name override, not a checkout selector; use it consis
 ```
 
 Git registrations resolve paths, branches and unambiguous short names. The default project hashes the canonical
-checkout path, so a branch change does not rename resources. Set `HTTPS_PORT` explicitly for simultaneous
-checkouts. Inspect the actual loopback port with `./bin/runtime docker compose ps`. Start with
+checkout path, so a branch change does not rename resources. A new enrolled linked runtime uses Fight's
+`fight-wt-…` Compose identity instead. Later wrappers select that same project from its native locator,
+including ordinary down after a binding is removed. Set `HTTPS_PORT` explicitly for simultaneous unenrolled checkouts. Inspect the actual loopback port with `./bin/runtime docker compose ps`. Start with
 [local account setup](LOCAL_ACCOUNT.md) for pinned dependencies, migration, private services and explicit trust.
 Startup never imports data, DNS or trust from main. If it reports an existing database under the former project
 name, stop and reconcile that project's volume and credentials. Reusing its exact name is an explicit override,
@@ -172,7 +174,7 @@ application or QA environments use the Docker-first path above.
 
 For a browser check, use the exact HTTPS origin printed by startup and keep certificate checks enabled.
 For an enrolled checkout, follow the supplier's `docs/engineering/LOCAL_INGRESS.md` for scoped DNS, leaf and
-front-door prerequisites before starting. Preview alone does not verify the Symfony account origin. Stop the
+front-door prerequisites before starting. A loaded gateway route alone does not verify the Symfony account origin. Stop the
 selected worktree with `./bin/down --worktree "$PWD"`; follow the supplier's retirement procedure for its binding
 and any certificates or front-door changes. Do not remove another checkout's routes or a shared leaf.
 
@@ -210,19 +212,25 @@ starter does not choose a public domain for its users. DNS, trust and project le
 preparation remain separate explicit operator operations.
 
 An enrolled primary uses `./bin/up`. Select an enrolled TASK worktree with
-`./bin/up --worktree /exact/path --task TASK-NNNNN`. Startup reads Fight's existing bindings with
-`local-domain status`, matches the exact native checkout and TASK, then passes that row's `UUID:HOST`
-unchanged to preview. It never creates a missing binding; ask the Fight enrollment operator to prepare it separately. Enrolled startup
-requires `APP_ENV=local` and refuses other modes before starting services. Use an unenrolled checkout for
-private `dev` diagnostics. `--build-only` skips preview; an explicit `--task` still resolves the binding.
-Gate-only preparation never uses Fight ingress.
+`./bin/up --worktree /exact/path --task TASK-NNNNN`. Startup reads existing bindings with `local-domain status`,
+checks the exact native checkout and TASK, and uses the registered hostname and Checkout UUID unchanged.
+Ask the enrollment operator for a missing binding. Enrolled startup requires `APP_ENV=local`; use an unenrolled
+checkout for private `dev` diagnostics. `--build-only` does not start a gateway (an explicit `--task` still
+checks the binding). Gate-only preparation never calls Fight ingress.
 
-Fight must independently verify the checkout's native `symfony-…` Compose project and its private `server`
-backend on `app-network` port `8080`, which is exposed on the bridge but not published to the host. A supplier
-that requires the older Compose name or a published HTTP port is not compatible. Do not rename resources or
-publish HTTP to work around it. Missing bindings, supplier errors, certificate or routing failures stop
-startup without reporting an enrolled origin ready. There is no fallback to `.localhost`, trust change, shared
-service restart or database import.
+For a fresh enrolled worktree, run the enrolled `up` before gate-only or other old-project preparation.
+If an earlier project or its state already exists, stop and ask its runtime owner to reconcile it separately.
+Do not rename or adopt it, clear the locator to force a second runtime, or discard volumes to make startup pass.
+Primary and unenrolled Compose identities do not change. The linked Compose identity is not the DNS hostname.
+
+The Symfony `https` gateway uses the existing Fight project base/wildcard leaf on `fight-local-ingress`, then
+proxies to the selected checkout's `server` on its own `app-network:8080`. Neither service publishes a host
+port in enrolled mode. Symfony skips generic preview; use the native gateway rather than tweaking preview
+ports or supplying a custom Compose file. Startup confirms the new route by reaching this exact backend over
+verified HTTPS before checking the account API and assets. Missing or changed bindings, unavailable supplier,
+invalid TLS or a bad route prevent readiness; there is no `.localhost` fallback. An interrupted start can leave
+partial services. Inspect the selected runtime with `./bin/runtime docker ps`, and use the exact checkout's
+normal `down` if it must be stopped. Startup does not change trust, DNS or the shared supplier, or move existing volumes.
 
 `bin/ingress` can use the same discovery pointer when `--supplier` is omitted.
 The supplier's local-domain preview/remove operation retires bindings explicitly

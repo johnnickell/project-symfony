@@ -1,0 +1,44 @@
+# Selected by bin/up only after qualifying the exact enrollment and existing Fight supplier.
+services:
+  server:
+    ports: !reset []
+
+  https:
+    image: ${FIGHT_PROJECT}-server
+    labels:
+      io.fight.checkout: ${FIGHT_CHECKOUT:?}
+    environment:
+      FIGHT_LOCAL_INGRESS: '1'
+      FIGHT_LOCAL_CHECKOUT: ${SYMFONY_GATEWAY_CHECKOUT:?}
+      VIRTUAL_HOST: ${SYMFONY_GATEWAY_HOST:?}
+      VIRTUAL_PROTO: https
+      VIRTUAL_PORT: '8443'
+    expose: ['8443']
+    networks: [app-network, fight-ingress]
+    restart: unless-stopped
+    volumes:
+      - type: bind
+        source: ./var/local-runtime/gateway.conf
+        target: /etc/nginx/conf.d/default.conf
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${SYMFONY_GATEWAY_CERT:?}
+        target: /run/fight-tls/leaf.pem
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${SYMFONY_GATEWAY_KEY:?}
+        target: /run/fight-tls/key.pem
+        read_only: true
+        bind: {create_host_path: false}
+    healthcheck:
+      test: [CMD, nginx, -t]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+networks:
+  fight-ingress:
+    external: true
+    name: fight-local-ingress

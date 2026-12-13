@@ -21,6 +21,8 @@ server {
     root /app/public;
     access_log off;
     if ($http_host != "@AUTHORITY@") { return 421; }
+    @INGRESS_REQUEST@
+    @INGRESS_PROBE@
 
     location ^~ /dist/ { try_files $uri =404; }
     location = /.well-known/mercure {
@@ -41,7 +43,7 @@ server {
         access_log off;
     }
     location / {
-        # The local edge accepts only its configured authority. Fight terminates TLS for the private listener.
+        # Own Symfony's HTTPS context; no browser or proxy header selects this authority.
         fastcgi_param HTTPS on;
         fastcgi_param REQUEST_SCHEME https;
         fastcgi_param SERVER_PORT @PORT@;

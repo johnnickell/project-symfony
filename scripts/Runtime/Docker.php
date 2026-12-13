@@ -156,6 +156,48 @@ final readonly class Docker
         return $images;
     }
 
+    public function requireNewIngressProject(): void
+    {
+        $checkout = $this->checkout;
+        $old = Checkout::identity($checkout->path);
+        $hint = 'Existing runtime or state for '.$checkout->path.'; the runtime owner must reconcile it before enrolled startup (no migration)';
+        Native::require(!Native::exists($checkout->main.'/var/worktrees/'.$old)
+            && !Native::exists($checkout->path.'/var/local-runtime/project'), $hint);
+        foreach (self::KINDS as $kind) {
+            Native::require($this->ids($kind, $old) === [] && $this->ids($kind) === [], $hint);
+        }
+        foreach ([['ps', '-a'], ['network', 'ls'], ['volume', 'ls']] as $resource) {
+            Native::require(Native::run(['docker', ...$resource, '-q', '--filter', 'label='.self::OWNER.'='.$checkout->path],
+                $checkout->main, capture: true) === '', $hint);
+        }
+        Native::require($this->images($checkout->project) === [], $hint);
+    }
+
+    /** Returns the verified HTTP backend address on this checkout's private bridge, never shared DNS. */
+    public function ingressBackend(): string
+    {
+        $network = $this->checkout->project.'_app-network';
+        $items = $this->guard();
+        $servers = array_values(array_filter($items, fn (array $container): bool =>
+            ($container['Config']['Labels'][self::PROJECT] ?? null) === $this->checkout->project
+            && ($container['Config']['Labels']['com.docker.compose.service'] ?? null) === 'server'));
+        Native::require(count($servers) === 1, 'Expected exactly one checkout-owned HTTP backend');
+        [$server] = $servers;
+        $networks = $server['NetworkSettings']['Networks'];
+        $ip = $networks[$network]['IPAddress'] ?? '';
+        [$bridge] = Native::query(['docker', 'network', 'inspect', $network], $this->checkout->main);
+        Native::require($server['State']['Running'] && ($server['Config']['Labels']['com.docker.compose.project.working_dir'] ?? null) === $this->checkout->path
+            && array_keys($networks) === [$network] && $bridge['Driver'] === 'bridge' && $bridge['Scope'] === 'local'
+            && ($bridge['Labels'][self::OWNER] ?? null) === $this->checkout->path
+            && ($bridge['Labels'][self::PROJECT] ?? null) === $this->checkout->project
+            && ($networks[$network]['NetworkID'] ?? null) === $bridge['Id']
+            && filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) !== false
+            && !array_filter($server['NetworkSettings']['Ports'] ?? []),
+            'Checkout HTTP backend is not running exclusively on the owned private bridge with no published ports');
+
+        return $ip;
+    }
+
     public function resources(): array
     {
         $resources = [];
@@ -224,7 +266,7 @@ final readonly class Docker
                 Native::run(['docker', 'image', 'rm', $tag], $main);
             }
             Native::require($this->images($checkout->project) === [], 'Remaining task image tags');
-            if ($checkout->project !== Checkout::identity($checkout->path) && is_file($locator)) {
+            if (!$checkout->enrolled && $checkout->project !== Checkout::identity($checkout->path) && is_file($locator)) {
                 $generated = [$cleanup, $state.'/override.yaml', $locator];
                 $entries = new \FilesystemIterator($state, \FilesystemIterator::SKIP_DOTS);
                 foreach ($entries as $file) {
