@@ -29,6 +29,7 @@ function runRuntime(array $arguments): int
     $values = match ($action) {
         'up' => ['worktree', 'task'],
         'finish' => ['worktree', 'outcome', 'published-oid', 'pr'],
+        'finish-qa' => ['worktree', 'oid'],
         'remove-runtime-free-fixture' => ['root', 'worktree', 'published-oid'],
         'down', 'inspect', 'docker', 'image-name', 'selection' => ['worktree'],
         default => [],
@@ -38,12 +39,12 @@ function runRuntime(array $arguments): int
         'down' => ['volumes'],
         default => [],
     };
-    $help = 'Usage: bin/runtime {up|down|inspect|docker|image-name|finish}';
+    $help = 'Usage: bin/runtime {up|down|inspect|docker|image-name|finish|finish-qa}';
     if (in_array($action, ['--help', '-h'], true)) {
         echo $help."\n";
         return 0;
     }
-    Native::require(in_array($action, ['up', 'down', 'inspect', 'docker', 'image-name', 'finish', 'selection',
+    Native::require(in_array($action, ['up', 'down', 'inspect', 'docker', 'image-name', 'finish', 'finish-qa', 'selection',
         'ingress-supplier', 'remove-runtime-free-fixture'], true), $help);
     $options = [];
     $positionals = [];
@@ -53,7 +54,8 @@ function runRuntime(array $arguments): int
             break;
         }
         if (in_array($argument, ['-h', '--help'], true)) {
-            echo 'Usage: bin/runtime '.$action.' '.implode(' ', array_map(static fn (string $key): string => '[--'.$key.']', [...$values, ...$flags]))."\n";
+            echo $action === 'finish-qa' ? "Usage: bin/runtime finish-qa --worktree /absolute/path --oid FULL_OID\n"
+                : 'Usage: bin/runtime '.$action.' '.implode(' ', array_map(static fn (string $key): string => '[--'.$key.']', [...$values, ...$flags]))."\n";
             return 0;
         }
         if (!str_starts_with($argument, '-')) {
@@ -64,7 +66,7 @@ function runRuntime(array $arguments): int
         if (in_array($key, $values, true)) {
             $value ??= array_shift($arguments);
             Native::require($value !== null && $value !== '' && !str_starts_with($value, '--'), 'Missing value for --'.$key);
-            Native::require($action !== 'up' || !isset($options[$key]), 'Repeat selection refused: --'.$key);
+            Native::require(!in_array($action, ['up', 'finish-qa'], true) || !isset($options[$key]), 'Repeat selection refused: --'.$key);
             $options[$key] = $value;
         } else {
             Native::require($value === null && in_array($key, $flags, true), 'Unknown runtime option: '.$argument);
@@ -97,12 +99,20 @@ function runRuntime(array $arguments): int
             Native::require(getenv($key) === false || getenv($key) === '', 'Unset '.$key.' before finish; Git must select the exact repository');
         }
     }
+    if ($action === 'finish-qa') {
+        Native::require(isset($selector, $options['oid']), 'finish-qa requires --worktree and --oid');
+        Native::require(getenv('COMPOSE_PROJECT_NAME') === false || getenv('COMPOSE_PROJECT_NAME') === '',
+            'Retire an explicit project override separately before finish-qa');
+        foreach (array_keys(getenv()) as $key) {
+            Native::require(!str_starts_with($key, 'GIT_'), 'Unset '.$key.' before finish-qa; Git must select the exact repository and index');
+        }
+    }
     Native::require(!isset($options['volumes']) || $selector !== null, 'Explicit volume retirement requires --worktree');
     Native::require(count(array_intersect_key($options, array_flip(['gate-only', 'build-only', 'logs']))) <= 1,
         '--build-only, --gate-only and --logs are mutually exclusive');
     Native::require(!isset($options['gate-only'], $options['task']), 'Fight selection does not apply to gate-only preparation');
     $checkout = Checkout::select($root, $selector,
-        main: in_array($action, ['up', 'down'], true), removed: in_array($action, ['down', 'finish'], true));
+        main: in_array($action, ['up', 'down'], true), removed: in_array($action, ['down', 'finish', 'finish-qa'], true));
     $buildOnly = isset($options['build-only']);
     $gateOnly = isset($options['gate-only']);
     $ingress = null;
@@ -141,11 +151,13 @@ function runRuntime(array $arguments): int
         $docker->down(isset($options['volumes']));
         return 0;
     }
-    if ($action === 'finish') {
+    if (in_array($action, ['finish', 'finish-qa'], true)) {
         Native::require($selector === $checkout->path, 'Finish requires the exact original absolute worktree path');
         require_once __DIR__.'/Runtime/SourceProtection.php';
         require_once __DIR__.'/Runtime/Removal.php';
-        return Removal::finish($root, $checkout, $docker, $options['published-oid'], $options['outcome'], $options['pr']);
+        return $action === 'finish-qa'
+            ? Removal::finishQa($root, $checkout, $docker, $options['oid'])
+            : Removal::finish($root, $checkout, $docker, $options['published-oid'], $options['outcome'], $options['pr']);
     }
     $requireLabels = false;
     if ($action === 'docker') {

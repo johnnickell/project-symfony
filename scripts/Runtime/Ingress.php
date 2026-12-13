@@ -40,6 +40,44 @@ final readonly class Ingress
         return $provider;
     }
 
+    /** Checks the maintained inventory without creating, removing or refreshing an ingress binding. */
+    public static function requireRetiredBinding(Checkout $checkout, string $admin): void
+    {
+        $marker = $admin.'/fight-local-checkout-id';
+        Native::require(!Native::exists($marker) || (Native::canonical($marker) === $marker && is_file($marker)),
+            'Cannot qualify the original Fight checkout marker');
+        $id = self::checkoutId($admin);
+        $provider = self::supplier();
+        if ($provider === null) {
+            Native::require(!$checkout->enrolled && $id === null, 'Fight supplier required to verify retirement of the exact QA binding');
+            return;
+        }
+        $registry = self::registry($provider);
+        if (!array_key_exists($checkout->main, $registry['projects'])) {
+            Native::require(!$checkout->enrolled && $id === null, 'Enrolled QA project missing from the configured Fight supplier; ask the enrollment owner');
+            return;
+        }
+        $project = $registry['projects'][$checkout->main];
+        $common = Native::run(['git', 'rev-parse', '--path-format=absolute', '--git-common-dir'], $checkout->main, capture: true);
+        Native::require(is_array($project) && is_array($project['bindings'] ?? null) && dirname($admin) === $common.'/worktrees'
+            && (!isset($project['repository_id']) || self::checkoutId($common) === $project['repository_id']),
+            'Cannot qualify Fight project enrollment for QA retirement');
+        $key = 'worktrees/'.basename($admin);
+        Native::require(!array_key_exists($key, $project['bindings'])
+            && ($id === null || !in_array($id, array_column($project['bindings'], 'id'), true)),
+            'Fight binding remains; have its owner retire the exact QA binding and verify status before removing source');
+    }
+
+    private static function registry(string $provider): array
+    {
+        // Status returns existing rows only. Never call the create-capable ensure command.
+        $registry = Native::decode(self::call([$provider.'/bin/local-domain', 'status'], $provider));
+        Native::require(in_array($registry['version'] ?? null, [1, 2], true) && is_array($registry['projects'] ?? null),
+            'Invalid Fight enrollment inventory');
+
+        return $registry;
+    }
+
     public static function resolve(Checkout $checkout, ?string $selector, ?string $task): ?self
     {
         Native::require($task === null || ($checkout->isolated() && preg_match('/\ATASK-[0-9]{5}\z/', $task) === 1),
@@ -50,10 +88,7 @@ final readonly class Ingress
             return null;
         }
 
-        // Status returns existing rows only. Startup must never call the create-capable ensure command.
-        $registry = Native::decode(self::call([$provider.'/bin/local-domain', 'status'], $provider));
-        Native::require(in_array($registry['version'] ?? null, [1, 2], true) && is_array($registry['projects'] ?? null),
-            'Invalid Fight enrollment inventory');
+        $registry = self::registry($provider);
         if (!array_key_exists($checkout->main, $registry['projects'])) {
             Native::require($task === null, 'The selected repository is not enrolled with the configured Fight supplier');
             return null;

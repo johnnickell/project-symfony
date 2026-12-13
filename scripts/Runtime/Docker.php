@@ -283,7 +283,15 @@ final readonly class Docker
             "; shared images and build caches retained\n";
     }
 
-    public function requireRetired(): void
+    public function requireProjectAbsent(string $project): void
+    {
+        foreach (self::KINDS as $kind) {
+            Native::require($this->ids($kind, $project) === [], 'Unlocated or alternate project '.$project.' has '.$kind.'; retain them');
+        }
+        Native::require($this->images($project) === [], 'Unlocated or alternate project '.$project.' has image tags; retain them');
+    }
+
+    public function requireNoAlternateLocators(): void
     {
         $checkout = $this->checkout;
         $registry = $checkout->main.'/var/worktrees';
@@ -303,6 +311,12 @@ final readonly class Docker
                 }
             }
         }
+    }
+
+    public function requireRetired(): void
+    {
+        $checkout = $this->checkout;
+        $this->requireNoAlternateLocators();
         Native::require($this->ids('volumes') === [], 'Runtime storage remains; inspect and explicitly retire the named worktree before finish');
         $containers = $this->inventory();
         foreach ($this->images() as $tag => [$name, $image]) {

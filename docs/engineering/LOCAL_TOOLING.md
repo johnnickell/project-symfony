@@ -160,6 +160,74 @@ existing runtime locator retains the original identity until the final config cl
 owned config directory remains, finish can remove it without inferring or touching a Git ref. A repeat after
 complete retirement is harmless. Main, QA refs, fixtures and ordinary down do not use this delivery exception.
 
+## Exact-revision application verification checkouts
+
+Use a separate, explicitly authorized disposable checkout for unpublished application verification. Before
+allocating it, verify the requested commit, that the new path and ref are unused, and that no old runtime or
+locator exists for the path. Inspect effective Git checkout hooks (including `core.hooksPath`), target wrappers,
+Compose inputs and Worktrunk removal hooks. Use only trusted revisions and hooks; never bypass them. Keep proof,
+logs and anything worth keeping outside the fixture. Never use main data, keys or shared stores.
+
+From canonical main, substitute the approved lowercase `task-NNNNN` and full commit OID:
+
+```sh
+root=$(git rev-parse --show-toplevel)
+ref="qa/$task/$oid"
+fixture="$root/.runs/worktrees/qa-$task-$oid"
+test "$(git rev-parse --verify "$oid^{commit}")" = "$oid" &&
+  git check-ignore -q -- "$fixture" &&
+  git worktree add -b "$ref" "$fixture" "$oid"
+git -C "$fixture" status --short --branch
+git -C "$fixture" rev-parse HEAD
+```
+
+Stop on a partial or mismatched allocation. Use this exact path, with fixture-local synthetic settings and
+no Compose project override. Do not set an upstream or publish the QA ref. For an enrolled test, qualify the
+supplier's explicit enrollment and the exact project's DNS, TLS and route prerequisites **before** starting.
+With those prerequisites and its local account settings ready, run the fixture's own
+`./bin/up --worktree "$fixture" --task TASK-NNNNN` (substitute the actual TASK). Do this before gate-only
+preparation; never switch its Compose identity or use a custom overlay.
+
+After collecting evidence, leave the fixture and stop its consumers. For an enrolled fixture, use the exact
+fixture's `bin/down --worktree "$fixture"` and verify its route is down. While it is still registered, follow
+Fight's `docs/engineering/LOCAL_DOMAINS.md#retire-a-worktree-binding`: review and apply an exact `bin/local-domain
+plan --remove --project-root "$root" --worktree "$fixture"` plan from the supplier, then verify absence with
+`bin/local-domain status`. Retire only that fixture's owned routing/certificate material through the supplier's
+scoped procedures; leave the shared leaf and peer routes in place. Keep the same supplier configured for closeout.
+
+From canonical main **if it has `finish-qa`**, or a separately verified, surviving registered
+`feature/task-NNNNN-*` checkout for the same TASK that contains the command, run:
+
+```sh
+./bin/runtime finish-qa --worktree "$fixture" --oid "$oid"
+```
+
+Before publication, the authorized exact candidate checkout can be that surviving runner. Check its revision,
+clean source and effective hooks, and do not run from inside the fixture or switch the primary to obtain the
+command. If neither safe runner is available, do not allocate the fixture. The tested revision need not contain
+`finish-qa`, but its runtime and hooks must qualify under the surviving runner.
+
+This command consents to discard the exact fixture's owned containers, networks, image tags and named volumes,
+not the builder cache, shared services or the primary. It applies the same owned Docker teardown and native
+source guards as delivery finish, without requiring publication. Only the exact audited Docker-down hook or absent
+removal hooks qualify. A missing runtime locator is acceptable only if the scoped runtime and state are absent;
+never recreate a locator or point at an alternate project to override a hold. The command verifies binding absence
+read-only; it does not retire a binding, unload DNS, or change trust.
+
+Keep the fixture clean. The command treats only `.env`, `.env.local`, generated `config/reference.php`, the
+`vendor/`, `client/node_modules/`, `public/dist/`, `.phpunit.cache/`, `var/cache/`, `var/log/` and
+`var/reports/coverage/` output trees, and the individually named startup keys, TLS files, verified origin and
+startup-generated files under `var/account/` and `var/local-runtime/` as disposable. Never put private data or
+verification evidence there. Other untracked or ignored files, changed tracked bytes, unknown ownership,
+active consumers and protected paths hold source. Do not write to or restart the fixture during closeout.
+
+Docker retirement can complete before a later source hold. A native removal refusal can leave some files gone;
+inspect before retrying only the same absolute path and OID. Do not reconstruct source or the locator to force
+progress. The exact locator remains until final Git/config closeout. If the locator is lost but its state directory
+remains, the runtime owner must reconcile that exact unlocated state before retrying. Successful closeout and a
+repeat leave the exact QA ref at the requested OID, with no source, registration, runtime or generated config.
+Check these separately; never use delivery `finish` or runtime-free removal as a substitute.
+
 ## Runtime-free qualification fixtures
 
 An owning qualification caller can pass `runtime_free_fixture=True` to
