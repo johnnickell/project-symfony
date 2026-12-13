@@ -84,6 +84,9 @@ final readonly class Startup
             hint: 'inspect the migration error above, then check status with ./bin/runtime docker compose run --rm --no-deps -T cli php scripts/console.php --env=local doctrine:migrations:status');
         $this->phase('FPM readiness', ['up', '-d', '--no-build', '--wait', '--wait-timeout', '120', 'api'], ['api']);
         $this->healthy(['api']);
+        if ($appEnv === 'local') {
+            $this->verifyConsoleOrigin($origin);
+        }
         // Recreate the edge so its bind mount sees the new inode after the atomic configuration write.
         $this->phase('checkout edge startup', ['up', '-d', '--no-build', '--no-deps', '--force-recreate', 'server'], ['server']);
         $ingress?->preview($this->checkout);
@@ -235,6 +238,17 @@ final readonly class Startup
             $this->phase($name, ['run', '--rm', '--no-deps', '-T', ...$args]);
             Native::writePrivate($receipt, $fingerprint);
         }
+    }
+
+    private function verifyConsoleOrigin(string $origin): void
+    {
+        echo "Startup phase: Console account origin configuration\n";
+        // Match bin/console's api service and documented local environment; keep Dotenv errors private.
+        [$exit] = Native::process([...$this->command, 'exec', '-T', 'api', 'php',
+            'scripts/Runtime/check-console-origin.php', '--env=local', $origin], $this->checkout->path,
+            $this->env, capture: true, timeout: 30);
+        Native::require($exit !== 3, 'Symfony Console APP_ORIGIN must be '.$origin.'; check checkout Dotenv settings');
+        Native::require($exit === 0, 'Cannot verify Symfony Console APP_ORIGIN; inspect the local Symfony Runtime and Dotenv configuration');
     }
 
     private function verifyEdge(?string $cert, string $host, int $port, string $origin, string $appEnv): void

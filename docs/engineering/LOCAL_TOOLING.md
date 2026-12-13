@@ -210,8 +210,9 @@ starter does not choose a public domain for its users. DNS, trust and project le
 preparation remain separate explicit operator operations.
 
 An enrolled primary uses `./bin/up`. Select an enrolled TASK worktree with
-`./bin/up --worktree /exact/path --task TASK-NNNNN`. Startup asks Fight for the exact checkout binding before
-writing runtime configuration, then passes the returned `UUID:HOST` unchanged to preview. Enrolled startup
+`./bin/up --worktree /exact/path --task TASK-NNNNN`. Startup reads Fight's existing bindings with
+`local-domain status`, matches the exact native checkout and TASK, then passes that row's `UUID:HOST`
+unchanged to preview. It never creates a missing binding; ask the Fight enrollment operator to prepare it separately. Enrolled startup
 requires `APP_ENV=local` and refuses other modes before starting services. Use an unenrolled checkout for
 private `dev` diagnostics. `--build-only` skips preview; an explicit `--task` still resolves the binding.
 Gate-only preparation never uses Fight ingress.

@@ -43,7 +43,7 @@ final readonly class Ingress
             return null;
         }
 
-        // Read enrollment first: calling ensure without a TASK can create a linked binding from the branch.
+        // Status returns existing rows only. Startup must never call the create-capable ensure command.
         $registry = Native::decode(self::call([$provider.'/bin/local-domain', 'status'], $provider));
         Native::require(in_array($registry['version'] ?? null, [1, 2], true) && is_array($registry['projects'] ?? null),
             'Invalid Fight enrollment inventory');
@@ -61,17 +61,34 @@ final readonly class Ingress
                 'Actual TASK record missing in the selected checkout');
         }
 
-        $result = self::call([$provider.'/bin/local-domain', 'ensure', '--project-root', $checkout->main,
-            ...self::selection($checkout), ...($task === null ? [] : ['--task', $task])], $provider);
-        $binding = json_decode($result, true, flags: JSON_THROW_ON_ERROR);
+        $project = $registry['projects'][$checkout->main];
+        Native::require(is_array($project) && is_array($project['bindings'] ?? null), 'Invalid Fight project enrollment');
+        $common = Native::canonical(Native::run(['git', 'rev-parse', '--absolute-git-dir'], $checkout->main, capture: true));
+        $admin = Native::canonical(Native::run(['git', 'rev-parse', '--absolute-git-dir'], $checkout->path, capture: true));
+        // Fight keys status rows by the native Git directory relative to the common directory.
+        $key = '.';
+        if ($checkout->isolated()) {
+            $git = $checkout->path.'/.git';
+            Native::require(dirname($admin) === $common.'/worktrees' && is_file($git) && !is_link($git),
+                'Selected checkout does not have native Git metadata in the enrolled repository');
+            $backlink = rtrim(Native::read($admin.'/gitdir'), "\n");
+            Native::require(realpath(str_starts_with($backlink, '/') ? $backlink : $admin.'/'.$backlink) === $git,
+                'Git metadata points to a different checkout');
+            $key = substr($admin, strlen($common) + 1);
+        }
+        $binding = $project['bindings'][$key] ?? null;
+        Native::require(is_array($binding), 'No existing Fight binding for the selected checkout; ask the Fight enrollment operator');
         $id = $binding['id'] ?? null;
         $host = $binding['host'] ?? null;
         $zone = 'local\.(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}';
         $prefix = $task === null ? '' : strtolower($task).'-[a-f0-9]{10}\.';
-        Native::require(is_array($binding) && array_key_exists('task', $binding) && $binding['task'] === $task
+        Native::require(array_key_exists('task', $binding) && $binding['task'] === $task
             && is_string($id) && preg_match('/\A[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\z/', $id) === 1
             && is_string($host) && strlen($host) <= 253 && preg_match('/\A'.$prefix.$zone.'\z/', $host) === 1,
-            'Fight returned a missing or invalid binding for the selected checkout and TASK');
+            'Fight returned an invalid binding for the selected checkout and TASK');
+        Native::require(self::checkoutId($admin) === $id
+            && (!isset($project['repository_id']) || self::checkoutId($common) === $project['repository_id']),
+            'Fight binding identity is missing or stale; ask the Fight enrollment operator');
 
         return new self($provider, $id, $host);
     }
@@ -81,6 +98,12 @@ final readonly class Ingress
         // Hold supplier output: gateway readiness alone does not prove Symfony account readiness.
         self::call([$this->provider.'/bin/ingress', 'preview', '--consumer-root', $checkout->main,
             ...self::selection($checkout), '--expect-binding', $this->id.':'.$this->host], $this->provider);
+    }
+
+    private static function checkoutId(string $admin): ?string
+    {
+        $marker = $admin.'/fight-local-checkout-id';
+        return is_file($marker) && !is_link($marker) ? trim(Native::read($marker)) : null;
     }
 
     private static function selection(Checkout $checkout): array
