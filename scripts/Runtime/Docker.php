@@ -27,6 +27,15 @@ final readonly class Docker
         return Native::lines(Native::run(['docker', ...$args, '--filter', 'label='.self::PROJECT.'='.($project ?? $this->checkout->project)], $this->checkout->main, capture: true));
     }
 
+    public function accountDatabaseExists(string $project): bool
+    {
+        $name = $project.'_account-database';
+        $volumes = Native::run(['docker', 'volume', 'ls', '--filter', 'name='.$name, '--format', '{{.Name}}'],
+            $this->checkout->main, capture: true);
+
+        return in_array($name, Native::lines($volumes), true);
+    }
+
     public function inventory(): array
     {
         // Retry only when a fresh list proves an unrelated transient job raced inspection.
@@ -61,7 +70,11 @@ final readonly class Docker
             $owned[$container['Id']] = true;
         }
         foreach (['volumes', 'networks'] as $kind) {
-            foreach ($this->ids($kind) as $id) {
+            $ids = $this->ids($kind);
+            if ($kind === 'volumes' && !in_array($this->checkout->project.'_account-database', $ids, true)) {
+                Native::require(!$this->accountDatabaseExists($this->checkout->project), 'Unknown/foreign project database volume; retain it');
+            }
+            foreach ($ids as $id) {
                 $value = Native::query(['docker', substr($kind, 0, -1), 'inspect', $id], $this->checkout->main)[0];
                 Native::require(($value['Labels'][self::OWNER] ?? null) === $this->checkout->path,
                     'Unknown/foreign project '.$kind.'; retain it');

@@ -75,8 +75,9 @@ upstream release evidence behind these choices.
 
 ## Environment and isolation contract
 
-- Derive the default project name as `symfony-` plus the first 12 lowercase hexadecimal characters of SHA-256 of
-  the canonical absolute worktree path. A caller may override `COMPOSE_PROJECT_NAME`; all wrappers must resolve
+- Use `project-symfony` by default for the canonical main checkout, as superseded by [TASK-00034](../../tasks/00034-TASK.md).
+  For linked worktrees, keep `symfony-` plus the first 12 lowercase hexadecimal characters of SHA-256 of the
+  canonical absolute worktree path. A caller may override `COMPOSE_PROJECT_NAME`; all wrappers must resolve
   and report the same value. Reject an existing project name owned by a different worktree. Never set globally
   shared container or volume names; scope development/build image tags and transient build resources as well.
 - Use `<project-name>.localhost` as the browser hostname, with primary HTTPS port 18083 and an explicit

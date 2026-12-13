@@ -120,7 +120,6 @@ approved scope.
 | — | [TASK-00025 — Keep Symfony account navigation in one React document](../tasks/00025-TASK.md) | — | ready-for-agent | [TASK-00029 — Refactor Symfony HTTP, console, mail and persistence adapters](../tasks/00029-TASK.md); execution authorization missing | — |
 | — | [TASK-00027 — Use Fight's enrolled hostname for Symfony startup](../tasks/00027-TASK.md) | — | ready-for-agent | —; execution authorization missing | — |
 | — | [TASK-00033 — Verify enrolled Symfony primary startup with disposable state](../tasks/00033-TASK.md) | — | ready-for-agent | [TASK-00027 — Use Fight's enrolled hostname for Symfony startup](../tasks/00027-TASK.md), [TASK-00032 — Allow guarded Symfony finish outside the shared API mount](../tasks/00032-TASK.md); execution authorization missing; unfinished TASK-00027; unfinished TASK-00032 | — |
-| — | [TASK-00034 — Restore a durable Docker Compose name for the main Symfony checkout](../tasks/00034-TASK.md) | — | ready-for-agent | —; execution authorization missing | — |
 <!-- /planning:waiting -->
 
 ## Human Action
@@ -128,7 +127,7 @@ approved scope.
 <!-- planning:human -->
 | Order | Record | Parent | Status | Blockers / gates | PR |
 | --- | --- | --- | --- | --- | --- |
-| — | None | — | — | — | — |
+| — | [TASK-00034 — Restore a durable Docker Compose name for the main Symfony checkout](../tasks/00034-TASK.md) | — | ready-for-human | — | — |
 <!-- /planning:human -->
 
 ## Needs Info

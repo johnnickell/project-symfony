@@ -148,6 +148,25 @@ function runRuntime(array $arguments): int
             'Compose project and files are selected by the wrapper, not native global flags');
         $requireLabels = !in_array($verb, ['config', 'exec', 'images', 'logs', 'port', 'ps', 'top'], true);
     }
+    $buildOnly = isset($options['build-only']);
+    $gateOnly = isset($options['gate-only']);
+    if ($action === 'up' && !$buildOnly && !$gateOnly) {
+        if ($checkout->isolated()) {
+            $legacy = 'fight-wt-'.substr(hash('sha256', $checkout->main."\0".$checkout->path), 0, 12);
+            Native::require($legacy === $checkout->project || !$docker->accountDatabaseExists($legacy),
+                'Existing database uses project '.$legacy.'; reconcile its state before choosing a new project');
+        } else {
+            $former = Checkout::identity($checkout->main);
+            if ($checkout->project === Checkout::MAIN_PROJECT) {
+                Native::require(!$docker->accountDatabaseExists($former),
+                    'Existing database uses project '.$former.'; reconcile both stacks before changing names. Inspect from main: '
+                    .'COMPOSE_PROJECT_NAME='.$former.' ./bin/runtime inspect; COMPOSE_PROJECT_NAME='.Checkout::MAIN_PROJECT.' ./bin/runtime inspect');
+            } elseif ($checkout->project !== $former) {
+                Native::require(!$docker->accountDatabaseExists(Checkout::MAIN_PROJECT),
+                    'Existing database uses project '.Checkout::MAIN_PROJECT.'; reconcile its state before choosing a new project');
+            }
+        }
+    }
     [$command, $env, $model] = $checkout->compose($config, $docker, $requireLabels);
     $containers = $docker->guard();
     if ($action === 'docker') {
@@ -161,14 +180,9 @@ function runRuntime(array $arguments): int
         Native::mkdir($checkout->path.'/'.$directory);
     }
     $startup = new Startup($checkout, $command, $env);
-    $buildOnly = isset($options['build-only']);
-    $gateOnly = isset($options['gate-only']);
     if ($buildOnly || $gateOnly) {
         $startup->images($gateOnly);
     } else {
-        $legacy = $checkout->isolated() ? 'fight-wt-'.substr(hash('sha256', $checkout->main."\0".$checkout->path), 0, 12) : 'project-symfony';
-        Native::require($legacy === $checkout->project || !in_array($legacy.'_account-database', $docker->ids('volumes', $legacy), true),
-            'Existing database uses project '.$legacy.'; reconcile its state before choosing a new project');
         foreach ($docker->ids('networks') as $network) {
             $name = Native::run(['docker', 'network', 'inspect', '--format', '{{.Name}}', $network], $checkout->main, capture: true);
             Native::require($name !== $checkout->project.'_support-network',

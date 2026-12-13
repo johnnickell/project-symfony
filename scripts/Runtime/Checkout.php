@@ -10,6 +10,8 @@ use RecursiveIteratorIterator;
 
 final readonly class Checkout
 {
+    public const MAIN_PROJECT = 'project-symfony';
+
     private function __construct(
         public string $main,
         public string $path,
@@ -76,7 +78,8 @@ final readonly class Checkout
             $path = $entry['path'];
         }
         $override = getenv('COMPOSE_PROJECT_NAME');
-        $project = $override !== false && $override !== '' ? $override : self::identity($path);
+        $project = $override !== false && $override !== '' ? $override
+            : ($path === $safe ? self::MAIN_PROJECT : self::identity($path));
         Native::require(preg_match('/\A[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\z/D', $project) === 1,
             'COMPOSE_PROJECT_NAME must be one lowercase DNS label (letters, digits, hyphens)');
 

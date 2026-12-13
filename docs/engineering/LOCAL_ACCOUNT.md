@@ -16,8 +16,9 @@ HTTPS_PORT=18483 ./bin/prepare
 ./bin/runtime docker compose ps
 ```
 
-The default Compose identity is `symfony-` plus the first twelve lowercase hex digits of SHA-256 of the
-canonical checkout path. The browser origin is `https://<project>.localhost:<port>`; different ports alone do
+Main defaults to `project-symfony`; linked worktrees keep their path-derived `symfony-<hash>` names.
+[Inspect any former main stack before switching names](LOCAL_TOOLING.md#adopt-the-main-project-name).
+The browser origin is `https://<project>.localhost:<port>`; different ports alone do
 not isolate host-only cookies. An optional explicit `COMPOSE_PROJECT_NAME` shell override must be a lowercase
 DNS label. Use the same value for all wrappers, including the gate and down. A name owned by another checkout,
 a nonmatching `APP_ORIGIN`, or an occupied loopback port causes startup to stop rather than take over.
