@@ -121,7 +121,6 @@ approved scope.
 | — | [TASK-00025 — Keep Symfony account navigation in one React document](../tasks/00025-TASK.md) | — | ready-for-agent | [TASK-00029 — Refactor Symfony HTTP, console, mail and persistence adapters](../tasks/00029-TASK.md); execution authorization missing | — |
 | — | [TASK-00027 — Use Fight's enrolled hostname for Symfony startup](../tasks/00027-TASK.md) | — | ready-for-agent | —; execution authorization missing | — |
 | — | [TASK-00033 — Verify enrolled Symfony primary startup with disposable state](../tasks/00033-TASK.md) | — | ready-for-agent | [TASK-00027 — Use Fight's enrolled hostname for Symfony startup](../tasks/00027-TASK.md), [TASK-00032 — Allow guarded Symfony finish outside the shared API mount](../tasks/00032-TASK.md); execution authorization missing; unfinished TASK-00027; unfinished TASK-00032 | — |
-| — | [TASK-00034 — Restore a durable Docker Compose name for the main Symfony checkout](../tasks/00034-TASK.md) | — | ready-for-agent | —; execution authorization missing | — |
 <!-- /planning:waiting -->
 
 ## Human Action
@@ -173,6 +172,7 @@ approved scope.
 | — | [TASK-00003 — Require Patched PHP Runtimes](../tasks/00003-TASK.md) | — | done | — | https://github.com/johnnickell/project-symfony/pull/20 |
 | — | [TASK-00009 — Integrate the packed shared account frontend with Symfony](../tasks/00009-TASK.md) | [TICKET-00014 — Run the shared account and administration UI against Symfony](00014-TICKET.md) | done | — | https://github.com/johnnickell/project-symfony/pull/40 |
 | — | [TASK-00012 — Separate planning readiness from execution authorization](../tasks/00012-TASK.md) | — | done | — | https://github.com/johnnickell/project-symfony/pull/44 |
+| — | [TASK-00034 — Restore a durable Docker Compose name for the main Symfony checkout](../tasks/00034-TASK.md) | — | done | — | https://github.com/johnnickell/project-symfony/pull/73 |
 <!-- /planning:closed -->
 
 ## Legacy Work Awaiting Authority
