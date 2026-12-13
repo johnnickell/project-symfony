@@ -174,7 +174,7 @@ final readonly class Checkout
                 $override[] = '    '.$key.': '.Native::json($setting);
             }
         }
-        $volumeNames = [];
+        $resourceNames = ['volumes' => [], 'networks' => []];
         foreach (['volumes', 'networks'] as $group) {
             if (empty($model[$group])) {
                 continue;
@@ -183,15 +183,13 @@ final readonly class Checkout
             foreach ($model[$group] as $name => $value) {
                 Native::require(empty($value['external']), 'Shared external resources require a separate operator');
                 $resourceName = $this->project.'_'.$name;
-                if ($group === 'volumes') {
-                    $volumeNames[] = $resourceName;
-                }
+                $resourceNames[$group][] = $resourceName;
                 $override[] = '  '.$name.':';
                 $override[] = '    name: '.Native::json($resourceName);
                 $override[] = '    labels: '.Native::json($labels);
             }
         }
-        $containers = $docker->guard($volumeNames);
+        $containers = $docker->guard($resourceNames['volumes'], $resourceNames['networks']);
         $record = Native::json([...$this->entry, 'project' => $this->project])."\n";
         if (!Native::exists($locator)) {
             Native::newFile($locator, $record);

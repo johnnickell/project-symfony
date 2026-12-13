@@ -51,7 +51,7 @@ final readonly class Docker
         throw new RuntimeException('Docker container inventory changed repeatedly; retry after concurrent jobs finish');
     }
 
-    public function guard(array $volumeNames = []): array
+    public function guard(array $volumeNames = [], array $networkNames = []): array
     {
         $containers = $this->inventory();
         $owned = [];
@@ -69,6 +69,7 @@ final readonly class Docker
             }
             $owned[$container['Id']] = true;
         }
+        $qualifiedNetworks = [];
         foreach (['volumes', 'networks'] as $kind) {
             $ids = $this->ids($kind);
             if ($kind === 'volumes') {
@@ -85,6 +86,9 @@ final readonly class Docker
                 $value = Native::query(['docker', substr($kind, 0, -1), 'inspect', $id], $this->checkout->main)[0];
                 Native::require(($value['Labels'][self::OWNER] ?? null) === $this->checkout->path,
                     'Unknown/foreign project '.$kind.'; retain it');
+                if ($kind === 'networks') {
+                    $qualifiedNetworks[$value['Id']] = true;
+                }
                 foreach ($containers as $container) {
                     if (isset($owned[$container['Id']])) {
                         continue;
@@ -100,7 +104,29 @@ final readonly class Docker
             }
         }
 
+        if ($networkNames !== []) {
+            $this->guardNetworkNames($networkNames, $qualifiedNetworks);
+        }
+
         return $containers;
+    }
+
+    private function guardNetworkNames(array $networkNames, array $qualifiedNetworks): void
+    {
+        // A label-filtered list misses exact-name networks Compose may attach to.
+        $rows = Native::run(['docker', 'network', 'ls', '--no-trunc', '--format', '{{.ID}} {{.Name}}'],
+            $this->checkout->main, capture: true);
+        $matches = [];
+        foreach (Native::lines($rows) as $row) {
+            [$id, $name] = explode(' ', $row, 2);
+            if (in_array($name, $networkNames, true)) {
+                $matches[$name][] = $id;
+            }
+        }
+        foreach ($matches as $name => $ids) {
+            Native::require(count($ids) === 1, 'Ambiguous project network name; retain all matches: '.$name);
+            Native::require(isset($qualifiedNetworks[$ids[0]]), 'Unknown/foreign project network; retain it: '.$name);
+        }
     }
 
     private function images(?string $project = null): array
