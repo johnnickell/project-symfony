@@ -54,8 +54,8 @@ Existing lazy messaging visibility is owned adapter behavior, not permission to 
 ## Transport and future integrations
 
 Use `handle()` on HTTP Actions and `respond()` on Responders under the [engineering standards](docs/engineering/STANDARDS.md#http).
-Actions declare Symfony routes on `handle()`. Configuration imports web routes throughout the app, account API
-routes only in `local`, and private diagnostics only in `dev`. The [homepage Action](src/Adapter/Http/Action/Web/HomeAction.php)
+Actions declare Symfony routes on `handle()`. Configuration imports web and account API routes in every environment.
+Private diagnostics remain `dev`-only and are blocked at the enrolled edge. The [homepage Action](src/Adapter/Http/Action/Web/HomeAction.php)
 passes the configured application name to the [homepage Responder](src/Adapter/Http/Responder/Web/HomeResponder.php).
 The Responder renders the shell through Fight Common's `TemplateEngine` and sets its content security and referrer
 headers. The low-priority GET route serves browser deep links, not API, MCP, diagnostics, operational or asset paths.
@@ -67,7 +67,7 @@ landing page. The packed library owns the memory-only account session and shared
 `/api/v1` JSON. Browser presentation checks never authorize server work. Exact API envelopes, errors, OpenAPI and worker guarantees remain with their accepted local requirements and
 Wayfinder decisions.
 
-The `local` account API implements CSRF bootstrap, public credential form metadata, login, current principal, refresh,
+The account API implements CSRF bootstrap, public credential form metadata, login, current principal, refresh,
 logout, activation, password reset request and completion, and password change.
 CSRF bootstrap checks the configured HTTPS authority, reuses a valid host-only nonce and returns a non-cacheable,
 short-lived proof. A proof is not authentication. Cookie mutations check exact Origin, Fetch Metadata when present,
@@ -78,7 +78,7 @@ It stores only keyed bucket identifiers and bounded timestamps. This is local ad
 The package owns authentication, access issuance, refresh rotation and logout. Symfony maps the access result to
 no-store JSON and refresh only to the scoped Secure/HttpOnly/SameSite=Strict cookie. A bounded refresh conflict
 changes neither cookie and is not retried. A terminal refresh or admitted logout ends browser cookie authority;
-an operational failure does not prove server revocation. One stateless Symfony firewall covers `/api` in `local`.
+an operational failure does not prove server revocation. One stateless Symfony firewall covers `/api` in every environment.
 Only matched routes with an explicit real-method exception skip bearer authentication and use their own admission.
 
 ```text

@@ -58,7 +58,7 @@ git status --porcelain=v1
 
 - **Aligned — entry, injection and ownership.** [`ListOwnSessionsAction`](../../src/Adapter/Http/Action/Api/Session/ListOwnSessionsAction.php)
   owns `GET /api/v1/me/sessions`; [`ListUserSessionsAction`](../../src/Adapter/Http/Action/Api/Session/ListUserSessionsAction.php)
-  owns `GET /api/v1/users/{userId}/sessions`. Symfony imports them only in `local`. They check transport and current
+  owns `GET /api/v1/users/{userId}/sessions`. Symfony imports them in every environment. They check transport and current
   authority, validate the target and bounded query input, and dispatch one package query. Each has a dedicated
   Responder; shared formatting does not fetch missing data. See [`ProtectedSessionsTest`](../../tests/Unit/Adapter/Http/Account/ProtectedSessionsTest.php).
 - **Aligned — permission and export.** Each Action declares the exact `IsGranted` permission. The private export
@@ -66,13 +66,13 @@ git status --porcelain=v1
   safe `SessionPage` envelope and supported outcomes.
 - **Scoped input validation.** Account Actions with `#[JsonBody]` use Fight Common `#[Validation]` rules after
   checking the operation's authority and reading the bounded original JSON object. The package subscriber for
-  parsed inputs is not registered in `local`. Raw query parsing, credential input and exact closed-field
+  parsed inputs is not registered in the account composition. Raw query parsing, credential input and exact closed-field
   checks retain their own rules where the attribute path does not enforce them.
 
 ### First administrator: a confirmed local console exception
 
 - **Aligned — explicit admission and injection.** [`scripts/console.php`](../../scripts/console.php) uses the bare
-  Kernel; [`Kernel.php`](../../src/Adapter/Kernel.php) imports `config/account.php` only for `local`.
+  Kernel; [`Kernel.php`](../../src/Adapter/Kernel.php) imports `config/account.php` in every environment.
   [`BootstrapFirstAdminCommand`](../../src/Adapter/Console/Account/BootstrapFirstAdminCommand.php) registers
   `app:account:bootstrap`, injects `FirstAdmin` and the configured address path, requires `--confirm` and validates
   the bounded file as an `EmailAddress`. The caller boundary is the trusted local operator, not an authenticated

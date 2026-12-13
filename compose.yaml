@@ -1,5 +1,11 @@
 x-php: &php
   working_dir: /app
+  environment: &local-account-database
+    ACCOUNT_DATABASE_HOST: database
+    ACCOUNT_DATABASE_PORT: "3306"
+    ACCOUNT_DATABASE_NAME: symfony_account
+    ACCOUNT_DATABASE_USER: symfony_app
+    ACCOUNT_DATABASE_PASSWORD_FILE: /app/var/account/mysql-app
   volumes:
     - ./:/app
     - ./etc/docker/fpm/local.ini:/usr/local/etc/php/conf.d/local.ini:ro
@@ -39,8 +45,9 @@ services:
     profiles: [account-worker]
     image: "${FIGHT_PROJECT}-api"
     init: true
-    entrypoint: ["php", "scripts/console.php", "--env=local", "--no-debug", "messenger:consume", "scheduler_account_delivery", "--no-interaction"]
+    entrypoint: ["php", "scripts/console.php", "--env=${APP_ENV:-local}", "--no-debug", "messenger:consume", "scheduler_account_delivery", "--no-interaction"]
     environment:
+      <<: *local-account-database
       XDEBUG_MODE: "off"
 
   server:
@@ -150,6 +157,7 @@ services:
       - app-network
 
   mailpit:
+    profiles: [mailpit]
     image: axllent/mailpit:v1.31.6@sha256:23fe39e81bde596a918000b3135c0f85dc8bb4c9ea6be274b051143f3e300387
     restart: unless-stopped
     command: ["--ignore-duplicate-ids", "--database", "/data/mailpit.db"]

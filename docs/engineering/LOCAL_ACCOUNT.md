@@ -19,8 +19,8 @@ HTTPS_PORT=18483 ./bin/prepare
 
 Use the command above for an unenrolled checkout. For an enrolled primary use `./bin/up`. For an enrolled
 worktree run `./bin/up --worktree "$PWD" --task TASK-NNNNN` with its actual TASK ID. See
-[enrollment prerequisites](LOCAL_TOOLING.md#automatic-local-domain-registration) before starting. Enrolled
-startup requires `APP_ENV=local`; use an unenrolled loopback checkout for `dev` diagnostics.
+[enrollment prerequisites](LOCAL_TOOLING.md#automatic-local-domain-registration) before starting. Account readiness
+uses the same checks in any `APP_ENV`; use an unenrolled loopback checkout for `dev` diagnostics.
 
 The default Compose identity is `symfony-` plus the first twelve lowercase hex digits of SHA-256 of the
 canonical checkout path. It is not the enrolled hostname. An unenrolled browser origin is
@@ -47,8 +47,8 @@ Internal account network:   PHP-FPM and PHP CLI --> MySQL, optional Redis
                             Nginx is not connected
 ```
 
-`APP_ENV=local` enables the account API and CLI, not diagnostics. Mailpit's UI is at `/_mail/` only on the
-unenrolled `dev` loopback edge; `local` captures mail without a browser dashboard. The edge allows mailbox browsing, not Mailpit SMTP, diagnostics
+The account API and CLI do not require a particular `APP_ENV`. Mailpit is opt-in and uses no host port.
+Its UI is at `/_mail/` only on the unenrolled `dev` loopback edge. The edge allows mailbox browsing, not Mailpit SMTP, diagnostics
 or administrative API calls. The private Mercure publisher URL is
 `http://mercure/.well-known/mercure`; the same-origin path accepts only subscription methods. The hub requires
 a subscriber credential. The app does not issue those credentials or publish events in this task. Redis uses
@@ -63,11 +63,30 @@ command from the selected checkout. Inspect a failed migration before retrying. 
 keys to make readiness pass.
 
 Keep `var/account/` and `var/local-runtime/` private. MySQL and the named Doctrine connection use `database`,
-`symfony_account`, and `symfony_app`, with the same `var/account/mysql-app` password file. Keep
-`ACCOUNT_DATABASE_PASSWORD_FILE` unset for this setup. The root key `var/account/admin/mysql-root` is for
+`symfony_account`, and `symfony_app`, with the same `var/account/mysql-app` password file. Local Compose
+and its TLS edge pin those settings to the selected checkout; external database settings are for direct runtimes. The root key `var/account/admin/mysql-root` is for
 MySQL initialization only. If a key is missing for an existing database, restore its original key pair rather
 than generating replacements. Do not share keys, copy them into dotenv files, mount them in the asset builder,
 or print them in logs. Preserve the corresponding private files when backing up local state.
+
+## Configure direct HTTPS
+
+For a separate runtime, set `APP_ORIGIN` to its exact canonical HTTPS origin (no path, trailing slash, or
+explicit default port) in the web and Console configuration. Serve the app through an HTTPS entry point
+that gives Symfony the actual HTTPS request context. Do not set arbitrary trusted proxies or treat
+browser-supplied forwarding headers as transport authority. Use `APP_DEBUG=0` outside private development.
+
+Supply a migrated MySQL account database. Set `ACCOUNT_DATABASE_HOST`, `ACCOUNT_DATABASE_PORT`,
+`ACCOUNT_DATABASE_NAME`, `ACCOUNT_DATABASE_USER` and `ACCOUNT_DATABASE_PASSWORD_FILE` to match that runtime.
+The account store and rate admission use separate connections to the same database. Point
+`ACCOUNT_CSRF_KEY_FILE`, `ACCOUNT_AUTH_KEY_FILE` and `ACCOUNT_SIGNING_KEY_FILE` at private runtime files;
+keep the same keys across processes serving the same installation. Keep secrets out of dotenv and logs.
+Run migrations explicitly through the Console; an HTML response does not establish account readiness.
+Check the real HTTPS CSRF response, login and an authenticated request before calling the account runtime ready.
+
+Fight ingress, Mailpit and the local delivery worker are not required for login or authenticated account API
+requests. The existing local capture worker still requires the checkout's verified origin and private Mailpit;
+this does not configure external credential delivery.
 
 ## Verify the database and apply pending migrations
 
@@ -145,10 +164,13 @@ missing one half needs explicit replacement or recovery while the stack is down.
 
 ## Schedule local email recovery
 
-Start the optional worker from the same `local` checkout after verifying readiness above. Normal `prepare` and
-`up` do not start it. It uses checkout-owned MySQL and Mailpit; there is no host listener or Redis job queue.
+Start private Mailpit explicitly if you want local credential capture. Start the optional worker from the same
+checkout after verifying readiness above. Normal `prepare` and `up` start neither. The worker uses checkout-owned
+MySQL and Mailpit; there is no host listener or Redis job queue. Use the checkout's selected environment in Console
+commands (these examples use `local`).
 
 ```sh
+./bin/runtime docker compose up -d --wait mailpit
 ./bin/console --env=local --no-debug debug:scheduler account_delivery
 ./bin/runtime docker compose up -d --no-build --no-deps account-worker
 ./bin/runtime docker compose ps -a account-worker

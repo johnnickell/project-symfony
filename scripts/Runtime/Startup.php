@@ -35,7 +35,6 @@ final readonly class Startup
         $appEnv = $settings['LOCAL_APP_ENV'];
         $debug = $settings['LOCAL_APP_DEBUG'];
         Native::require(preg_match('/\A[a-z][a-z0-9_]*\z/D', $appEnv) === 1, 'Invalid APP_ENV for local HTTPS');
-        Native::require($ingress === null || $appEnv === 'local', 'Fight-enrolled startup requires APP_ENV=local; use an unenrolled checkout for private diagnostics');
         Native::require(in_array($debug, ['', '0', '1', 'true', 'false'], true), 'Invalid APP_DEBUG for local HTTPS');
         $binding = $path.'/var/account/verified-origin';
         $this->requireRecordedOrigin($binding, $origin);
@@ -69,12 +68,13 @@ final readonly class Startup
             '@INGRESS_PROBE@' => $probe === null ? '' : 'location = '.$probe.' { return 204; }',
             '@INGRESS_REQUEST@' => $ingress === null ? '' : 'if ($request !~ "^[^ ]+ /") { return 421; }',
             '@PORT@' => $ingress === null ? (string) $port : '443', '@ENV@' => $appEnv,
+            '@PRIVATE_DIAGNOSTICS@' => $ingress === null ? '' : 'location ~ ^/_(?:wdt|profiler)(?:/|$) { return 404; }',
             '@MAIL_GATE@' => $appEnv === 'dev' && $ingress === null ? '' : 'return 404;',
             '@DEBUG_PARAM@' => $debug === '' ? '' : 'fastcgi_param APP_DEBUG '.$debug.';',
         ]);
         Native::writePrivate($state.'/edge.conf', $config);
         $this->phase('pinned PHP and Nginx image preparation', ['build', '--pull', 'api', 'server'], imageBuild: true);
-        $storage = ['database', 'redis', 'mercure', 'mailpit'];
+        $storage = ['database', 'redis', 'mercure'];
         $this->phase('pinned private service images', ['pull', '--policy', 'missing', ...$storage]);
         $this->phase('private service readiness', ['up', '-d', '--no-build', '--pull', 'never', '--wait', '--wait-timeout', '120', ...$storage], $storage);
         $this->healthy($storage);
@@ -86,27 +86,23 @@ final readonly class Startup
         $this->prepare($state, 'npm lock install', ['client/package.json', 'client/package-lock.json'], 'client/node_modules/.package-lock.json',
             ['assets', 'sh', '-ec', 'node verify-pack.mjs && npm ci --cache ../var/cache/npm']);
         $this->phase('frontend build', ['run', '--rm', '--no-deps', '-T', 'assets', 'npm', 'run', 'build']);
-        $this->phase('account migrations (not account setup)',
-            ['run', '--rm', '--no-deps', '-T', 'cli', 'php', 'scripts/console.php', '--env=local', 'doctrine:migrations:migrate', '--no-interaction'],
-            hint: 'inspect the migration error above, then check status with ./bin/runtime docker compose run --rm --no-deps -T cli php scripts/console.php --env=local doctrine:migrations:status');
         $this->phase('FPM readiness', ['up', '-d', '--no-build', '--wait', '--wait-timeout', '120', 'api'], ['api']);
         $this->healthy(['api']);
-        if ($appEnv === 'local') {
-            $this->verifyConsoleOrigin($origin);
-        }
+        $this->verifyConsoleOrigin($origin, $appEnv);
+        $this->phase('account migrations (not account setup)',
+            ['exec', '-T', 'api', 'php', 'scripts/console.php', '--env='.$appEnv, 'doctrine:migrations:migrate', '--no-interaction'],
+            hint: 'inspect the migration error above, then check status with ./bin/console --env='.$appEnv.' doctrine:migrations:status');
         // Recreate the edge so its bind mount sees the new inode after the atomic configuration write.
         $this->phase('checkout edge startup', ['up', '-d', '--no-build', '--no-deps', '--force-recreate', 'server'], ['server']);
         if ($ingress !== null) {
             $this->startGateway($state, $docker, $ingress, $gateway, $origin, $probe);
         }
-        $this->verifyEdge($cert, $host, $port, $origin, $appEnv);
+        $this->verifyEdge($cert, $host, $port, $origin);
         $ingress?->recheck($this->checkout);
-        if ($appEnv === 'local') {
-            if (!Native::exists($binding)) {
-                Native::newFile($binding, $origin."\n");
-            }
-            $this->requireRecordedOrigin($binding, $origin);
+        if (!Native::exists($binding)) {
+            Native::newFile($binding, $origin."\n");
         }
+        $this->requireRecordedOrigin($binding, $origin);
         echo 'Compose ready: '.$project.' at '.$origin.($ingress === null ? ' (browser trust is explicit)' : '')."\n";
     }
 
@@ -274,12 +270,12 @@ final readonly class Startup
         }
     }
 
-    private function verifyConsoleOrigin(string $origin): void
+    private function verifyConsoleOrigin(string $origin, string $appEnv): void
     {
         echo "Startup phase: Console account origin configuration\n";
-        // Match bin/console's api service and documented local environment; keep Dotenv errors private.
+        // Match bin/console's api service and the web environment; keep Dotenv errors private.
         [$exit] = Native::process([...$this->command, 'exec', '-T', 'api', 'php',
-            'scripts/Runtime/check-console-origin.php', '--env=local', $origin], $this->checkout->path,
+            'scripts/Runtime/check-console-origin.php', '--env='.$appEnv, $origin], $this->checkout->path,
             $this->env, capture: true, timeout: 30);
         Native::require($exit !== 3, 'Symfony Console APP_ORIGIN must be '.$origin.'; check checkout Dotenv settings');
         Native::require($exit === 0, 'Cannot verify Symfony Console APP_ORIGIN; inspect the local Symfony Runtime and Dotenv configuration');
@@ -315,14 +311,14 @@ final readonly class Startup
         } while (true);
     }
 
-    private function verifyEdge(?string $cert, string $host, int $port, string $origin, string $appEnv): void
+    private function verifyEdge(?string $cert, string $host, int $port, string $origin): void
     {
         $path = $this->checkout->path;
         $curl = $this->curl($cert, $host, $port);
         $hint = $cert === null ? 'check Fight DNS, certificate and gateway readiness, then inspect the checkout logs'
             : 'inspect ./bin/runtime docker compose logs api server';
         echo "Startup phase: verified HTTPS application readiness\n";
-        $this->waitHttps($origin.($appEnv === 'local' ? '/api/v1/auth/csrf' : '/'), $curl, '200', $hint);
+        $this->waitHttps($origin.'/api/v1/auth/csrf', $curl, '200', $hint);
         foreach (['bootstrap.js', 'app.js', 'app.css'] as $asset) {
             try {
                 [$exit, $bytes] = Native::process([...$curl, $origin.'/dist/'.$asset], $path, capture: true, timeout: 4);

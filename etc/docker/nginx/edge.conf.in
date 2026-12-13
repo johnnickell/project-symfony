@@ -23,6 +23,7 @@ server {
     if ($http_host != "@AUTHORITY@") { return 421; }
     @INGRESS_REQUEST@
     @INGRESS_PROBE@
+    @PRIVATE_DIAGNOSTICS@
 
     location ^~ /dist/ { try_files $uri =404; }
     location = /.well-known/mercure {
@@ -36,7 +37,9 @@ server {
         @MAIL_GATE@
         if ($mail_browse = 0) { return 404; }
         limit_except GET { deny all; }
-        proxy_pass http://mailpit:8025/_mail/;
+        resolver 127.0.0.11 ipv6=off;
+        set $mailpit http://mailpit:8025;
+        proxy_pass $mailpit;
         proxy_http_version 1.1;
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header Connection $mail_connection;
@@ -67,6 +70,12 @@ server {
         fastcgi_param APP_ENV @ENV@;
         @DEBUG_PARAM@
         fastcgi_param APP_ORIGIN @ORIGIN@;
+        # The local edge uses only the checkout-owned Compose database.
+        fastcgi_param ACCOUNT_DATABASE_HOST database;
+        fastcgi_param ACCOUNT_DATABASE_PORT 3306;
+        fastcgi_param ACCOUNT_DATABASE_NAME symfony_account;
+        fastcgi_param ACCOUNT_DATABASE_USER symfony_app;
+        fastcgi_param ACCOUNT_DATABASE_PASSWORD_FILE /app/var/account/mysql-app;
         fastcgi_pass api:9000;
     }
 }

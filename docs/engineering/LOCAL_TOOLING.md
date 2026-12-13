@@ -214,8 +214,9 @@ preparation remain separate explicit operator operations.
 An enrolled primary uses `./bin/up`. Select an enrolled TASK worktree with
 `./bin/up --worktree /exact/path --task TASK-NNNNN`. Startup reads existing bindings with `local-domain status`,
 checks the exact native checkout and TASK, and uses the registered hostname and Checkout UUID unchanged.
-Ask the enrollment operator for a missing binding. Enrolled startup requires `APP_ENV=local`; use an unenrolled
-checkout for private `dev` diagnostics. `--build-only` does not start a gateway (an explicit `--task` still
+Ask the enrollment operator for a missing binding. Account readiness checks use the selected `APP_ENV` but do not
+require a particular environment name. Use an unenrolled checkout for private `dev` diagnostics. `--build-only`
+does not start a gateway (an explicit `--task` still
 checks the binding). Gate-only preparation never calls Fight ingress.
 
 For a fresh enrolled worktree, run the enrolled `up` before gate-only or other old-project preparation.

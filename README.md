@@ -51,7 +51,6 @@ and keys. See [local tooling](docs/engineering/LOCAL_TOOLING.md) for diagnosis a
 
 Both the web entrypoint and the bare Symfony Console use Symfony Runtime and Dotenv. For local Compose, copy
 `.env.example` to `.env` if it is missing; the example selects `APP_ENV=local` and is not loaded automatically.
-If an existing checkout still sets `APP_ENV=dev`, change it to `local` to use this repository’s account setup.
 Keep `.env` and optional `.env.local` checkout-local and secret-free. For example, set `APP_NAME="My Local Starter"`
 in `.env.local` to choose a local name. `APP_DEBUG` defaults to on outside `prod`.
 
@@ -63,21 +62,18 @@ settings in `.env` or in the shell, not `.env.local`. Compose gives the shell pr
 for interpolation. Put other Symfony overrides such as `APP_NAME` in `.env.local`. Keep passwords and keys in
 ignored storage as described in [local account setup](docs/engineering/LOCAL_ACCOUNT.md#prepare-the-account-services).
 
-Downstream applications can use the standard Symfony environments, including `APP_ENV=prod` and `APP_DEBUG=0`
-for production. The base application boots in `dev`, `test` and `prod` without this checkout’s MySQL, Mailpit,
-verified origin or account keys. If your runtime does not use dotenv files, set `APP_ENV` and `APP_DEBUG` in the
-process environment and set `APP_RUNTIME_OPTIONS='{"disable_dotenv":true}'`. Supply any secrets your application
-adds through its own runtime configuration. The local account API, bootstrap, delivery worker and account
-migration commands are not enabled outside `local`; the HTML workspace shell is not an active account backend.
-Configure account persistence, delivery and HTTP security for your application before exposing account routes.
-Do not use `local` as a deployment mode.
+The same login and account API are available in every Symfony environment, including `prod` with `APP_DEBUG=0`.
+Account requests require the configured exact HTTPS origin, private keys and, for persisted operations, a migrated
+account database. See [direct HTTPS configuration](docs/engineering/LOCAL_ACCOUNT.md#configure-direct-https).
+Fight ingress and Mailpit are optional local tools; neither is needed for login. If you do not use dotenv files,
+set `APP_ENV` and `APP_DEBUG` in the process environment and set `APP_RUNTIME_OPTIONS='{"disable_dotenv":true}'`.
+This is an application configuration contract, not a production deployment guide.
 
 For private web diagnostics, select `APP_ENV=dev` and `APP_DEBUG=1` for the web runtime, open `/`, and follow
 the Web Debug Toolbar link to the profiler. It keeps only timing and memory for a plain homepage visit, not
 request or response details, logs, SQL, commands, API traffic or other workspace routes. The toolbar and profiler
-routes are available only in `dev`, not in the `local` account environment. Use an unenrolled checkout's
-private loopback listener. Fight-enrolled startup requires `APP_ENV=local` and refuses `dev` before starting
-services. Flex records official recipe versions in `symfony.lock`; the starter
+routes are enabled only in `dev`. Use an unenrolled checkout's private loopback listener for these diagnostics;
+the enrolled edge blocks the profiler and toolbar paths. Flex records official recipe versions in `symfony.lock`; the starter
 keeps its existing PHP configuration, wrappers, API boundary and private MySQL/Mailpit rather than using
 recipe-generated bootstrap, Compose database or mail settings.
 
@@ -176,12 +172,12 @@ policies. A separate host-owned table can enable `search` on its `TablePolicy` a
 
 ### Private local services
 
-Only Nginx publishes a host port, bound to loopback. Nginx, PHP, assets, Mercure and Mailpit share the checkout's
+Only the unenrolled Nginx edge publishes a host port, bound to loopback. Nginx, PHP, assets, Mercure and optional Mailpit share the checkout's
 app network. PHP also joins the internal account network with MySQL and Redis; Nginx never joins it. Redis is
 opt-in, and account publication is disabled. Startup applies existing account migrations but does not create a user or send mail.
 See [local account setup](docs/engineering/LOCAL_ACCOUNT.md) for explicit migration, administration and mail capture.
 
-### Local account API
+### Account API
 
 Export the private OpenAPI 3.1 document from the prepared checkout:
 
@@ -244,8 +240,8 @@ write one synthetic email address to
 `var/account/first-admin` with mode `0600`. From this checkout run
 `./bin/console --env=local app:account:bootstrap --confirm --no-interaction`. The CLI reserves that exact canonical
 address for this database, installs the scoped managed roles and permissions, and verifies the saved invitation,
-assignment and corresponding audit records. It never sets a password or sends the invitation itself. Run the
-[optional scheduler](docs/engineering/LOCAL_ACCOUNT.md#schedule-local-email-recovery) or the
+assignment and corresponding audit records. It never sets a password or sends the invitation itself. Start the
+private Mailpit service if you want to capture the synthetic invitation, then run the [optional scheduler](docs/engineering/LOCAL_ACCOUNT.md#schedule-local-email-recovery) or the
 [one-shot delivery command](docs/engineering/LOCAL_ACCOUNT.md#stop-the-worker-or-run-a-manual-batch) with the verified origin.
 
 If bootstrap is interrupted, keep the same configured address and rerun the command to reconcile committed work.
