@@ -16,6 +16,7 @@ Read [CONVENTIONS.md](../CONVENTIONS.md) and the actual TASK before execution.
 | 2 | [TASK-00030 — Complete the Symfony HTTP adapter conventions](00030-TASK.md) | [TICKET-00022 — Make Symfony HTTP contracts explicit without changing the wire](../tickets/00022-TICKET.md) | ready-for-agent | —; execution authorization missing | — |
 | 3 | [TASK-00031 — Move the TASK Board to planning/tasks and adopt the Agent OS layout](00031-TASK.md) | — | ready-for-agent | —; execution authorization missing | — |
 | 4 | [TASK-00004 — Upgrade HttpFoundation and Enforce the Patched Baseline](00004-TASK.md) | [TICKET-00013 — Require a Patched Compatible HttpFoundation Baseline](../tickets/00013-TICKET.md) | done | — | https://github.com/johnnickell/project-symfony/pull/21 |
+| 4 | [TASK-00035 — Keep Symfony run evidence in its owning workspace](00035-TASK.md) | — | ready-for-agent | [TASK-00032 — Allow guarded Symfony finish outside the shared API mount](00032-TASK.md); execution authorization missing; unfinished TASK-00032 | — |
 | 5 | [TASK-00005 — Prepare the Compose PHP Service for Reusable Verification](00005-TASK.md) | [T-00010 — Establish Reusable Local and Hosted Verification](../tickets/00010-TICKET.md) | done | — | https://github.com/johnnickell/project-symfony/pull/22 |
 | 6 | [TASK-00006 — Run One Reusable Local and Hosted Gate with Durable Unit Coverage](00006-TASK.md) | [T-00010 — Establish Reusable Local and Hosted Verification](../tickets/00010-TICKET.md) | done | [TASK-00005 — Prepare the Compose PHP Service for Reusable Verification](00005-TASK.md) | https://github.com/johnnickell/project-symfony/pull/23 |
 | 7 | [TASK-00007 — Align Homepage Presentation and Owned PHP Conventions](00007-TASK.md) | [T-00011 — Align Owned PHP and Homepage Presentation](../tickets/00011-TICKET.md) | done | — | https://github.com/johnnickell/project-symfony/pull/25 |
@@ -41,6 +42,7 @@ Read [CONVENTIONS.md](../CONVENTIONS.md) and the actual TASK before execution.
 | — | [TASK-00027 — Use Fight's enrolled hostname for Symfony startup](00027-TASK.md) | — | ready-for-agent | —; execution authorization missing | — |
 | — | [TASK-00033 — Verify enrolled Symfony primary startup with disposable state](00033-TASK.md) | — | ready-for-agent | [TASK-00027 — Use Fight's enrolled hostname for Symfony startup](00027-TASK.md), [TASK-00032 — Allow guarded Symfony finish outside the shared API mount](00032-TASK.md); execution authorization missing; unfinished TASK-00027; unfinished TASK-00032 | — |
 | — | [TASK-00034 — Restore a durable Docker Compose name for the main Symfony checkout](00034-TASK.md) | — | ready-for-agent | —; execution authorization missing | — |
+| — | [TASK-00036 — Retire the Symfony file backlog at hosted activation](00036-TASK.md) | — | needs-info | [TASK-00032 — Allow guarded Symfony finish outside the shared API mount](00032-TASK.md); execution authorization missing; unfinished TASK-00032 | — |
 <!-- /planning:records -->
 
 TASK-00001 completed the bootstrap and [verified cutover](00001-TASK.md#cutover-and-closeout). General routing now
