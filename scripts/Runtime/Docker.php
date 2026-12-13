@@ -51,7 +51,7 @@ final readonly class Docker
         throw new RuntimeException('Docker container inventory changed repeatedly; retry after concurrent jobs finish');
     }
 
-    public function guard(): array
+    public function guard(array $volumeNames = []): array
     {
         $containers = $this->inventory();
         $owned = [];
@@ -71,8 +71,15 @@ final readonly class Docker
         }
         foreach (['volumes', 'networks'] as $kind) {
             $ids = $this->ids($kind);
-            if ($kind === 'volumes' && !in_array($this->checkout->project.'_account-database', $ids, true)) {
-                Native::require(!$this->accountDatabaseExists($this->checkout->project), 'Unknown/foreign project database volume; retain it');
+            if ($kind === 'volumes') {
+                $unqualified = array_diff([...$volumeNames, $this->checkout->project.'_account-database'], $ids);
+                if ($unqualified !== []) {
+                    // Compose can reuse an exact name even when its project label differs or is missing.
+                    $present = Native::lines(Native::run(['docker', 'volume', 'ls', '--format', '{{.Name}}'],
+                        $this->checkout->main, capture: true));
+                    $foreign = array_intersect($unqualified, $present);
+                    Native::require($foreign === [], 'Unknown/foreign project volume; retain it: '.implode(', ', $foreign));
+                }
             }
             foreach ($ids as $id) {
                 $value = Native::query(['docker', substr($kind, 0, -1), 'inspect', $id], $this->checkout->main)[0];

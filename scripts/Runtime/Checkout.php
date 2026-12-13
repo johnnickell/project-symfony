@@ -174,6 +174,7 @@ final readonly class Checkout
                 $override[] = '    '.$key.': '.Native::json($setting);
             }
         }
+        $volumeNames = [];
         foreach (['volumes', 'networks'] as $group) {
             if (empty($model[$group])) {
                 continue;
@@ -181,11 +182,16 @@ final readonly class Checkout
             $override[] = $group.':';
             foreach ($model[$group] as $name => $value) {
                 Native::require(empty($value['external']), 'Shared external resources require a separate operator');
+                $resourceName = $this->project.'_'.$name;
+                if ($group === 'volumes') {
+                    $volumeNames[] = $resourceName;
+                }
                 $override[] = '  '.$name.':';
-                $override[] = '    name: '.Native::json($this->project.'_'.$name);
+                $override[] = '    name: '.Native::json($resourceName);
                 $override[] = '    labels: '.Native::json($labels);
             }
         }
+        $containers = $docker->guard($volumeNames);
         $record = Native::json([...$this->entry, 'project' => $this->project])."\n";
         if (!Native::exists($locator)) {
             Native::newFile($locator, $record);
@@ -199,7 +205,7 @@ final readonly class Checkout
             Native::writePrivate($file, $rendered);
         }
 
-        return [[...$command, '--file', $file], $env, $model];
+        return [[...$command, '--file', $file], $env, $model, $containers];
     }
 
     public function commonGit(): string
