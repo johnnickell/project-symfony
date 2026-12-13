@@ -40,7 +40,7 @@ Read [CONVENTIONS.md](../CONVENTIONS.md) and the actual TASK before execution.
 | — | [TASK-00025 — Keep Symfony account navigation in one React document](00025-TASK.md) | — | ready-for-agent | [TASK-00029 — Refactor Symfony HTTP, console, mail and persistence adapters](00029-TASK.md); execution authorization missing | — |
 | — | [TASK-00027 — Use Fight's enrolled hostname for Symfony startup](00027-TASK.md) | — | ready-for-agent | —; execution authorization missing | — |
 | — | [TASK-00033 — Verify enrolled Symfony primary startup with disposable state](00033-TASK.md) | — | ready-for-agent | [TASK-00027 — Use Fight's enrolled hostname for Symfony startup](00027-TASK.md), [TASK-00032 — Allow guarded Symfony finish outside the shared API mount](00032-TASK.md); execution authorization missing; unfinished TASK-00027; unfinished TASK-00032 | — |
-| — | [TASK-00034 — Restore a durable Docker Compose name for the main Symfony checkout](00034-TASK.md) | — | ready-for-human | — | — |
+| — | [TASK-00034 — Restore a durable Docker Compose name for the main Symfony checkout](00034-TASK.md) | — | done | — | https://github.com/johnnickell/project-symfony/pull/73 |
 <!-- /planning:records -->
 
 TASK-00001 completed the bootstrap and [verified cutover](00001-TASK.md#cutover-and-closeout). General routing now
