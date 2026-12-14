@@ -10,30 +10,34 @@ guarded source removal. Finish uses `wt hook show --format=json` to qualify effe
 
 ## Select the checkout
 
-`bin/up` and `bin/down` without a selector always operate on the canonical main checkout. From an isolated
-registered worktree, explicitly select it for lifecycle commands. Tooling, Composer and focused wrappers inside
+Bare `bin/up` works only from the canonical primary checkout. Bare `bin/down` still selects primary from
+any checkout. From an isolated registered worktree, pass the exact path to both commands.
+Tooling, Composer and focused wrappers inside
 that worktree select it automatically. The wrapper selects its Compose files. `COMPOSE_PROJECT_NAME` is an
 optional explicit resource-name override, not a checkout selector; use it consistently for all wrappers.
+Enrolled worktrees do not accept this override at browser startup.
 
 ```sh
 ./bin/up                                      # Main stack
 ./bin/down                                    # Main down, data and keys retained
-./bin/up --worktree /absolute/registered/path  # One isolated stack
-./bin/up --worktree /absolute/registered/path --logs  # Follow after readiness
+./bin/up --worktree /absolute/registered/path  # Unenrolled worktree
+./bin/up --worktree /absolute/registered/path --task TASK-NNNNN  # Enrolled worktree; use its TASK
+./bin/up --worktree /absolute/registered/path --logs  # Follow after readiness (add --task if enrolled)
 ./bin/down --worktree /absolute/registered/path  # Worktree down, data and keys retained
 ```
 
 Git registrations resolve paths, branches and unambiguous short names. Main defaults to `project-symfony`,
-regardless of branch or directory name. A linked worktree keeps `symfony-` plus the first 12 lowercase hex
-characters of SHA-256 of its canonical absolute path. Set `HTTPS_PORT` explicitly for simultaneous checkouts.
-Inspect the actual loopback port with `./bin/runtime docker compose ps`. See [local account setup](LOCAL_ACCOUNT.md)
-for pinned dependencies, migration, private services and explicit trust. Startup never imports data, DNS or
-trust from main.
+regardless of branch or directory name. An unenrolled linked worktree uses `symfony-` plus the first 12 lowercase
+hex characters of SHA-256 of its canonical absolute path. A new enrolled linked runtime uses Fight's `fight-wt-…`
+Compose identity instead. Later wrappers select that project from its native locator, including ordinary down
+after a binding is removed. Set `HTTPS_PORT` explicitly for simultaneous unenrolled checkouts. Inspect the actual
+loopback port with `./bin/runtime docker compose ps`. See [local account setup](LOCAL_ACCOUNT.md) for pinned
+dependencies, migration, private services and explicit trust. Startup never imports data, DNS or trust from main.
 
 From the selected isolated checkout prepare dependencies/runtime with:
 
 ```sh
-./bin/prepare
+./bin/prepare --gate-only
 ./bin/build
 ./bin/build --force                           # Deliberate fresh application gate
 ./bin/exec php --version
@@ -69,9 +73,10 @@ for unknown or foreign ownership is a reason to stop, not to bypass the wrapper.
 
 Switch only after explicitly reconciling the two projects' data, keys and origin binding. Keep both sets of
 state intact until you know which data you need; do not delete a volume, key or binding to get past a refusal.
-The default hostname changes to `project-symfony.localhost`. After a deliberate switch, use the exact HTTPS
-origin printed by startup and [verify the certificate and browser trust](LOCAL_ACCOUNT.md#check-readiness-before-using-any-credentials)
-for that hostname before using credentials. Trust in the old leaf and links for the old origin do not transfer.
+For unenrolled main, the default hostname changes to `project-symfony.localhost`. Enrolled main keeps its Fight
+hostname. After a deliberate switch, use the exact HTTPS origin printed by startup and
+[verify the certificate and browser trust](LOCAL_ACCOUNT.md#check-readiness-before-using-any-credentials) before
+using credentials. Trust in the old leaf and links for the old origin do not transfer to a different hostname.
 
 ## Two caches with different lifetimes
 
@@ -179,6 +184,74 @@ existing runtime locator retains the original identity until the final config cl
 owned config directory remains, finish can remove it without inferring or touching a Git ref. A repeat after
 complete retirement is harmless. Main, QA refs, fixtures and ordinary down do not use this delivery exception.
 
+## Exact-revision application verification checkouts
+
+Use a separate, explicitly authorized disposable checkout for unpublished application verification. Before
+allocating it, verify the requested commit, that the new path and ref are unused, and that no old runtime or
+locator exists for the path. Inspect effective Git checkout hooks (including `core.hooksPath`), target wrappers,
+Compose inputs and Worktrunk removal hooks. Use only trusted revisions and hooks; never bypass them. Keep proof,
+logs and anything worth keeping outside the fixture. Never use main data, keys or shared stores.
+
+From canonical main, substitute the approved lowercase `task-NNNNN` and full commit OID:
+
+```sh
+root=$(git rev-parse --show-toplevel)
+ref="qa/$task/$oid"
+fixture="$root/.runs/worktrees/qa-$task-$oid"
+test "$(git rev-parse --verify "$oid^{commit}")" = "$oid" &&
+  git check-ignore -q -- "$fixture" &&
+  git worktree add -b "$ref" "$fixture" "$oid"
+git -C "$fixture" status --short --branch
+git -C "$fixture" rev-parse HEAD
+```
+
+Stop on a partial or mismatched allocation. Use this exact path, with fixture-local synthetic settings and
+no Compose project override. Do not set an upstream or publish the QA ref. For an enrolled test, qualify the
+supplier's explicit enrollment and the exact project's DNS, TLS and route prerequisites **before** starting.
+With those prerequisites and its local account settings ready, run the fixture's own
+`./bin/up --worktree "$fixture" --task TASK-NNNNN` (substitute the actual TASK). Do this before gate-only
+preparation; never switch its Compose identity or use a custom overlay.
+
+After collecting evidence, leave the fixture and stop its consumers. For an enrolled fixture, use the exact
+fixture's `bin/down --worktree "$fixture"` and verify its route is down. While it is still registered, follow
+Fight's `docs/engineering/LOCAL_DOMAINS.md#retire-a-worktree-binding`: review and apply an exact `bin/local-domain
+plan --remove --project-root "$root" --worktree "$fixture"` plan from the supplier, then verify absence with
+`bin/local-domain status`. Retire only that fixture's owned routing/certificate material through the supplier's
+scoped procedures; leave the shared leaf and peer routes in place. Keep the same supplier configured for closeout.
+
+From canonical main **if it has `finish-qa`**, or a separately verified, surviving registered
+`feature/task-NNNNN-*` checkout for the same TASK that contains the command, run:
+
+```sh
+./bin/runtime finish-qa --worktree "$fixture" --oid "$oid"
+```
+
+Before publication, the authorized exact candidate checkout can be that surviving runner. Check its revision,
+clean source and effective hooks, and do not run from inside the fixture or switch the primary to obtain the
+command. If neither safe runner is available, do not allocate the fixture. The tested revision need not contain
+`finish-qa`, but its runtime and hooks must qualify under the surviving runner.
+
+This command consents to discard the exact fixture's owned containers, networks, image tags and named volumes,
+not the builder cache, shared services or the primary. It applies the same owned Docker teardown and native
+source guards as delivery finish, without requiring publication. Only the exact audited Docker-down hook or absent
+removal hooks qualify. A missing runtime locator is acceptable only if the scoped runtime and state are absent;
+never recreate a locator or point at an alternate project to override a hold. The command verifies binding absence
+read-only; it does not retire a binding, unload DNS, or change trust.
+
+Keep the fixture clean. The command treats only `.env`, `.env.local`, generated `config/reference.php`, the
+`vendor/`, `client/node_modules/`, `public/dist/`, `.phpunit.cache/`, `var/cache/`, `var/log/` and
+`var/reports/coverage/` output trees, and the individually named startup keys, TLS files, verified origin and
+startup-generated files under `var/account/` and `var/local-runtime/` as disposable. Never put private data or
+verification evidence there. Other untracked or ignored files, changed tracked bytes, unknown ownership,
+active consumers and protected paths hold source. Do not write to or restart the fixture during closeout.
+
+Docker retirement can complete before a later source hold. A native removal refusal can leave some files gone;
+inspect before retrying only the same absolute path and OID. Do not reconstruct source or the locator to force
+progress. The exact locator remains until final Git/config closeout. If the locator is lost but its state directory
+remains, the runtime owner must reconcile that exact unlocated state before retrying. Successful closeout and a
+repeat leave the exact QA ref at the requested OID, with no source, registration, runtime or generated config.
+Check these separately; never use delivery `finish` or runtime-free removal as a substitute.
+
 ## Runtime-free qualification fixtures
 
 An owning qualification caller can pass `runtime_free_fixture=True` to
@@ -191,24 +264,11 @@ application or QA environments use the Docker-first path above.
 
 ## Local QA and shared HTTPS
 
-For a browser check, use the checkout-owned HTTPS origin printed by startup, with its verified certificate.
-An optional shared preview is separate and is not an account origin. To prepare it, use a Fight Agent OS
-supplier checkout that supports framework previews.
-
-```sh
-./bin/ingress certificate --certificate-action setup --supplier "$supplier"
-./bin/ingress preview --supplier "$supplier"
-```
-
-Operate the shared supplier separately. In Herd mode, render the owned include after certificate setup
-and before preview. For a single framework, use `./bin/ingress herd-config --supplier "$supplier"`.
-For multiple frameworks, render all consumers together using the supplier's documented command.
-Inspect, install, syntax-check and reload the owned Herd include explicitly. See
-`docs/engineering/RESOURCE_LIFECYCLE.md` in Fight Agent OS for details.
-
-The framework owns its HTTP service and readiness. Stop this checkout and its gateway together using
-`./bin/down --worktree "$PWD"`. Remove its preview leaf explicitly with
-`./bin/ingress certificate --certificate-action remove --supplier "$supplier"` after teardown.
+For a browser check, use the exact HTTPS origin printed by startup and keep certificate checks enabled.
+For an enrolled checkout, follow the supplier's `docs/engineering/LOCAL_INGRESS.md` for scoped DNS, leaf and
+front-door prerequisites before starting. A loaded gateway route alone does not verify the Symfony account origin. Stop the
+selected worktree with `./bin/down --worktree "$PWD"`; follow the supplier's retirement procedure for its binding
+and any certificates or front-door changes. Do not remove another checkout's routes or a shared leaf.
 
 ## Maintainer ownership
 
@@ -243,11 +303,29 @@ Enroll this app's chosen `local.{domain}` explicitly using the supplier's
 starter does not choose a public domain for its users. DNS, trust and project leaf
 preparation remain separate explicit operator operations.
 
-When explicitly requested with `bin/up --worktree /exact/path --task TASK-NNNNN`, an enrolled developer can
-also update the shared registry and preview. This option applies to build-only preparation without starting a
-preview. Ordinary local HTTPS startup does not touch the supplier. Missing supplier, certificate or routing
-prerequisites for a requested preview fail clearly. There is no fallback origin, silent CA enrollment, shared
-service restart or database import.
+An enrolled primary uses `./bin/up`. Select an enrolled TASK worktree with
+`./bin/up --worktree /exact/path --task TASK-NNNNN`. Startup reads existing bindings with `local-domain status`,
+checks the exact native checkout and TASK, and uses the registered hostname and Checkout UUID unchanged.
+Ask the enrollment operator for a missing binding. Account readiness checks use the selected `APP_ENV` but do not
+require a particular environment name. Enrolled startup pins web debug off, even if it is enabled in `.env`
+or the shell. The web entrypoint uses the ordinary application composition for routed `dev` and `test` settings,
+without loading private diagnostics or test fixtures. Use an unenrolled loopback checkout for private `dev`
+diagnostics. `--build-only` does not start a gateway (an explicit `--task` still
+checks the binding). Gate-only preparation never calls Fight ingress.
+
+For a fresh enrolled worktree, run the enrolled `up` before gate-only or other old-project preparation.
+If an earlier project or its state already exists, stop and ask its runtime owner to reconcile it separately.
+Do not rename or adopt it, clear the locator to force a second runtime, or discard volumes to make startup pass.
+Primary and unenrolled Compose identities do not change. The linked Compose identity is not the DNS hostname.
+
+The Symfony `https` gateway uses the existing Fight project base/wildcard leaf on `fight-local-ingress`, then
+proxies to the selected checkout's `server` on its own `app-network:8080`. Neither service publishes a host
+port in enrolled mode. Symfony skips generic preview; use the native gateway rather than tweaking preview
+ports or supplying a custom Compose file. Startup confirms the new route by reaching this exact backend over
+verified HTTPS before checking the account API and assets. Missing or changed bindings, unavailable supplier,
+invalid TLS or a bad route prevent readiness; there is no `.localhost` fallback. An interrupted start can leave
+partial services. Inspect the selected runtime with `./bin/runtime docker ps`, and use the exact checkout's
+normal `down` if it must be stopped. Startup does not change trust, DNS or the shared supplier, or move existing volumes.
 
 `bin/ingress` can use the same discovery pointer when `--supplier` is omitted.
 The supplier's local-domain preview/remove operation retires bindings explicitly

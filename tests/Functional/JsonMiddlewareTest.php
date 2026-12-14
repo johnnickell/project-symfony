@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
+use App\Adapter\Http\Middleware\AccountWebKernel;
+use App\Adapter\Kernel;
 use Fight\Common\Adapter\Middleware\Symfony\JsonRequestMiddleware;
 use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\TestCase;
@@ -16,14 +18,12 @@ use Symfony\Component\HttpFoundation\Request;
 final class JsonMiddlewareTest extends TestCase
 {
     /**
-     * Tests JSON middleware composition and JSend output
+     * Tests JSON middleware and JSend output with an isolated fixture route
      */
-    public function testTheFrontControllerComposesJsonMiddlewareAndReturnsANativeJSendResponse(): void
+    public function testTheWebMiddlewareReturnsANativeJSendResponse(): void
     {
-        $factory = require dirname(__DIR__, 2).'/public/index.php';
-        self::assertIsCallable($factory);
-
-        $kernel = $factory(['APP_ENV' => 'test', 'APP_DEBUG' => true]);
+        $testKernel = new Kernel('test', true);
+        $kernel = new AccountWebKernel($testKernel);
         self::assertInstanceOf(JsonRequestMiddleware::class, $kernel);
 
         $request = Request::create(
@@ -46,6 +46,8 @@ final class JsonMiddlewareTest extends TestCase
             if (isset($response)) {
                 $kernel->terminate($request, $response);
             }
+
+            $testKernel->shutdown();
         }
     }
 }

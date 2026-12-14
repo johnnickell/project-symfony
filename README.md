@@ -22,9 +22,13 @@ if [ ! -e .env ]; then cp -n .env.example .env; fi
 ./bin/build
 ```
 
-Open the exact `https://<project>.localhost:<port>` printed by `./bin/prepare` after you explicitly trust that
-checkout's certificate. The default port is `18083`; choose a different `HTTPS_PORT` in each concurrent checkout.
-[Local account setup](docs/engineering/LOCAL_ACCOUNT.md) covers trust, readiness and safe restart.
+Open only the HTTPS origin printed after startup verifies readiness. An unenrolled checkout uses
+`https://<project>.localhost:<port>` with a checkout-owned certificate. An enrolled checkout uses Fight's
+registered origin through a Symfony-owned gateway on the existing Fight ingress bridge. For an enrolled TASK
+worktree, replace `./bin/prepare` above with `./bin/up --worktree "$PWD" --task TASK-NNNNN` (using the actual
+TASK ID), then run `./bin/doctor`. Start the enrolled runtime before gate-only preparation in a fresh worktree;
+startup will not rename or migrate an older project. The default loopback port is `18083`; choose a different
+`HTTPS_PORT` for each concurrent unenrolled checkout. [Local account setup](docs/engineering/LOCAL_ACCOUNT.md) covers trust, readiness and safe restart.
 `./bin/build` is the noninteractive completion gate used by GitHub Actions. `planning/CONVENTIONS.md` defines the planning structure,
 `planning/README.md` names the local planning authority, while `planning/tickets/BOARD.md` gives the current
 human decision and TASK execution order. New work follows EPIC → TICKET → TASK; preserved legacy records retain
@@ -39,41 +43,38 @@ startup, inspection or shutdown. The first invocation downloads the CLI; Compose
 still run in containers. Build, planning and the separate `bin/ingress` command still require Python 3.9+. On native Linux, select your non-root `APP_UID` and `APP_GID` as described in
 [Build guidance](docs/engineering/BUILD.md#preparation-and-isolation). `./bin/prepare` starts its own checkout
 and runs `./bin/doctor`; `./bin/prepare --gate-only` prepares PHP and locked Composer dependencies without
-starting the local browser stack. Bare `./bin/up` and `./bin/down` target main. In a registered worktree use
-`./bin/up --worktree "$PWD"` and `./bin/down --worktree "$PWD"`. Ordinary shutdown preserves all named volumes
-and keys. Main defaults to `project-symfony`; registered worktrees keep their path-derived names. If you
-previously used a hashed main project, [inspect both projects before switching names](docs/engineering/LOCAL_TOOLING.md#adopt-the-main-project-name).
+starting the local browser stack. Bare `./bin/up` works only from main; bare `./bin/down` still targets main.
+In a registered worktree, always pass `--worktree "$PWD"` to `up` and `down`. Ordinary shutdown preserves all
+named volumes and keys. Main defaults to `project-symfony`; unenrolled worktrees keep their path-derived names.
+If you previously used a hashed main project, [inspect both projects before switching names](docs/engineering/LOCAL_TOOLING.md#adopt-the-main-project-name).
 
 ### Environment and local diagnostics
 
 Both the web entrypoint and the bare Symfony Console use Symfony Runtime and Dotenv. For local Compose, copy
 `.env.example` to `.env` if it is missing; the example selects `APP_ENV=local` and is not loaded automatically.
-If an existing checkout still sets `APP_ENV=dev`, change it to `local` to use this repository’s account setup.
 Keep `.env` and optional `.env.local` checkout-local and secret-free. For example, set `APP_NAME="My Local Starter"`
-in `.env.local` to choose a local name. `APP_DEBUG` defaults to on outside `prod`.
+in `.env.local` to choose a local name.
 
 Symfony uses process or server settings first, then dotenv values. For `APP_ENV=local`, it loads `.env` and
 then the optional `.env.local`; it does not load `.env.local.local`. For other environments, it loads `.env`,
 then `.env.local` (except in `test`), then `.env.<environment>` and `.env.<environment>.local` when present.
-The TLS edge passes the selected `APP_ENV`, optional `APP_DEBUG` and exact origin to PHP-FPM. Choose those web
-settings in `.env` or in the shell, not `.env.local`. Compose gives the shell priority over this checkout's `.env`
+The local HTTPS edge passes the selected `APP_ENV` and exact origin to PHP-FPM. Choose the environment in
+`.env` or in the shell, not `.env.local`. Compose gives the shell priority over this checkout's `.env`
 for interpolation. Put other Symfony overrides such as `APP_NAME` in `.env.local`. Keep passwords and keys in
 ignored storage as described in [local account setup](docs/engineering/LOCAL_ACCOUNT.md#prepare-the-account-services).
 
-Downstream applications can use the standard Symfony environments, including `APP_ENV=prod` and `APP_DEBUG=0`
-for production. The base application boots in `dev`, `test` and `prod` without this checkout’s MySQL, Mailpit,
-verified origin or account keys. If your runtime does not use dotenv files, set `APP_ENV` and `APP_DEBUG` in the
-process environment and set `APP_RUNTIME_OPTIONS='{"disable_dotenv":true}'`. Supply any secrets your application
-adds through its own runtime configuration. The local account API, bootstrap, delivery worker and account
-migration commands are not enabled outside `local`; the HTML workspace shell is not an active account backend.
-Configure account persistence, delivery and HTTP security for your application before exposing account routes.
-Do not use `local` as a deployment mode.
+The same login and account API are available in every Symfony environment, including `prod` with `APP_DEBUG=0`.
+Account requests require the configured exact HTTPS origin, private keys and, for persisted operations, a migrated
+account database. See [direct HTTPS configuration](docs/engineering/LOCAL_ACCOUNT.md#configure-direct-https).
+Fight ingress and Mailpit are optional local tools; neither is needed for login. If you do not use dotenv files,
+set `APP_ENV` in the process environment and set `APP_RUNTIME_OPTIONS='{"disable_dotenv":true}'`.
+This is an application configuration contract, not a production deployment guide.
 
-For private web diagnostics, select `APP_ENV=dev` and `APP_DEBUG=1` for the web runtime, open `/`, and follow
-the Web Debug Toolbar link to the profiler. It keeps only timing and memory for a plain homepage visit, not
-request or response details, logs, SQL, commands, API traffic or other workspace routes. The toolbar and profiler
-routes are available only in `dev`, not in the `local` account environment. Use a private listener, never a public
-one. Flex records official recipe versions in `symfony.lock`; the starter
+For private web diagnostics, start an unenrolled checkout with `APP_ENV=dev` and `APP_DEBUG=1`, open `/`, and
+follow the Web Debug Toolbar link to the profiler. It keeps only timing and memory for a plain homepage visit,
+not request or response details, logs, SQL, commands, API traffic or other workspace routes. Outside that
+private loopback mode, web debug is off; even `dev` or `test` dotenv selection does not load the profiler or
+fixture routes. Flex records official recipe versions in `symfony.lock`; the starter
 keeps its existing PHP configuration, wrappers, API boundary and private MySQL/Mailpit rather than using
 recipe-generated bootstrap, Compose database or mail settings.
 
@@ -86,9 +87,9 @@ This retains the fixes for CVE-2026-109618 and CVE-2026-109619. The separate
 fixes every session-related issue. The FPM image includes this INI and Compose mounts the checkout's copy.
 
 From the intended checkout root, use `./bin/runtime docker compose config` and `./bin/runtime docker compose ps -a`
-to verify the project and source mounts before rebuilding. An explicit `COMPOSE_PROJECT_NAME` changes the
-resource name, not the selected checkout. If ownership checks refuse
-startup, do not bypass them or stop another checkout’s services.
+to verify the project and source mounts before rebuilding. New enrolled linked runtimes use Fight's linked
+project identity, not a name override. Elsewhere an explicit `COMPOSE_PROJECT_NAME` changes the resource name,
+not the selected checkout. If ownership checks refuse startup, do not bypass them or stop another checkout’s services.
 
 For main, run from the main checkout:
 
@@ -99,7 +100,8 @@ For main, run from the main checkout:
 For a registered worktree, run from that worktree:
 
 ```sh
-./bin/up --worktree "$PWD"
+./bin/up --worktree "$PWD"                      # Unenrolled
+./bin/up --worktree "$PWD" --task TASK-NNNNN     # Enrolled; use the actual TASK ID
 ```
 
 `up` pulls the pinned bases, builds the images and recreates changed services. It does not require `down` first.
@@ -170,12 +172,12 @@ policies. A separate host-owned table can enable `search` on its `TablePolicy` a
 
 ### Private local services
 
-Only Nginx publishes a host port, bound to loopback. Nginx, PHP, assets, Mercure and Mailpit share the checkout's
+Only the unenrolled Nginx edge publishes a host port, bound to loopback. Nginx, PHP, assets, Mercure and optional Mailpit share the checkout's
 app network. PHP also joins the internal account network with MySQL and Redis; Nginx never joins it. Redis is
 opt-in, and account publication is disabled. Startup applies existing account migrations but does not create a user or send mail.
 See [local account setup](docs/engineering/LOCAL_ACCOUNT.md) for explicit migration, administration and mail capture.
 
-### Local account API
+### Account API
 
 Export the private OpenAPI 3.1 document from the prepared checkout:
 
@@ -189,8 +191,8 @@ The export uses Symfony’s `local` route collection for methods and paths, the 
 inputs, the Responders’ attributes for responses, and the installed AccessControl schema carriers for reused types. It is not served over
 HTTP. The public `GET /api/v1/validations/{formName}` route returns only the five packed forms’ shape rules.
 
-In `local` only, Symfony serves the login, activation, password reset and password-change API, along
-with CSRF bootstrap, `GET /api/v1/me`, session refresh and logout. Separately authorized users can list or revoke
+With the required account configuration, Symfony serves login, activation, password reset and password change,
+along with CSRF bootstrap, `GET /api/v1/me`, session refresh and logout. Separately authorized users can list or revoke
 sessions and inspect, retry, resend or correct persisted invitation work. Recovery does not issue a new account
 or send mail directly; refetch status and use the local worker. Issuing an invitation requires `INVITE_USERS`.
 Elevated invitations also require `ASSIGN_SUPER_ADMIN` and explicit confirmation. A 201 confirms the account,
@@ -213,8 +215,10 @@ cannot be removed. A separate permission admits confirmed grants and revocations
 one permission at a time; only eligible permissions can be added. Read current membership after changes;
 these actions do not return a membership snapshot.
 
-Symfony rejects forwarded scheme/host headers on account requests; setting `APP_ORIGIN` alone does not make
-an HTTP proxy connection trustworthy. One stateless Symfony firewall verifies the access credential and
+The enrolled Fight route discards untrusted forwarding headers without rejecting the whole request for that
+reason alone. The private checkout edge sets the HTTPS context itself. Outside Fight, account admission still
+rejects untrusted forwarding headers that reach Symfony; `APP_ORIGIN` does not make them trustworthy. One
+stateless Symfony firewall verifies the access credential and
 resolves the current User, session and permissions before the protected Action runs. Tokens expire after 15 minutes;
 rotating the server-only signing key invalidates earlier access tokens without revoking refresh sessions. Approved
 no-bearer methods use their own origin, cookie and CSRF checks as applicable. Refresh rejects an Authorization header.
@@ -238,8 +242,8 @@ write one synthetic email address to
 `var/account/first-admin` with mode `0600`. From this checkout run
 `./bin/console --env=local app:account:bootstrap --confirm --no-interaction`. The CLI reserves that exact canonical
 address for this database, installs the scoped managed roles and permissions, and verifies the saved invitation,
-assignment and corresponding audit records. It never sets a password or sends the invitation itself. Run the
-[optional scheduler](docs/engineering/LOCAL_ACCOUNT.md#schedule-local-email-recovery) or the
+assignment and corresponding audit records. It never sets a password or sends the invitation itself. Start the
+private Mailpit service if you want to capture the synthetic invitation, then run the [optional scheduler](docs/engineering/LOCAL_ACCOUNT.md#schedule-local-email-recovery) or the
 [one-shot delivery command](docs/engineering/LOCAL_ACCOUNT.md#stop-the-worker-or-run-a-manual-batch) with the verified origin.
 
 If bootstrap is interrupted, keep the same configured address and rerun the command to reconcile committed work.

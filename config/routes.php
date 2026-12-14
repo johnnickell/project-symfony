@@ -11,6 +11,7 @@ use App\Adapter\Http\Action\Web\WorkspaceShellAction;
 return static function (RoutingConfigurator $routes): void {
     $routes->import(HomeAction::class, 'attribute');
     $routes->import(WorkspaceShellAction::class, 'attribute');
+    $routes->import('../src/Adapter/Http/Action/Api/', 'attribute');
 
     if ($routes->env() === 'test') {
         $routes->import('../tests/Fixture/Http/routes.php');
@@ -29,9 +30,5 @@ return static function (RoutingConfigurator $routes): void {
         $profiler->add('_profiler_search_results', '/{token}/search/results')
             ->controller('web_profiler.controller.profiler::searchResultsAction');
         $routes->import(HomeProfilerPanelAction::class, 'attribute');
-    }
-
-    if ($routes->env() === 'local') {
-        $routes->import('../src/Adapter/Http/Action/Api/', 'attribute');
     }
 };

@@ -54,8 +54,10 @@ Existing lazy messaging visibility is owned adapter behavior, not permission to 
 ## Transport and future integrations
 
 Use `handle()` on HTTP Actions and `respond()` on Responders under the [engineering standards](docs/engineering/STANDARDS.md#http).
-Actions declare Symfony routes on `handle()`. Configuration imports web routes throughout the app, account API
-routes only in `local`, and private diagnostics only in `dev`. The [homepage Action](src/Adapter/Http/Action/Web/HomeAction.php)
+Actions declare Symfony routes on `handle()`. Configuration imports web and account API routes in every environment.
+Only the unenrolled `dev` loopback edge enables private web diagnostics. The web entrypoint otherwise pins
+debug off and uses the ordinary composition even if the selected dotenv environment is `dev` or `test`.
+Isolated tests boot the test Kernel explicitly. The [homepage Action](src/Adapter/Http/Action/Web/HomeAction.php)
 passes the configured application name to the [homepage Responder](src/Adapter/Http/Responder/Web/HomeResponder.php).
 The Responder renders the shell through Fight Common's `TemplateEngine` and sets its content security and referrer
 headers. The low-priority GET route serves browser deep links, not API, MCP, diagnostics, operational or asset paths.
@@ -67,7 +69,7 @@ landing page. The packed library owns the memory-only account session and shared
 `/api/v1` JSON. Browser presentation checks never authorize server work. Exact API envelopes, errors, OpenAPI and worker guarantees remain with their accepted local requirements and
 Wayfinder decisions.
 
-The `local` account API implements CSRF bootstrap, public credential form metadata, login, current principal, refresh,
+The account API implements CSRF bootstrap, public credential form metadata, login, current principal, refresh,
 logout, activation, password reset request and completion, and password change.
 CSRF bootstrap checks the configured HTTPS authority, reuses a valid host-only nonce and returns a non-cacheable,
 short-lived proof. A proof is not authentication. Cookie mutations check exact Origin, Fetch Metadata when present,
@@ -78,7 +80,7 @@ It stores only keyed bucket identifiers and bounded timestamps. This is local ad
 The package owns authentication, access issuance, refresh rotation and logout. Symfony maps the access result to
 no-store JSON and refresh only to the scoped Secure/HttpOnly/SameSite=Strict cookie. A bounded refresh conflict
 changes neither cookie and is not retried. A terminal refresh or admitted logout ends browser cookie authority;
-an operational failure does not prove server revocation. One stateless Symfony firewall covers `/api` in `local`.
+an operational failure does not prove server revocation. One stateless Symfony firewall covers `/api` in every environment.
 Only matched routes with an explicit real-method exception skip bearer authentication and use their own admission.
 
 ```text
@@ -104,8 +106,8 @@ package work. The package owns grant redemption, activation with an ordinary ses
 replacement, session revocation and audit.
 Completed reset and change issue no token; reset clears a browser cookie only if it belongs to the target account.
 
-In `local`, Symfony binds the account EntityManager, audit writer and refresh-session repository to the same
-named MySQL connection. The account unit of work runs the handler, flushes Doctrine, then commits that
+Symfony binds the account EntityManager, audit writer and refresh-session repository to the same named MySQL
+connection in every environment. The account unit of work runs the handler, flushes Doctrine, then commits that
 connection. A failed operation rolls back its coupled writes and audit. A lost commit acknowledgement remains
 uncertain; inspect persisted state rather than replaying the operation.
 
@@ -141,7 +143,7 @@ claim or send mail. They share the User, session and audit connection.
 The local Mailpit provider maps a package delivery invocation to a fragment-only invitation or reset link. It reads
 the User ID from that invocation's stored generation, not from the credential. The fixed SMTP transport has no
 external DSN. One stable Message-ID per purpose and generation lets the configured Mailpit ignore repeats while
-that message remains in the catcher; this is not exactly-once mail. The manual `local` console worker reads only
+that message remains in the catcher; this is not exactly-once mail. The manual local-development Console worker reads only
 invitation and password-reset work from their repositories. It dispatches exact generation identities through the
 configured command bus. Package handlers commit the delivery claim, call Mailpit outside the transaction, then
 commit the outcome and its restricted audit evidence. Expiry and retries use the package state machine. The CLI
@@ -157,7 +159,7 @@ Symfony Scheduler → checkout lock → one UTC minute tick ─┴→ bounded lo
     → committed work lookup → package claim → checkout Mailpit → package outcome
 ```
 
-First-administrator bootstrap is a separate, explicitly confirmed `local` console operation. It commits the only
+First-administrator bootstrap is a separate, explicitly confirmed Console operation for a trusted local operator. It commits the only
 allowed identity and message IDs in the same transaction as the human-only managed catalog and its audit. The
 catalog fence serializes competing claims. The package then commits the invitation and role assignment separately.
 Before moving on, Symfony checks the persisted User and the package's audit correlation for the exact grant and

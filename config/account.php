@@ -205,7 +205,7 @@ return static function (ContainerConfigurator $container): void {
     $services->set(AccountCookies::class);
     $services->set(CsrfBootstrapResponder::class);
     $services->set(CsrfBootstrapAction::class)->autowire()->tag('controller.service_arguments');
-    $services->set(CookieMutationAdmission::class)->args([
+    $services->set(CookieMutationAdmission::class)->lazy()->args([
         '%env(APP_ORIGIN)%',
         '%env(file:resolve:ACCOUNT_CSRF_KEY_FILE)%'
     ]);
@@ -215,7 +215,7 @@ return static function (ContainerConfigurator $container): void {
     $services->set(DbalAccountAuthAttempts::class)->args([
         service('doctrine.dbal.account_admission_connection'), service(Clock::class)
     ]);
-    $services->set(AccountAuthAttempts::class)->args([
+    $services->set(AccountAuthAttempts::class)->lazy()->args([
         service(DbalAccountAuthAttempts::class), '%env(trim:file:resolve:ACCOUNT_AUTH_KEY_FILE)%'
     ]);
     $services->alias(LoginThrottle::class, AccountAuthAttempts::class);
@@ -465,7 +465,7 @@ return static function (ContainerConfigurator $container): void {
             ->args(['account-delivery-schedule', null]),
         service('clock'),
         inline_service(Process::class)->args([
-            ['php', 'scripts/console.php', '--env=local', '--no-debug', 'app:account:deliver', '--no-interaction'],
+            ['php', 'scripts/console.php', '--env=%kernel.environment%', '--no-debug', 'app:account:deliver', '--no-interaction'],
             '%kernel.project_dir%', null, null, null
         ])->call('disableOutput'),
         inline_service(Logger::class)->args(['info', 'php://stderr'])
