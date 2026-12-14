@@ -127,7 +127,7 @@ approved scope.
 <!-- planning:human -->
 | Order | Record | Parent | Status | Blockers / gates | PR |
 | --- | --- | --- | --- | --- | --- |
-| — | [TASK-00027 — Use Fight's enrolled hostname for Symfony startup](../tasks/00027-TASK.md) | — | ready-for-human | — | — |
+| 1 | [TASK-00027 — Use Fight's enrolled hostname for Symfony startup](../tasks/00027-TASK.md) | — | ready-for-human | — | — |
 <!-- /planning:human -->
 
 ## Needs Info
