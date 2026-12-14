@@ -21,20 +21,7 @@ final class Removal
         try {
             $codex = self::deliveryLayout($checkout);
             Native::require(preg_match('/\A[0-9a-f]{40}(?:[0-9a-f]{24})?\z/D', $oid) === 1, 'Full published OID required');
-            // Use the same non-discard teardown as bin/down, the only admitted Worktrunk removal hook.
-            $docker->down(false, beforeConfigWrite: static function (array $retiring) use ($checkout, $outcome, $codex, $oid, $pr): void {
-                if ($codex) {
-                    self::codexTeardownIdentity($checkout, $oid, $pr);
-                }
-                $configRoot = self::checkFinishConfig($checkout);
-                if (Native::exists($outcome)) {
-                    self::survivingOutcome($outcome, [$checkout->state()]);
-                }
-                self::checkConfigConsumers($checkout, 'Teardown not run; no source or Git changes in this attempt', $retiring, allowMissing: $configRoot === null);
-            });
-            $docker->requireRetired();
-
-            return self::finishSource($checkout, $docker, $oid, $outcome, $pr, $codex);
+            return self::retireDelivery($checkout, $docker, $oid, $outcome, $pr, $codex);
         } catch (RuntimeException $error) {
             throw new RuntimeException('Finish incomplete at '.$path.': '.$error->getMessage(), previous: $error);
         }
@@ -66,45 +53,26 @@ final class Removal
         return true;
     }
 
-    private static function codexTeardownIdentity(Checkout $checkout, string $oid, string $pr): void
-    {
-        $path = $checkout->path;
-        $entry = array_column(Checkout::registrations($checkout->main, deliveryDetails: true), null, 'path')[$path] ?? null;
-        $record = $checkout->locatorRecord();
-        $started = $record['finish'] ?? null;
-        $branch = $entry['branch'] ?? $record['branch'] ?? '';
-        Native::require(str_starts_with($branch, 'codex/'), 'Managed Codex delivery requires an exact codex/* branch');
-        $ref = 'refs/heads/'.$branch;
-        $source = SourceProtection::deliveryRoot($path);
-        if ($entry !== null) {
-            Native::require($entry['registered_path'] === $path && !$entry['locked'] && $entry['head'] === $oid
-                && self::refOid($checkout->main, $ref) === $oid, 'Codex checkout registration/ref changed');
-            if ($started === null) {
-                Native::require(!$entry['prunable'] && $source !== null, 'Codex checkout source is missing');
-            }
-            if ($started === null || Native::exists($path.'/.git')) {
-                self::requireClean($path, self::linkedAdmin($checkout));
-            }
-        }
-        if ($started !== null || $entry === null) {
-            Native::require(is_array($started) && ($started['oid'] ?? null) === $oid && ($started['pr'] ?? null) === $pr
-                && ($record['branch'] ?? null) === $branch && ($source === null || ($entry !== null && $started['source'] === $source))
-                && ($entry === null || self::adminOwns($checkout, $started['admin'])), 'Original Codex finish identity does not match');
-        }
-        self::published($checkout->main, $oid, $ref, $pr, true);
-    }
-
     private static function requireClean(string $path, string $admin): void
     {
         foreach (['index.lock', 'HEAD.lock', 'MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'BISECT_START',
             'rebase-merge', 'rebase-apply', 'sequencer'] as $operation) {
             Native::require(!Native::exists($admin.'/'.$operation), 'Git operation in progress; Codex source retained');
         }
-        Native::require(Native::run(['git', '--no-optional-locks', 'status', '--porcelain=v1', '--untracked-files=all',
-            '--ignore-submodules=none'], $path, capture: true) === '', 'Dirty or unique Codex source retained');
+        if (Native::exists($path.'/.git')) {
+            Native::require(Native::run(['git', '--no-optional-locks', 'status', '--porcelain=v1', '--untracked-files=all',
+                '--ignore-submodules=none'], $path, capture: true) === '', 'Dirty or unique Codex source retained');
+            $untracked = ['--ignored', '--exclude-standard'];
+        } else {
+            // Native removal may already have unlinked the Git file. Inspect all remaining untracked files.
+            $untracked = [];
+        }
+        [$exit, $files] = Native::process(['git', '--git-dir='.$admin, '--work-tree='.$path, 'ls-files', '-z', '--others', ...$untracked],
+            $path, capture: true);
+        Native::require($exit === 0 && $files === '', 'Ignored/private output remains or cannot be verified; Codex source retained');
     }
 
-    private static function finishSource(Checkout $checkout, Docker $docker, string $oid, string $outcome, string $pr, bool $codex): int
+    private static function retireDelivery(Checkout $checkout, Docker $docker, string $oid, string $outcome, string $pr, bool $codex): int
     {
         $main = $checkout->main;
         $path = $checkout->path;
@@ -117,20 +85,22 @@ final class Removal
         $source = SourceProtection::deliveryRoot($path);
         $absent = ['project' => $checkout->project, 'eligible_closeout' => true, 'source_absent' => true,
             'registration_absent' => true, 'runtime_absent' => true, 'config_absent' => true];
-        if ($entry === null && $source === null) {
-            if ($configRoot !== null && @scandir($state) === ['.', '..']) {
-                // An interruption after unlinking the locator leaves no ref identity. Only rmdir is eligible.
-                Native::require(!in_array($path, array_column($entries(), 'path'), true) && !Native::exists($path)
-                    && Native::canonical($path) === $path && self::checkFinishConfig($checkout) === $configRoot,
-                    'Source, registration or empty generated config changed: '.$state);
+        if ($entry === null && $source === null && ($configRoot === null || @scandir($state) === ['.', '..'])) {
+            // Without a locator there is no ref identity or authority to stop a runtime.
+            $docker->requireRetired();
+            if ($configRoot !== null) {
                 self::checkConfigConsumers($checkout, 'Runtime, source and registration absent; no source or Git changes in this attempt');
+            }
+            Native::require(!in_array($path, array_column($entries(), 'path'), true) && !Native::exists($path)
+                && Native::canonical($path) === $path && self::checkFinishConfig($checkout) === $configRoot,
+                'Source, registration or empty generated config changed: '.$state);
+            if ($configRoot !== null) {
+                // An interruption after unlinking the locator leaves only rmdir eligible.
                 Native::require(@rmdir($state), 'Source and registration absent; cannot retire empty generated config: '.$state);
-                Native::require(!Native::exists($state), 'Generated config remains: '.$state);
             }
-            if (!Native::exists($state)) {
-                echo Native::json([...$absent, 'already_absent' => true, 'branch_outcome' => 'not_observed'])."\n";
-                return 0;
-            }
+            Native::require(!Native::exists($state), 'Generated config remains: '.$state);
+            echo Native::json([...$absent, 'already_absent' => true, 'branch_outcome' => 'not_observed'])."\n";
+            return 0;
         }
         $record = $checkout->locatorRecord();
         $started = $record['finish'] ?? null;
@@ -182,7 +152,33 @@ final class Removal
         $retirementTargets = [$path, $state, $admin, ...$refStorage];
         $evidence = self::survivingOutcome($outcome, $retirementTargets);
         $verifyDelivery = static fn () => self::published($main, $oid, $ref, $pr, $codex);
-        $verifyDelivery();
+        if ($started === null) {
+            // Qualify delivery before Docker can write or stop anything; source removal still comes last.
+            $docker->down(false, beforeTeardown: static function (array $retiring) use (
+                $checkout, $recheck, $configRoot, $source, $evidence, $outcome, $retirementTargets, $admin, $codex, $verifyDelivery
+            ): void {
+                if ($codex) {
+                    self::requireClean($checkout->path, $admin);
+                }
+                $verifyDelivery();
+                self::checkConfigConsumers($checkout, 'Teardown not run; no source or Git changes in this attempt', $retiring, allowMissing: $configRoot === null);
+                $recheck(true, true, true);
+                Native::require(self::checkFinishConfig($checkout) === $configRoot, 'Generated config directory changed before teardown');
+                Native::require(SourceProtection::deliveryRoot($checkout->path) === $source && self::linkedAdmin($checkout) === $admin,
+                    'Source or linked Git administration changed before teardown');
+                Native::require(self::survivingOutcome($outcome, $retirementTargets) === $evidence, 'Required outcome changed: '.$outcome);
+                if ($codex) {
+                    self::requireClean($checkout->path, $admin);
+                }
+            });
+            $currentConfig = self::checkFinishConfig($checkout);
+            Native::require($configRoot === null || $currentConfig === $configRoot, 'Generated config directory changed: '.$state);
+            $configRoot = $currentConfig;
+        } else {
+            // A qualified start is recorded only after runtime retirement. Recovery must not stop a new runtime.
+            $verifyDelivery();
+        }
+        $docker->requireRetired();
         $mountRoot = Checkout::sourceLayout($main, $path) === 'sibling' ? dirname(Checkout::siblingRoot($main))
             : ($codex ? dirname($path, 2) : null);
         if ($source !== null) {
@@ -199,10 +195,10 @@ final class Removal
         Native::require(self::survivingOutcome($outcome, $retirementTargets) === $evidence, 'Required outcome changed: '.$outcome);
         if ($source !== null) {
             $verifyDelivery();
-            if ($codex && ($started === null || Native::exists($path.'/.git'))) {
+            SourceProtection::checkConsumers($path, $main, resolveParentReferences: true);
+            if ($codex) {
                 self::requireClean($path, $admin);
             }
-            SourceProtection::checkConsumers($path, $main, resolveParentReferences: true);
             if ($started === null) {
                 $record = ['path' => $path, 'branch' => $branch, 'project' => $checkout->project, 'state' => $state,
                     'finish' => ['oid' => $oid, 'pr' => $pr, 'source' => $source, 'admin' => $admin]];

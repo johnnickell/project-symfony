@@ -212,7 +212,7 @@ final readonly class Docker
         return $resources;
     }
 
-    public function down(bool $discard, ?callable $beforeConfigWrite = null): void
+    public function down(bool $discard, ?callable $beforeTeardown = null): void
     {
         $checkout = $this->checkout;
         $main = $checkout->main;
@@ -221,22 +221,22 @@ final readonly class Docker
         $containers = $this->guard();
         Native::require(!$discard || $checkout->isolated(), 'Main volumes are not disposable through worktree retirement');
         $this->ownedImages($containers, requireLabels: true);
+        if ($beforeTeardown !== null) {
+            // guard() just verified ownership of the exact containers this teardown will remove.
+            $retiring = array_column(array_filter($containers, fn (array $container): bool => ($container['Config']['Labels'][self::PROJECT] ?? null) === $checkout->project), 'Id');
+            $beforeTeardown($retiring);
+        }
         if (!empty($this->config['legacy_down'])) {
             Native::run([...$this->config['legacy_down'], $checkout->path], $this->root);
         }
         if ($discard) {
             echo 'Explicit retirement: deleting named volumes for '.$checkout->project.' at '.$checkout->path."\n";
         }
-        // Finish may be resuming after the final locator unlink; do not refill an empty directory just to run down.
-        $hasConfig = is_dir($state) && ($beforeConfigWrite === null || @scandir($state) !== ['.', '..']);
+        // An empty config directory alone does not call for teardown during finish.
+        $hasConfig = is_dir($state) && ($beforeTeardown === null || @scandir($state) !== ['.', '..']);
         if (!$hasConfig && !array_filter($this->resources()) && $this->images($checkout->project) === []) {
             echo 'No runtime resources for project '.$checkout->project."; shared images and caches retained\n";
             return;
-        }
-        if ($beforeConfigWrite !== null) {
-            // guard() just verified ownership of the exact containers this teardown will remove.
-            $retiring = array_column(array_filter($containers, fn (array $container): bool => ($container['Config']['Labels'][self::PROJECT] ?? null) === $checkout->project), 'Id');
-            $beforeConfigWrite($retiring);
         }
         Native::mkdir($state);
         $cleanup = $state.'/down.json';
@@ -314,7 +314,11 @@ final readonly class Docker
                     'Alternate runtime project '.$entry->getFilename().' still belongs to this checkout; explicitly retire it before finish');
             }
         }
-        Native::require($this->ids('volumes') === [], 'Runtime storage remains; inspect and explicitly retire the named worktree before finish');
+        $resources = $this->resources();
+        Native::require($resources['containers'] === [] && $resources['networks'] === [],
+            'Runtime resources remain; inspect and explicitly retire the named worktree before finish');
+        Native::require($resources['volumes'] === [] && !$this->accountDatabaseExists($checkout->project),
+            'Runtime storage remains; inspect and explicitly retire the named worktree before finish');
         $containers = $this->inventory();
         foreach ($this->images() as $tag => [$name, $image]) {
             $labels = $image['Config']['Labels'] ?? [];

@@ -171,18 +171,19 @@ contract, local edits, ordinary untracked files and ignored files (including ins
 
 A maintainer can also explicitly finish a registered Codex delivery at the exact path
 `~/.codex/worktrees/<workspace>/<origin-repository>/` for the current OS user. The checkout must belong to this
-Git common directory and be on its exact `codex/*` branch. It must be clean (including ordinary untracked files),
-with no Git operation in progress. Supply the same-repository PR and its complete published commit; the live
-origin head must still match, even for a merged PR. A branch prefix does not qualify an arbitrary path; this
+Git common directory and be on its exact `codex/*` branch. It must have no local edits, untracked files (even
+ignored ones such as `.env.local`), or Git operation in progress. Save any private files outside the worktree
+before retrying. Supply the same-repository PR and its complete published commit; the live origin head must
+still match, even for a merged PR. A branch prefix does not qualify an arbitrary path; this
 exception does not apply to QA or runtime-free fixtures.
 
 Save the required outcome as a regular file at an
 unaliased path outside the worktree, generated config and Git retirement targets. Use the canonical checkout's
 `.runs/tasks/<TASK-ID>/runs/<run-id>/` for this evidence, not the worktree's Git administration or local ref
-storage. Finish checks that the same outcome file survives. It invokes down first and verifies the live PR, ref
-and published OID. A ready open PR with the exact remote head, or a verified merged PR, qualifies; check status
-does not affect cleanup.
-The remote PR branch is never removed.
+storage. Before stopping Docker or writing runtime config, finish verifies the outcome path, exact registration,
+local ref, published OID and live PR. It checks that the same outcome file survives. A ready open PR with the
+exact remote head, or a verified merged PR, qualifies; check status does not affect cleanup. The remote PR
+branch is never removed.
 
 Finish holds on active consumers, nested independent Git work, path aliases, foreign owners, unsupported entries
 and unknown or foreign mounts. It inspects effective pre/post-remove hooks in both canonical and target contexts.
@@ -206,9 +207,10 @@ generated config. Verify source, registration, local ref, runtime and config sep
 After a hold, inspect the reported path and state. Reconcile only the named problem, then repeat with the same
 original absolute worktree path, OID and PR. If the outcome was rejected, record it at a surviving path before
 retrying. Do not recreate the worktree or retry through a branch name. The
-existing runtime locator retains the original identity until the final config cleanup. If only the exact empty,
-owned config directory remains, finish can remove it without inferring or touching a Git ref. A repeat after
-complete retirement is harmless. Main, QA refs, fixtures and ordinary down do not use this delivery exception.
+existing runtime locator retains the original identity until the final config cleanup. Once source removal has
+started, retry requires Docker to still be retired; it will not stop a newly started runtime. If only the exact
+empty, owned config directory remains, finish can remove it without inferring or touching a Git ref. A repeat
+after complete retirement is harmless. Main, QA refs, fixtures and ordinary down do not use this delivery exception.
 
 ## Runtime-free qualification fixtures
 
