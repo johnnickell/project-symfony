@@ -21,39 +21,63 @@ final readonly class Startup
         }
     }
 
-    public function start(array $server, array $containers, bool $hasDatabase): void
+    public function start(array $server, array $containers, bool $hasDatabase, Docker $docker, ?Ingress $ingress, array $gateway): void
     {
         $path = $this->checkout->path;
         $project = $this->checkout->project;
-        $host = $project.'.localhost';
-        $port = (int) $server['ports'][0]['published'];
-        Native::require($port >= 1024 && $port <= 65535, 'HTTPS_PORT must be between 1024 and 65535');
-        $origin = 'https://'.$host.':'.$port;
+        $host = $ingress?->host ?? $project.'.localhost';
+        $port = $ingress === null ? (int) $server['ports'][0]['published'] : 443;
+        Native::require($ingress !== null || ($port >= 1024 && $port <= 65535), 'HTTPS_PORT must be between 1024 and 65535');
+        $authority = $ingress === null ? $host.':'.$port : $host;
+        $origin = 'https://'.$authority;
         $settings = $server['environment'];
         Native::require(in_array($settings['LOCAL_REQUESTED_ORIGIN'], ['', $origin], true), 'APP_ORIGIN must be '.$origin);
         $appEnv = $settings['LOCAL_APP_ENV'];
         $debug = $settings['LOCAL_APP_DEBUG'];
         Native::require(preg_match('/\A[a-z][a-z0-9_]*\z/D', $appEnv) === 1, 'Invalid APP_ENV for local HTTPS');
         Native::require(in_array($debug, ['', '0', '1', 'true', 'false'], true), 'Invalid APP_DEBUG for local HTTPS');
-        $this->requirePort($port, $containers);
+        $privateDiagnostics = $ingress === null && $appEnv === 'dev';
+        $debug = $privateDiagnostics ? $debug : '0';
         $binding = $path.'/var/account/verified-origin';
-        if (Native::exists($binding)) {
-            $this->privateFile($binding);
-            Native::require(trim(Native::read($binding)) === $origin,
-                'A different account origin is recorded; reconcile the old binding before changing HTTPS_PORT');
+        $this->requireRecordedOrigin($binding, $origin);
+        if ($ingress === null) {
+            $this->requirePort($port, $containers);
+        } else {
+            $ingress->requireExclusiveGateway($this->checkout, $containers);
         }
         echo "Startup phase: checkout keys and assets input\n";
         $archive = $path.'/var/cache/account-pack/fight-react-0.1.0.tgz';
         Native::require(is_file($archive) && !is_link($archive), 'Missing retained UI archive: '.$archive);
-        [$state, $cert] = $this->prepareKeys($host, $hasDatabase);
+        [$state, $cert] = $this->prepareKeys($ingress === null ? $host : null, $hasDatabase);
+        $defaultEdge = <<<'NGINX'
+            server {
+                listen 8443 ssl default_server;
+                ssl_reject_handshake on;
+                return 421;
+            }
+            NGINX;
+        $tls = <<<'NGINX'
+            ssl_protocols TLSv1.2 TLSv1.3;
+            ssl_certificate /run/local-tls/leaf.pem;
+            ssl_certificate_key /run/local-tls/key.pem;
+            NGINX;
+        $probe = $ingress === null ? null : '/_fight/https-ingress/'.bin2hex(random_bytes(16));
         $config = strtr(Native::read($path.'/etc/docker/nginx/edge.conf.in'), [
-            '@HOST@' => $host, '@PORT@' => (string) $port, '@ENV@' => $appEnv,
-            '@MAIL_GATE@' => $appEnv === 'dev' ? '' : 'return 404;',
+            '@DEFAULT_EDGE@' => $ingress === null ? $defaultEdge : '',
+            '@LISTEN@' => $ingress === null ? '8443 ssl' : '8080',
+            '@TLS@' => $ingress === null ? $tls : 'absolute_redirect off;',
+            '@HOST@' => $host, '@AUTHORITY@' => $authority, '@ORIGIN@' => $origin,
+            '@INGRESS_PROBE@' => $probe === null ? '' : 'location = '.$probe.' { return 204; }',
+            '@INGRESS_REQUEST@' => $ingress === null ? '' : 'if ($request !~ "^[^ ]+ /") { return 421; }',
+            '@PORT@' => $ingress === null ? (string) $port : '443', '@ENV@' => $appEnv,
+            '@PRIVATE_DIAGNOSTICS@' => $ingress === null ? '' : 'location ~ ^/_(?:wdt|profiler)(?:/|$) { return 404; }',
+            '@MAIL_GATE@' => $privateDiagnostics ? '' : 'return 404;',
             '@DEBUG_PARAM@' => $debug === '' ? '' : 'fastcgi_param APP_DEBUG '.$debug.';',
+            '@PRIVATE_WEB@' => $privateDiagnostics ? 'fastcgi_param LOCAL_PRIVATE_DIAGNOSTICS 1;' : '',
         ]);
         Native::writePrivate($state.'/edge.conf', $config);
         $this->phase('pinned PHP and Nginx image preparation', ['build', '--pull', 'api', 'server'], imageBuild: true);
-        $storage = ['database', 'redis', 'mercure', 'mailpit'];
+        $storage = ['database', 'redis', 'mercure'];
         $this->phase('pinned private service images', ['pull', '--policy', 'missing', ...$storage]);
         $this->phase('private service readiness', ['up', '-d', '--no-build', '--pull', 'never', '--wait', '--wait-timeout', '120', ...$storage], $storage);
         $this->healthy($storage);
@@ -65,16 +89,49 @@ final readonly class Startup
         $this->prepare($state, 'npm lock install', ['client/package.json', 'client/package-lock.json'], 'client/node_modules/.package-lock.json',
             ['assets', 'sh', '-ec', 'node verify-pack.mjs && npm ci --cache ../var/cache/npm']);
         $this->phase('frontend build', ['run', '--rm', '--no-deps', '-T', 'assets', 'npm', 'run', 'build']);
-        $this->phase('account migrations (not account setup)',
-            ['run', '--rm', '--no-deps', '-T', 'cli', 'php', 'scripts/console.php', '--env=local', 'doctrine:migrations:migrate', '--no-interaction'],
-            hint: 'inspect the migration error above, then check status with ./bin/runtime docker compose run --rm --no-deps -T cli php scripts/console.php --env=local doctrine:migrations:status');
-        $this->phase('FPM and TLS edge readiness', ['up', '-d', '--no-build', '--wait', '--wait-timeout', '120', 'api', 'server'], ['api', 'server']);
+        $this->phase('FPM readiness', ['up', '-d', '--no-build', '--wait', '--wait-timeout', '120', 'api'], ['api']);
         $this->healthy(['api']);
-        $this->verifyEdge($cert, $host, $port, $origin, $appEnv);
-        if ($appEnv === 'local' && !Native::exists($binding)) {
+        $this->verifyConsoleOrigin($origin, $appEnv);
+        $this->phase('account migrations (not account setup)',
+            ['exec', '-T', 'api', 'php', 'scripts/console.php', '--env='.$appEnv,
+                ...($ingress === null ? [] : ['--no-debug']), 'doctrine:migrations:migrate', '--no-interaction'],
+            hint: 'inspect the migration error above, then check status with ./bin/console --env='.$appEnv.' doctrine:migrations:status');
+        // Recreate the edge so its bind mount sees the new inode after the atomic configuration write.
+        $this->phase('checkout edge startup', ['up', '-d', '--no-build', '--no-deps', '--force-recreate', 'server'], ['server']);
+        if ($ingress !== null) {
+            $this->startGateway($state, $docker, $ingress, $gateway, $origin, $probe);
+        }
+        $this->verifyEdge($cert, $host, $port, $origin);
+        $ingress?->recheck($this->checkout);
+        if (!Native::exists($binding)) {
             Native::newFile($binding, $origin."\n");
         }
-        echo 'Compose ready: '.$project.' at '.$origin." (browser trust is explicit)\n";
+        $this->requireRecordedOrigin($binding, $origin);
+        echo 'Compose ready: '.$project.' at '.$origin.($ingress === null ? ' (browser trust is explicit)' : '')."\n";
+    }
+
+    private function startGateway(string $state, Docker $docker, Ingress $ingress, array $env, string $origin, string $probe): void
+    {
+        $path = $this->checkout->path;
+        $backend = $docker->ingressBackend();
+        Native::writePrivate($state.'/gateway.conf', strtr(Native::read($path.'/etc/docker/nginx/gateway.conf.in'), [
+            '@HOST@' => $ingress->host, '@BACKEND_IP@' => $backend,
+        ]));
+        $overlay = $path.'/compose.ingress.yaml';
+        Native::require(is_file($overlay) && Native::canonical($overlay) === $overlay, 'Aliased or missing Symfony gateway overlay');
+        $gateway = new self($this->checkout, [...$this->command, '--file', $overlay], array_replace($this->env, $env));
+        $gateway->phase('Symfony gateway Compose model', ['config', '--quiet']);
+        $ingress->recheck($this->checkout);
+        $ingress->requireExclusiveGateway($this->checkout, $docker->guard());
+        $gateway->phase('Symfony HTTPS gateway startup', ['up', '-d', '--no-build', '--no-deps', '--force-recreate',
+            '--wait', '--wait-timeout', '40', 'https']);
+        $gateway->healthy(['https']);
+        $ip = $ingress->requireExclusiveGateway($this->checkout, $docker->guard(), running: true);
+        $ingress->recheck($this->checkout);
+        $this->waitHttps($origin.$probe, $this->curl(null, $ingress->host, 443), '204',
+            'ask the ingress operator to verify the exact DNS, certificate and front-door route',
+            fn (): bool => $ingress->hasRoute($ip));
+        Native::require($docker->ingressBackend() === $backend, 'Checkout backend changed during gateway startup; rerun the exact selection');
     }
 
     private function requirePort(int $port, array $containers): void
@@ -113,7 +170,17 @@ final readonly class Startup
             'Expected a private regular checkout file: '.$path);
     }
 
-    private function prepareKeys(string $host, bool $hasDatabase): array
+    private function requireRecordedOrigin(string $binding, string $origin): void
+    {
+        if (Native::exists($binding)) {
+            Native::require(Native::canonical($binding) === $binding, 'Account origin file must belong to this checkout');
+            $this->privateFile($binding);
+            Native::require(VerifiedOrigin::read($binding) === $origin,
+                'A different or invalid account origin is recorded; reconcile the old binding before startup');
+        }
+    }
+
+    private function prepareKeys(?string $host, bool $hasDatabase): array
     {
         $checkout = $this->checkout->path;
         $state = $checkout.'/var/local-runtime';
@@ -144,6 +211,9 @@ final readonly class Startup
             Native::require(preg_match('/\A[a-fA-F0-9]{64}\n?\z/D', Native::read($key)) === 1, 'Invalid development key format: '.$key);
         }
         Native::mkdir($tls);
+        if ($host === null) {
+            return [$state, null];
+        }
         $cert = $tls.'/leaf.pem';
         $key = $tls.'/key.pem';
         Native::require(Native::exists($cert) === Native::exists($key), 'Incomplete TLS pair; inspect before replacing either file');
@@ -204,32 +274,61 @@ final readonly class Startup
         }
     }
 
-    private function verifyEdge(string $cert, string $host, int $port, string $origin, string $appEnv): void
+    private function verifyConsoleOrigin(string $origin, string $appEnv): void
     {
-        $path = $this->checkout->path;
-        $curl = ['curl', '--noproxy', '*', '--silent', '--fail', '--max-time', '3', '--cacert', $cert,
-            '--resolve', $host.':'.$port.':127.0.0.1'];
-        echo "Startup phase: verified HTTPS application readiness\n";
+        echo "Startup phase: Console account origin configuration\n";
+        // Match bin/console's api service and the web environment; keep Dotenv errors private.
+        [$exit] = Native::process([...$this->command, 'exec', '-T', 'api', 'php',
+            'scripts/Runtime/check-console-origin.php', '--env='.$appEnv, $origin], $this->checkout->path,
+            $this->env, capture: true, timeout: 30);
+        Native::require($exit !== 3, 'Symfony Console APP_ORIGIN must be '.$origin.'; check checkout Dotenv settings');
+        Native::require($exit === 0, 'Cannot verify Symfony Console APP_ORIGIN; inspect the local Symfony Runtime and Dotenv configuration');
+    }
+
+    private function curl(?string $cert, string $host, int $port): array
+    {
+        // Ignore curl configuration, proxy settings and environment overrides to the trust store.
+        $curl = ['env', '-u', 'CURL_CA_BUNDLE', '-u', 'SSL_CERT_FILE', '-u', 'SSL_CERT_DIR',
+            'curl', '--disable', '--noproxy', '*', '--silent', '--fail', '--max-time', '3'];
+        if ($cert !== null) {
+            array_push($curl, '--cacert', $cert, '--resolve', $host.':'.$port.':127.0.0.1');
+        }
+
+        return $curl;
+    }
+
+    private function waitHttps(string $url, array $curl, string $expected, string $hint, ?callable $route = null): void
+    {
         $deadline = hrtime(true) + 120_000_000_000;
         do {
-            try {
-                $code = Native::run([...$curl, '--output', '/dev/null', '--write-out', '%{http_code}',
-                    $origin.($appEnv === 'local' ? '/api/v1/auth/csrf' : '/')], $path, capture: true, timeout: 4);
-                Native::require($code === '200', 'Expected an application HTTP 200');
-                break;
-            } catch (RuntimeException $error) {
-                if (hrtime(true) + 9_000_000_000 > $deadline) {
-                    throw new RuntimeException('HTTPS application readiness failed; inspect ./bin/runtime docker compose logs api server', previous: $error);
+            if ($route === null || $route()) {
+                [$exit, $code] = Native::process([...$curl, '--output', '/dev/null', '--write-out', '%{http_code}', $url],
+                    $this->checkout->path, capture: true, timeout: 4);
+                if ($exit === 0 && $code === $expected) {
+                    return;
                 }
-                sleep(5);
             }
+            if (hrtime(true) + 9_000_000_000 > $deadline) {
+                throw new RuntimeException('HTTPS readiness failed; '.$hint);
+            }
+            sleep(5);
         } while (true);
+    }
+
+    private function verifyEdge(?string $cert, string $host, int $port, string $origin): void
+    {
+        $path = $this->checkout->path;
+        $curl = $this->curl($cert, $host, $port);
+        $hint = $cert === null ? 'check Fight DNS, certificate and gateway readiness, then inspect the checkout logs'
+            : 'inspect ./bin/runtime docker compose logs api server';
+        echo "Startup phase: verified HTTPS application readiness\n";
+        $this->waitHttps($origin.'/api/v1/auth/csrf', $curl, '200', $hint);
         foreach (['bootstrap.js', 'app.js', 'app.css'] as $asset) {
             try {
                 [$exit, $bytes] = Native::process([...$curl, $origin.'/dist/'.$asset], $path, capture: true, timeout: 4);
                 Native::require($exit === 0 && $bytes === Native::read($path.'/public/dist/'.$asset), 'Asset differs from the selected checkout');
             } catch (RuntimeException $error) {
-                throw new RuntimeException('HTTPS asset readiness failed; inspect ./bin/runtime docker compose logs server: '.$asset, previous: $error);
+                throw new RuntimeException('HTTPS asset readiness failed for '.$origin.' ('.$asset.'); '.$hint, previous: $error);
             }
         }
     }

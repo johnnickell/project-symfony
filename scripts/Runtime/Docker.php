@@ -29,11 +29,25 @@ final readonly class Docker
 
     public function accountDatabaseExists(string $project): bool
     {
-        $name = $project.'_account-database';
-        $volumes = Native::run(['docker', 'volume', 'ls', '--filter', 'name='.$name, '--format', '{{.Name}}'],
-            $this->checkout->main, capture: true);
+        return $this->existingVolumes([Checkout::resourceName($project, 'account-database')]) !== [];
+    }
 
-        return in_array($name, Native::lines($volumes), true);
+    private function existingVolumes(array $names): array
+    {
+        if ($names === []) {
+            return [];
+        }
+        // Project labels alone cannot establish absence of an exact native volume name.
+        $present = Native::lines(Native::run(['docker', 'volume', 'ls', '--format', '{{.Name}}'],
+            $this->checkout->main, capture: true));
+
+        return array_intersect($names, $present);
+    }
+
+    public function requireVolumesAbsent(array $names): void
+    {
+        $present = $this->existingVolumes($names);
+        Native::require($present === [], 'Persistent project storage remains; retain it and ask the runtime owner: '.implode(', ', $present));
     }
 
     public function inventory(): array
@@ -73,14 +87,9 @@ final readonly class Docker
         foreach (['volumes', 'networks'] as $kind) {
             $ids = $this->ids($kind);
             if ($kind === 'volumes') {
-                $unqualified = array_diff([...$volumeNames, $this->checkout->project.'_account-database'], $ids);
-                if ($unqualified !== []) {
-                    // Compose can reuse an exact name even when its project label differs or is missing.
-                    $present = Native::lines(Native::run(['docker', 'volume', 'ls', '--format', '{{.Name}}'],
-                        $this->checkout->main, capture: true));
-                    $foreign = array_intersect($unqualified, $present);
-                    Native::require($foreign === [], 'Unknown/foreign project volume; retain it: '.implode(', ', $foreign));
-                }
+                $unqualified = array_diff([...$volumeNames, Checkout::resourceName($this->checkout->project, 'account-database')], $ids);
+                $foreign = $this->existingVolumes($unqualified);
+                Native::require($foreign === [], 'Unknown/foreign project volume; retain it: '.implode(', ', $foreign));
             }
             foreach ($ids as $id) {
                 $value = Native::query(['docker', substr($kind, 0, -1), 'inspect', $id], $this->checkout->main)[0];
@@ -202,6 +211,55 @@ final readonly class Docker
         return $images;
     }
 
+    public function requireNewIngressProject(array $volumeKeys): void
+    {
+        $checkout = $this->checkout;
+        $old = Checkout::identity($checkout->path);
+        $hint = 'Existing runtime or state for '.$checkout->path.'; the runtime owner must reconcile it before enrolled startup (no migration)';
+        Native::require(!Native::exists($checkout->main.'/var/worktrees/'.$old)
+            && !Native::exists($checkout->state())
+            && !Native::exists($checkout->path.'/var/local-runtime/project'), $hint);
+        $this->requireVolumesAbsent([...Checkout::volumeNames($old, $volumeKeys), ...Checkout::volumeNames($checkout->project, $volumeKeys)]);
+        $this->requireNoAlternateLocators();
+        foreach (self::KINDS as $kind) {
+            Native::require($this->ids($kind, $old) === [] && $this->ids($kind) === [], $hint);
+        }
+        foreach ([['ps', '-a'], ['network', 'ls'], ['volume', 'ls']] as $resource) {
+            Native::require(Native::run(['docker', ...$resource, '-q', '--filter', 'label='.self::OWNER.'='.$checkout->path],
+                $checkout->main, capture: true) === '', $hint);
+        }
+        // Build-only preparation can leave tags without a container or checkout-local project marker.
+        foreach ($this->images() as [$project, $image]) {
+            Native::require(!in_array($project, [$old, $checkout->project], true)
+                && ($image['Config']['Labels'][self::OWNER] ?? null) !== $checkout->path, $hint);
+        }
+    }
+
+    /** Returns the verified HTTP backend address on this checkout's private bridge, never shared DNS. */
+    public function ingressBackend(): string
+    {
+        $network = $this->checkout->project.'_app-network';
+        $items = $this->guard();
+        $servers = array_values(array_filter($items, fn (array $container): bool =>
+            ($container['Config']['Labels'][self::PROJECT] ?? null) === $this->checkout->project
+            && ($container['Config']['Labels']['com.docker.compose.service'] ?? null) === 'server'));
+        Native::require(count($servers) === 1, 'Expected exactly one checkout-owned HTTP backend');
+        [$server] = $servers;
+        $networks = $server['NetworkSettings']['Networks'];
+        $ip = $networks[$network]['IPAddress'] ?? '';
+        [$bridge] = Native::query(['docker', 'network', 'inspect', $network], $this->checkout->main);
+        Native::require($server['State']['Running'] && ($server['Config']['Labels']['com.docker.compose.project.working_dir'] ?? null) === $this->checkout->path
+            && array_keys($networks) === [$network] && $bridge['Driver'] === 'bridge' && $bridge['Scope'] === 'local'
+            && ($bridge['Labels'][self::OWNER] ?? null) === $this->checkout->path
+            && ($bridge['Labels'][self::PROJECT] ?? null) === $this->checkout->project
+            && ($networks[$network]['NetworkID'] ?? null) === $bridge['Id']
+            && filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) !== false
+            && !array_filter($server['NetworkSettings']['Ports'] ?? []),
+            'Checkout HTTP backend is not running exclusively on the owned private bridge with no published ports');
+
+        return $ip;
+    }
+
     public function resources(): array
     {
         $resources = [];
@@ -212,13 +270,13 @@ final readonly class Docker
         return $resources;
     }
 
-    public function down(bool $discard, ?callable $beforeTeardown = null): void
+    public function down(bool $discard, ?callable $beforeTeardown = null, array $volumeNames = []): void
     {
         $checkout = $this->checkout;
         $main = $checkout->main;
         $state = $checkout->state();
         $locator = $checkout->locator();
-        $containers = $this->guard();
+        $containers = $this->guard($volumeNames);
         Native::require(!$discard || $checkout->isolated(), 'Main volumes are not disposable through worktree retirement');
         $this->ownedImages($containers, requireLabels: true);
         if ($beforeTeardown !== null) {
@@ -244,11 +302,11 @@ final readonly class Docker
         Native::run(['docker', 'compose', '--project-directory', $main, '--project-name', $checkout->project,
             '--env-file', '/dev/null', '--file', $cleanup, 'down', '--remove-orphans'], $main, Checkout::environment());
         // Compose omits plain docker-run jobs. Requalify before stopping/removing them.
-        $this->guard();
+        $this->guard($volumeNames);
         $remaining = $this->ids('containers');
         if ($remaining !== []) {
             Native::run(['docker', 'container', 'stop', ...$remaining], $main);
-            $this->guard();
+            $this->guard($volumeNames);
             $remaining = $this->ids('containers');
             if ($remaining !== []) {
                 Native::run(['docker', 'container', 'rm', ...$remaining], $main);
@@ -256,7 +314,7 @@ final readonly class Docker
         }
         foreach ($discard ? ['networks', 'volumes'] : ['networks'] as $kind) {
             foreach ($this->ids($kind) as $resource) {
-                $this->guard();
+                $this->guard($volumeNames);
                 Native::run(['docker', substr($kind, 0, -1), 'rm', $resource], $main);
             }
         }
@@ -270,7 +328,7 @@ final readonly class Docker
                 Native::run(['docker', 'image', 'rm', $tag], $main);
             }
             Native::require($this->images($checkout->project) === [], 'Remaining task image tags');
-            if ($checkout->project !== Checkout::identity($checkout->path) && is_file($locator)) {
+            if (!$checkout->enrolled && $checkout->project !== Checkout::identity($checkout->path) && is_file($locator)) {
                 $generated = [$cleanup, $state.'/override.yaml', $locator];
                 $entries = new \FilesystemIterator($state, \FilesystemIterator::SKIP_DOTS);
                 foreach ($entries as $file) {
@@ -287,7 +345,16 @@ final readonly class Docker
             "; shared images and build caches retained\n";
     }
 
-    public function requireRetired(): void
+    public function requireProjectAbsent(string $project, array $volumeNames): void
+    {
+        $this->requireVolumesAbsent($volumeNames);
+        foreach (self::KINDS as $kind) {
+            Native::require($this->ids($kind, $project) === [], 'Unlocated or alternate project '.$project.' has '.$kind.'; retain them');
+        }
+        Native::require($this->images($project) === [], 'Unlocated or alternate project '.$project.' has image tags; retain them');
+    }
+
+    public function requireNoAlternateLocators(): void
     {
         $checkout = $this->checkout;
         foreach (Checkout::runtimeRegistries($checkout->main) as $registry) {
@@ -314,6 +381,13 @@ final readonly class Docker
                     'Alternate runtime project '.$entry->getFilename().' still belongs to this checkout; explicitly retire it before finish');
             }
         }
+    }
+
+    public function requireRetired(array $volumeNames = []): void
+    {
+        $checkout = $this->checkout;
+        $this->requireNoAlternateLocators();
+        $this->requireVolumesAbsent($volumeNames);
         $resources = $this->resources();
         Native::require($resources['containers'] === [] && $resources['networks'] === [],
             'Runtime resources remain; inspect and explicitly retire the named worktree before finish');

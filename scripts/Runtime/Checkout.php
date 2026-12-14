@@ -18,6 +18,7 @@ final readonly class Checkout
         public string $project,
         public ?array $entry,
         private string $runtimeState,
+        public bool $enrolled = false,
     ) {
     }
 
@@ -49,6 +50,26 @@ final readonly class Checkout
     public static function identity(string $path): string
     {
         return 'symfony-'.substr(hash('sha256', $path), 0, 12);
+    }
+
+    public static function fightProject(string $main, string $path): string
+    {
+        // Fight's native linked Compose identity, independent of the registered DNS hostname.
+        return 'fight-wt-'.substr(hash('sha256', $main."\0".$path), 0, 12);
+    }
+
+    public function forIngress(): self
+    {
+        $project = $this->project;
+        if ($this->isolated()) {
+            $override = getenv('COMPOSE_PROJECT_NAME');
+            Native::require($override === false || $override === '', 'Enrolled worktrees do not accept COMPOSE_PROJECT_NAME');
+            $project = self::fightProject($this->main, $this->path);
+        }
+
+        $state = $project === $this->project ? $this->state() : self::locateState($this->main, $this->path, $project);
+
+        return new self($this->main, $this->path, $project, $this->entry, $state, true);
     }
 
     public static function select(string $root, ?string $selector, bool $main = false, bool $removed = false): self
@@ -86,14 +107,33 @@ final readonly class Checkout
         Native::require(preg_match('/\A[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\z/D', $project) === 1,
             'COMPOSE_PROJECT_NAME must be one lowercase DNS label (letters, digits, hyphens)');
 
-        $registries = self::runtimeRegistries($safe);
-        $default = dirname($path) === self::siblingRoot($safe).'/source' ? $registries[1] : $registries[0];
-        $states = self::existingStates($safe, $project);
-        $state = $states[0] ?? $default.'/'.$project;
+        if ($path !== $safe) {
+            $fight = self::fightProject($safe, $path);
+            $enrolled = new self($safe, $path, $fight, $entry, self::locateState($safe, $path, $fight));
+            if (($enrolled->locatorRecord()['enrolled'] ?? false) === true) {
+                Native::require($removed || $override === false || $override === '',
+                    'Unset COMPOSE_PROJECT_NAME to use the recorded enrolled runtime');
+                if ($override === false || $override === '') {
+                    $project = $fight;
+                }
+            }
+        }
+        $state = self::locateState($safe, $path, $project);
         $checkout = new self($safe, $path, $project, $entry, $state);
         $record = $checkout->locatorRecord();
+        if ($entry === null && $record !== null) {
+            $entry = array_intersect_key($record, array_flip(['path', 'branch']));
+        }
 
-        return $entry !== null || $record === null ? $checkout : new self($safe, $path, $project, $record, $state);
+        return new self($safe, $path, $project, $entry, $state, ($record['enrolled'] ?? false) === true);
+    }
+
+    private static function locateState(string $main, string $path, string $project): string
+    {
+        $registries = self::runtimeRegistries($main);
+        $default = self::sourceLayout($main, $path) === 'sibling' ? $registries[1] : $registries[0];
+
+        return self::existingStates($main, $project)[0] ?? $default.'/'.$project;
     }
 
     public static function siblingRoot(string $main): string
@@ -192,7 +232,28 @@ final readonly class Checkout
         return array_filter(getenv(), static fn (string $key): bool => !str_starts_with($key, 'COMPOSE_'), ARRAY_FILTER_USE_KEY);
     }
 
-    public function compose(array $config, Docker $docker, bool $requireImageLabels): array
+    public static function resourceName(string $project, string $key): string
+    {
+        return $project.'_'.$key;
+    }
+
+    public static function volumeNames(string $project, array $keys): array
+    {
+        return array_map(static fn (string $key): string => self::resourceName($project, $key), $keys);
+    }
+
+    /** Reads the fixture's declared volumes even when its working copy is already gone */
+    public function revisionVolumeKeys(string $oid, string $runner): array
+    {
+        $source = Native::run(['git', 'show', $oid.':compose.yaml'], $this->main, capture: true);
+        $env = array_replace(self::environment(), ['FIGHT_PROJECT' => $this->project, 'HTTPS_PORT' => '18083']);
+
+        return Native::lines(Native::run(['docker', 'compose', '--project-directory', $runner, '--project-name', $this->project,
+            '--env-file', '/dev/null', '--file', '-', '--profile', '*', 'config', '--volumes'], $runner, $env, capture: true, input: $source));
+    }
+
+    /** A null recorded-ingress flag means this is not enrolled linked startup */
+    public function compose(array $config, Docker $docker, bool $requireImageLabels, ?bool $recordedIngress = null): array
     {
         Native::require(is_dir($this->path), 'Selected source is absent');
         $containers = $docker->guard();
@@ -222,11 +283,22 @@ final readonly class Checkout
             'FIGHT_CHECKOUT' => $this->path, 'FIGHT_PROJECT' => $this->project, 'FIGHT_UID' => $uid,
             'FIGHT_GID' => $gid, 'FIGHT_WRITER_UID' => $uid, 'FIGHT_WRITER_GID' => $gid,
         ]);
+        if ($this->enrolled) {
+            $env['HTTPS_PORT'] = '18083'; // The base mapping is removed below, regardless of loopback settings.
+        }
         $dotenv = $this->path.'/.env';
         Native::require(!is_link($dotenv), 'Compose environment must belong to this checkout');
         $command = ['docker', 'compose', '--project-directory', $this->path, '--project-name', $this->project,
             '--env-file', is_file($dotenv) ? $dotenv : '/dev/null', '--file', $this->path.'/compose.yaml'];
         $model = Native::query([...$command, '--profile', '*', 'config', '--format=json'], $this->path, $env);
+        if ($recordedIngress !== null) {
+            $volumeKeys = array_keys($model['volumes'] ?? []);
+            if ($recordedIngress) {
+                $docker->requireVolumesAbsent(self::volumeNames(self::identity($this->path), $volumeKeys));
+            } else {
+                $docker->requireNewIngressProject($volumeKeys);
+            }
+        }
         $labels = ['io.fight.checkout' => $this->path];
         $override = ["services:"];
         foreach ($model['services'] as $name => $value) {
@@ -244,6 +316,9 @@ final readonly class Checkout
                 $settings['volumes'] = [['type' => 'bind', 'source' => $common, 'target' => $common, 'read_only' => true]];
             }
             $override[] = '  '.$name.':';
+            if ($this->enrolled && $name === 'server') {
+                $override[] = '    ports: !reset []';
+            }
             foreach ($settings as $key => $setting) {
                 $override[] = '    '.$key.': '.Native::json($setting);
             }
@@ -256,7 +331,7 @@ final readonly class Checkout
             $override[] = $group.':';
             foreach ($model[$group] as $name => $value) {
                 Native::require(empty($value['external']), 'Shared external resources require a separate operator');
-                $resourceName = $this->project.'_'.$name;
+                $resourceName = self::resourceName($this->project, $name);
                 $resourceNames[$group][] = $resourceName;
                 $override[] = '  '.$name.':';
                 $override[] = '    name: '.Native::json($resourceName);
@@ -264,7 +339,8 @@ final readonly class Checkout
             }
         }
         $containers = $docker->guard($resourceNames['volumes'], $resourceNames['networks']);
-        $record = Native::json([...$this->entry, 'project' => $this->project, 'state' => $this->state()])."\n";
+        $record = Native::json([...$this->entry, 'project' => $this->project, 'state' => $this->state(),
+            ...($this->enrolled ? ['enrolled' => true] : [])])."\n";
         if (!Native::exists($locator)) {
             Native::newFile($locator, $record);
         } elseif (Native::read($this->locator()) !== $record) {

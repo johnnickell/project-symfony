@@ -126,8 +126,9 @@ Kernel. It does not supersede the existing Unit-only coverage or the behavioral 
 - **Integration:** Keep the debug `test` Kernel journeys that exercise real synchronous command/query filters and
   handlers, event subscribers, serialized in-memory command/event dispatch, and template helper registration
   against the configured engine. Successful boot alone proves none of these outcomes.
-- **Functional:** Keep homepage routing and escaped HTML, direct account-shell entry, and the real web factory's
-  JSON decoding and JSend response through the test-only POST route. The bare console Kernel does not use
+- **Functional:** Keep homepage routing and escaped HTML, direct account-shell entry, and the web factory's
+  account admission. Check JSON decoding and the JSend response separately with the web middleware around an
+  explicitly booted test Kernel. The bare console Kernel does not use
   that front-controller middleware. These in-process requests do not prove a browser or FPM journey.
 
 ## Coverage evidence

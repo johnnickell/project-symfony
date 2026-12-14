@@ -9,7 +9,7 @@ use SymfonyStarter\Runtime\Native;
 use SymfonyStarter\Runtime\Removal;
 use SymfonyStarter\Runtime\Startup;
 
-foreach (['Native', 'Checkout', 'Docker', 'Ingress', 'Startup'] as $component) {
+foreach (['Native', 'Checkout', 'Docker', 'Ingress', 'VerifiedOrigin', 'Startup'] as $component) {
     require_once __DIR__.'/Runtime/'.$component.'.php';
 }
 
@@ -46,6 +46,7 @@ function runRuntime(array $arguments): int
     $values = match ($action) {
         'up' => ['worktree', 'task'],
         'finish' => ['worktree', 'outcome', 'published-oid', 'pr'],
+        'finish-qa' => ['worktree', 'oid'],
         'remove-runtime-free-fixture' => ['root', 'worktree', 'published-oid'],
         'down', 'inspect', 'docker', 'image-name', 'selection' => ['worktree'],
         default => [],
@@ -55,12 +56,12 @@ function runRuntime(array $arguments): int
         'down' => ['volumes'],
         default => [],
     };
-    $help = 'Usage: bin/runtime {up|down|inspect|docker|image-name|finish}';
+    $help = 'Usage: bin/runtime {up|down|inspect|docker|image-name|finish|finish-qa}';
     if (in_array($action, ['--help', '-h'], true)) {
         echo $help."\n";
         return 0;
     }
-    Native::require(in_array($action, ['up', 'down', 'inspect', 'docker', 'image-name', 'finish', 'selection',
+    Native::require(in_array($action, ['up', 'down', 'inspect', 'docker', 'image-name', 'finish', 'finish-qa', 'selection',
         'ingress-supplier', 'remove-runtime-free-fixture'], true), $help);
     $options = [];
     $positionals = [];
@@ -70,7 +71,8 @@ function runRuntime(array $arguments): int
             break;
         }
         if (in_array($argument, ['-h', '--help'], true)) {
-            echo 'Usage: bin/runtime '.$action.' '.implode(' ', array_map(static fn (string $key): string => '[--'.$key.']', [...$values, ...$flags]))."\n";
+            echo $action === 'finish-qa' ? "Usage: bin/runtime finish-qa --worktree /absolute/path --oid FULL_OID\n"
+                : 'Usage: bin/runtime '.$action.' '.implode(' ', array_map(static fn (string $key): string => '[--'.$key.']', [...$values, ...$flags]))."\n";
             return 0;
         }
         if (!str_starts_with($argument, '-')) {
@@ -81,6 +83,7 @@ function runRuntime(array $arguments): int
         if (in_array($key, $values, true)) {
             $value ??= array_shift($arguments);
             Native::require($value !== null && $value !== '' && !str_starts_with($value, '--'), 'Missing value for --'.$key);
+            Native::require(!in_array($action, ['up', 'finish-qa'], true) || !isset($options[$key]), 'Repeat selection refused: --'.$key);
             $options[$key] = $value;
         } else {
             Native::require($value === null && in_array($key, $flags, true), 'Unknown runtime option: '.$argument);
@@ -113,12 +116,31 @@ function runRuntime(array $arguments): int
             Native::require(getenv($key) === false || getenv($key) === '', 'Unset '.$key.' before finish; Git must select the exact repository');
         }
     }
+    if ($action === 'finish-qa') {
+        Native::require(isset($selector, $options['oid']), 'finish-qa requires --worktree and --oid');
+        Native::require(getenv('COMPOSE_PROJECT_NAME') === false || getenv('COMPOSE_PROJECT_NAME') === '',
+            'Retire an explicit project override separately before finish-qa');
+        foreach (array_keys(getenv()) as $key) {
+            Native::require(!str_starts_with($key, 'GIT_'), 'Unset '.$key.' before finish-qa; Git must select the exact repository and index');
+        }
+    }
     Native::require(!isset($options['volumes']) || $selector !== null, 'Explicit volume retirement requires --worktree');
     Native::require(count(array_intersect_key($options, array_flip(['gate-only', 'build-only', 'logs']))) <= 1,
         '--build-only, --gate-only and --logs are mutually exclusive');
-    Native::require(!isset($options['gate-only'], $options['task']), 'Shared preview selection does not apply to gate-only preparation');
+    Native::require(!isset($options['gate-only'], $options['task']), 'Fight selection does not apply to gate-only preparation');
     $checkout = Checkout::select($root, $selector,
-        main: in_array($action, ['up', 'down'], true), removed: in_array($action, ['down', 'finish'], true));
+        main: in_array($action, ['up', 'down'], true), removed: in_array($action, ['down', 'finish', 'finish-qa'], true));
+    $buildOnly = isset($options['build-only']);
+    $gateOnly = isset($options['gate-only']);
+    $fullStartup = $action === 'up' && !$buildOnly && !$gateOnly;
+    $ingress = null;
+    if ($action === 'up' && !$gateOnly) {
+        Native::require($selector !== null || $root === $checkout->main,
+            'Select a checkout explicitly with --worktree when running up from a linked checkout');
+        if (!$buildOnly || isset($options['task'])) {
+            $ingress = Ingress::resolve($checkout, $selector, $options['task'] ?? null);
+        }
+    }
     if ($action === 'selection') {
         echo Native::json(['main' => $checkout->main, 'checkout' => $checkout->path])."\n";
         return 0;
@@ -128,16 +150,32 @@ function runRuntime(array $arguments): int
         return 0;
     }
     $config = Checkout::config($root);
+    $gateway = [];
+    $recordedIngress = null;
+    if ($fullStartup) {
+        Native::require(!$checkout->enrolled || $ingress !== null,
+            'The recorded enrolled runtime requires its exact Fight binding; ask the enrollment operator');
+        if ($ingress !== null) {
+            if ($checkout->isolated()) {
+                $recordedIngress = $checkout->enrolled;
+            }
+            $checkout = $checkout->forIngress();
+            $gateway = $ingress->gatewayEnvironment();
+            $ingress->recheck($checkout);
+        }
+    }
     $docker = new Docker($checkout, $root, $config);
     if ($action === 'down') {
         $docker->down(isset($options['volumes']));
         return 0;
     }
-    if ($action === 'finish') {
+    if (in_array($action, ['finish', 'finish-qa'], true)) {
         Native::require($selector === $checkout->path, 'Finish requires the exact original absolute worktree path');
         require_once __DIR__.'/Runtime/SourceProtection.php';
         require_once __DIR__.'/Runtime/Removal.php';
-        return Removal::finish($root, $checkout, $docker, $options['published-oid'], $options['outcome'], $options['pr']);
+        return $action === 'finish-qa'
+            ? Removal::finishQa($root, $checkout, $docker, $options['oid'])
+            : Removal::finish($root, $checkout, $docker, $options['published-oid'], $options['outcome'], $options['pr']);
     }
     $requireLabels = false;
     $composeStartup = false;
@@ -167,9 +205,6 @@ function runRuntime(array $arguments): int
         $requireLabels = !in_array($verb, ['config', 'exec', 'images', 'logs', 'port', 'ps', 'top'], true);
         $composeStartup = composeMayStartDatabase(array_slice($positionals, $index));
     }
-    $buildOnly = isset($options['build-only']);
-    $gateOnly = isset($options['gate-only']);
-    $fullStartup = $action === 'up' && !$buildOnly && !$gateOnly;
     if (($fullStartup || $composeStartup) && !$checkout->isolated() && $checkout->project === Checkout::MAIN_PROJECT) {
         $former = Checkout::identity($checkout->main);
         Native::require(!$docker->accountDatabaseExists($former),
@@ -178,7 +213,7 @@ function runRuntime(array $arguments): int
     }
     if ($fullStartup) {
         if ($checkout->isolated()) {
-            $legacy = 'fight-wt-'.substr(hash('sha256', $checkout->main."\0".$checkout->path), 0, 12);
+            $legacy = Checkout::fightProject($checkout->main, $checkout->path);
             Native::require($legacy === $checkout->project || !$docker->accountDatabaseExists($legacy),
                 'Existing database uses project '.$legacy.'; reconcile its state before choosing a new project');
         } elseif (!in_array($checkout->project, [Checkout::MAIN_PROJECT, Checkout::identity($checkout->main)], true)) {
@@ -186,7 +221,7 @@ function runRuntime(array $arguments): int
                 'Existing database uses project '.Checkout::MAIN_PROJECT.'; reconcile its state before choosing a new project');
         }
     }
-    [$command, $env, $model, $containers] = $checkout->compose($config, $docker, $requireLabels);
+    [$command, $env, $model, $containers] = $checkout->compose($config, $docker, $requireLabels, $recordedIngress);
     if ($action === 'docker') {
         Native::execute([...$command, ...array_slice($positionals, 1)], $checkout->path, $env);
     }
@@ -207,10 +242,7 @@ function runRuntime(array $arguments): int
                 'Legacy support network remains; use ordinary ./bin/down for this checkout before starting the two-network stack');
         }
         $startup->start($model['services']['server'], $containers,
-            in_array($checkout->project.'_account-database', $docker->ids('volumes'), true));
-    }
-    if (isset($options['task'])) {
-        Ingress::prepare($checkout, $options['task'], $buildOnly);
+            in_array($checkout->project.'_account-database', $docker->ids('volumes'), true), $docker, $ingress, $gateway);
     }
     if (isset($options['logs'])) {
         Native::execute([...$command, 'logs', '--follow'], $checkout->path, $env);
