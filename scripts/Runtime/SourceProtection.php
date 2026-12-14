@@ -308,9 +308,9 @@ SH;
         return ['device' => $info['dev'], 'inode' => $info['ino']];
     }
 
-    public static function deliveryTree(string $path, int $device): void
+    public static function deliveryTree(string $path, int $device, ?callable $inspect = null): void
     {
-        $walk = static function (string $directory) use (&$walk, $path, $device): void {
+        $walk = static function (string $directory) use (&$walk, $path, $device, $inspect): void {
             $names = @scandir($directory, SCANDIR_SORT_NONE);
             Native::require(is_array($names), 'Cannot inspect source directory: '.$directory);
             // Detect linked/ordinary nested checkouts and bare Git administration without opening file contents.
@@ -328,11 +328,15 @@ SH;
                 Native::require(is_array($info) && $info['dev'] === $device && $info['uid'] === posix_getuid(),
                     'Source entry changed or has a foreign owner or filesystem: '.$entry);
                 $kind = $info['mode'] & 0170000;
-                if ($kind === 0040000) {
-                    $walk($entry);
-                } else {
+                if ($kind !== 0040000) {
                     Native::require(in_array($kind, [0100000, 0120000], true) && $info['nlink'] === 1,
                         'Special or hard-linked source entry retained: '.$entry);
+                }
+                if ($inspect !== null) {
+                    $inspect($entry, $info);
+                }
+                if ($kind === 0040000) {
+                    $walk($entry);
                 }
             }
         };

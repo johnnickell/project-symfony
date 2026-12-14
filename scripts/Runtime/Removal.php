@@ -53,23 +53,92 @@ final class Removal
         return true;
     }
 
-    private static function requireClean(string $path, string $admin): void
+    private static function requireIdleGit(string $admin): void
     {
         foreach (['index.lock', 'HEAD.lock', 'MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'BISECT_START',
             'rebase-merge', 'rebase-apply', 'sequencer'] as $operation) {
             Native::require(!Native::exists($admin.'/'.$operation), 'Git operation in progress; Codex source retained');
         }
-        if (Native::exists($path.'/.git')) {
-            Native::require(Native::run(['git', '--no-optional-locks', 'status', '--porcelain=v1', '--untracked-files=all',
-                '--ignore-submodules=none'], $path, capture: true) === '', 'Dirty or unique Codex source retained');
-            $untracked = ['--ignored', '--exclude-standard'];
-        } else {
-            // Native removal may already have unlinked the Git file. Inspect all remaining untracked files.
-            $untracked = [];
+    }
+
+    private static function requireClean(string $path, string $admin): void
+    {
+        self::requireIdleGit($admin);
+        Native::require(Native::exists($path.'/.git') && Native::run(['git', '--no-optional-locks', 'status', '--porcelain=v1',
+            '--untracked-files=all', '--ignore-submodules=none'], $path, capture: true) === '', 'Dirty or unique Codex source retained');
+        [$exit, $files, $error] = Native::process(['git', '--git-dir='.$admin, '--work-tree='.$path, 'ls-files', '-z', '--others',
+            '--ignored', '--exclude-standard'], $path, capture: true);
+        Native::require($exit === 0 && $error === '' && $files === '',
+            'Ignored/private output remains or cannot be verified; Codex source retained');
+    }
+
+    private static function requireRetryClean(string $path, string $admin, string $oid, int $device): void
+    {
+        self::requireIdleGit($admin);
+        $index = $admin.'/index';
+        $info = @lstat($index);
+        Native::require(is_array($info) && ($info['mode'] & 0170000) === 0100000, 'Original Codex index cannot be verified');
+        $git = ['git', '--no-optional-locks', '--no-replace-objects', '--git-dir='.$admin, '--work-tree='.$path];
+        $env = array_replace(getenv(), ['GIT_INDEX_FILE' => $index, 'GIT_NO_LAZY_FETCH' => '1']);
+        [$exit, $common, $error] = Native::process([...$git, 'rev-parse', '--path-format=absolute', '--git-common-dir'],
+            $path, $env, capture: true);
+        Native::require($exit === 0 && $error === '' && rtrim($common, "\n") === dirname($admin, 2),
+            'Original Codex Git common directory cannot be verified');
+        [$exit, , $error] = Native::process([...$git, 'diff-index', '--cached', '--quiet', '--no-ext-diff',
+            '--ignore-submodules=none', $oid, '--'], $path, $env, capture: true);
+        Native::require($exit === 0 && $error === '', 'Original Codex index differs from publication or cannot be verified');
+        [$exit, $tree, $error] = Native::process([...$git, 'ls-tree', '--full-tree', '-rtz', $oid], $path, $env, capture: true);
+        Native::require($exit === 0 && $error === '' && ($tree === '' || str_ends_with($tree, "\0")),
+            'Published Codex tree cannot be verified');
+        $entries = [];
+        foreach (explode("\0", rtrim($tree, "\0")) as $row) {
+            if ($row === '') {
+                continue;
+            }
+            Native::require(preg_match('/\A([0-7]{6}) (?:tree|blob|commit) ([0-9a-f]+)\t(.+)\z/s', $row, $match) === 1
+                && strlen($match[2]) === strlen($oid), 'Published Codex tree entry cannot be verified');
+            $entries[$match[3]] = [$match[1], $match[2]];
         }
-        [$exit, $files] = Native::process(['git', '--git-dir='.$admin, '--work-tree='.$path, 'ls-files', '-z', '--others', ...$untracked],
-            $path, capture: true);
-        Native::require($exit === 0 && $files === '', 'Ignored/private output remains or cannot be verified; Codex source retained');
+        $algorithm = strlen($oid) === 40 ? 'sha1' : 'sha256';
+        // Walk entries that actually exist; lookup failures must not count as deletions.
+        SourceProtection::deliveryTree($path, $device, static function (string $entry, array $info) use ($path, $entries, $algorithm): void {
+            if ($entry === $path.'/.git') {
+                return; // The caller has already checked any surviving Git pointer.
+            }
+            [$expectedMode, $blob] = $entries[substr($entry, strlen($path) + 1)] ?? ['', ''];
+            $kind = $info['mode'] & 0170000;
+            $mode = match ($kind) {
+                0040000 => '040000',
+                0120000 => '120000',
+                default => ($info['mode'] & 0100) === 0 ? '100644' : '100755',
+            };
+            $hold = 'Changed or unverifiable Codex source retained: '.$entry;
+            Native::require($mode === $expectedMode, $hold);
+            if ($kind === 0040000) {
+                return;
+            }
+            if ($kind === 0120000) {
+                $target = @readlink($entry);
+                Native::require(is_string($target) && hash($algorithm, 'blob '.strlen($target)."\0".$target) === $blob, $hold);
+                return;
+            }
+            $file = @fopen($entry, 'rb');
+            Native::require(is_resource($file), $hold);
+            try {
+                $identity = array_intersect_key($info, array_flip(['ino', 'dev', 'mode', 'size', 'mtime', 'ctime']));
+                $sameFile = static function () use ($file, $identity): bool {
+                    $current = fstat($file);
+                    return is_array($current) && array_intersect_key($current, $identity) === $identity;
+                };
+                $hash = hash_init($algorithm);
+                hash_update($hash, 'blob '.$info['size']."\0");
+                Native::require($sameFile() && hash_update_stream($hash, $file) === $info['size']
+                    && hash_final($hash) === $blob && $sameFile(), $hold);
+            } finally {
+                fclose($file);
+            }
+        });
+        self::requireIdleGit($admin);
     }
 
     private static function retireDelivery(Checkout $checkout, Docker $docker, string $oid, string $outcome, string $pr, bool $codex): int
@@ -196,7 +265,7 @@ final class Removal
         if ($source !== null) {
             $verifyDelivery();
             SourceProtection::checkConsumers($path, $main, resolveParentReferences: true);
-            if ($codex) {
+            if ($codex && $started === null) {
                 self::requireClean($path, $admin);
             }
             if ($started === null) {
@@ -214,6 +283,9 @@ final class Removal
             Native::require(self::adminOwns($checkout, $admin) && (!Native::exists($path.'/.git') || self::linkedAdmin($checkout) === $admin),
                 'Linked Git administration changed before source removal');
             SourceProtection::deliveryMounts($path, $main, $mountRoot);
+            if ($codex && $started !== null) {
+                self::requireRetryClean($path, $admin, $oid, $source['device']);
+            }
             $names = @scandir($parent, SCANDIR_SORT_NONE);
             Native::require(is_array($names) && in_array(basename($path), $names, true) && SourceProtection::deliveryRoot($path) === $source,
                 'Source directory identity or exact spelling changed: '.$path);
