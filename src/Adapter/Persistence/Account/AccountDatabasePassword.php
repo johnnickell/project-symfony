@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Adapter\Persistence\Account;
 
+use Closure;
 use Doctrine\DBAL\Driver;
 use Doctrine\DBAL\Driver\Connection;
 use Doctrine\DBAL\Driver\Middleware;
@@ -18,11 +19,21 @@ use SensitiveParameter;
  */
 final readonly class AccountDatabasePassword implements Middleware
 {
+    /** @var Closure(string, int): (string|false) */
+    private Closure $read;
+
     /**
      * Constructs AccountDatabasePassword
+     *
+     * @param string       $file Account database password path
+     * @param Closure|null $read Bounded regular-file reader
+     *
+     * @phpstan-param (Closure(string, int): (string|false))|null $read
      */
-    public function __construct(private string $file)
+    public function __construct(private string $file, ?Closure $read = null)
     {
+        $this->read = $read ?? (static fn (string $file, int $length): string|false =>
+            is_file($file) ? @file_get_contents($file, length: $length) : false);
     }
 
     /**
@@ -30,12 +41,21 @@ final readonly class AccountDatabasePassword implements Middleware
      */
     public function wrap(Driver $driver): Driver
     {
-        return new class ($driver, $this->file) extends AbstractDriverMiddleware {
+        return new class ($driver, $this->file, $this->read) extends AbstractDriverMiddleware {
             /**
-             * Configures the wrapped account driver
+             * Constructs the account password driver
+             *
+             * @param Driver  $driver Wrapped Doctrine driver
+             * @param string  $file   Account database password path
+             * @param Closure $read   Bounded regular-file reader
+             *
+             * @phpstan-param Closure(string, int): (string|false) $read
              */
-            public function __construct(Driver $driver, private readonly string $file)
-            {
+            public function __construct(
+                Driver $driver,
+                private readonly string $file,
+                private readonly Closure $read
+            ) {
                 parent::__construct($driver);
             }
 
@@ -44,7 +64,7 @@ final readonly class AccountDatabasePassword implements Middleware
              */
             public function connect(#[SensitiveParameter] array $params): Connection
             {
-                $value = is_file($this->file) ? @file_get_contents($this->file, length: 4097) : false;
+                $value = ($this->read)($this->file, 4097);
                 if ($value === false || strlen($value) > 4096 || trim($value) === '') {
                     throw new RuntimeException('Account database requires a readable private password file.');
                 }
