@@ -345,6 +345,7 @@ final class Removal
                     self::requireCodexClean($checkout, $admin, $oid, $source['device']);
                 }
                 $record = ['path' => $path, 'branch' => $branch, 'project' => $checkout->project, 'state' => $state,
+                    ...array_intersect_key($record ?? [], array_flip(['main', 'runtime', 'identity'])),
                     ...($checkout->enrolled ? ['enrolled' => true] : []),
                     'finish' => ['oid' => $oid, 'pr' => $pr, 'source' => $source, 'admin' => $admin]];
                 $json = Native::json($record)."\n";
@@ -533,8 +534,9 @@ final class Removal
             $docker->requireRetired();
             return;
         }
-        $record = Native::decode(Native::read($locator));
-        Native::require(($record['branch'] ?? null) === $branch && array_diff(array_keys($record), ['path', 'branch', 'project', 'state', 'enrolled', 'finish']) === [],
+        $record = $checkout->locatorRecord();
+        Native::require(($record['branch'] ?? null) === $branch
+            && array_diff(array_keys($record), ['path', 'branch', 'project', 'state', 'main', 'runtime', 'identity', 'enrolled', 'finish']) === [],
             'QA locator does not identify the exact disposable branch or contains unknown state');
         $cleanup = $state.'/down.json';
         Native::require(!Native::exists($cleanup) || Native::read($cleanup) === Native::json(['services' => (object) [], 'name' => $checkout->project])."\n",

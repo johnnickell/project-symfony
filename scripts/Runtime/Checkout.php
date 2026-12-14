@@ -199,27 +199,48 @@ final readonly class Checkout
     public function locator(): string
     {
         $locator = $this->state().'/locator.json';
-        $this->readLocator($locator);
+        $this->locatorRecord();
 
         return $locator;
     }
 
     public function locatorRecord(): ?array
     {
-        return $this->readLocator($this->state().'/locator.json');
+        $state = $this->state();
+        $record = self::readLocator($this->main, $state, $this->project);
+        Native::require($record === null || $record['path'] === $this->path,
+            'Runtime project locator identity mismatch: '.$state.'/locator.json');
+
+        return $record;
     }
 
-    private function readLocator(string $locator): ?array
+    public static function readLocator(string $main, string $state, string $project): ?array
     {
+        $locator = $state.'/locator.json';
         if (!Native::exists($locator)) {
             return null;
         }
         Native::require(!is_link($locator) && is_file($locator), 'Runtime locator alias or non-file refused: '.$locator);
         $record = Native::decode(Native::read($locator));
-        Native::require(($record['path'] ?? null) === $this->path && ($record['project'] ?? null) === $this->project
-            && ($record['state'] ?? dirname($locator)) === dirname($locator), 'Runtime project locator identity mismatch: '.$locator);
+        Native::require(is_string($record['path'] ?? null) && ($record['project'] ?? null) === $project
+            && ($record['state'] ?? $state) === $state, 'Runtime project locator identity mismatch: '.$locator);
+        if (array_intersect(['main', 'runtime', 'identity'], array_keys($record)) !== []) {
+            Native::require(($record['main'] ?? null) === $main && ($record['runtime'] ?? null) === $state
+                && ($record['identity'] ?? null) === self::stateIdentity($state),
+                'Replaced or moved runtime state: '.$state);
+        }
 
         return $record;
+    }
+
+    private static function stateIdentity(string $state): array
+    {
+        self::canonicalDirectory($state);
+        clearstatcache(true, $state);
+        $info = @lstat($state);
+        Native::require(is_array($info) && ($info['mode'] & 0170000) === 0040000, 'Missing runtime directory: '.$state);
+
+        return [$info['dev'], $info['ino']];
     }
 
     public static function config(string $path): array
@@ -339,7 +360,14 @@ final readonly class Checkout
             }
         }
         $containers = $docker->guard($resourceNames['volumes'], $resourceNames['networks']);
-        $record = Native::json([...$this->entry, 'project' => $this->project, 'state' => $this->state(),
+        $state = $this->state();
+        $location = ['state' => $state];
+        if ($this->enrolled && $this->isolated()) {
+            // Fight validates these native directory fields before retiring a binding.
+            Native::mkdir($state);
+            $location = ['main' => $this->main, 'runtime' => $state, 'identity' => self::stateIdentity($state)];
+        }
+        $record = Native::json([...$this->entry, 'project' => $this->project, ...$location,
             ...($this->enrolled ? ['enrolled' => true] : [])])."\n";
         if (!Native::exists($locator)) {
             Native::newFile($locator, $record);

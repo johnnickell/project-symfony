@@ -373,10 +373,8 @@ final readonly class Docker
                     continue;
                 }
                 Checkout::canonicalDirectory($state);
-                Native::require(is_file($locator), 'Unqualified runtime locator: '.$locator);
-                $record = Native::decode(Native::read($locator));
-                Native::require(is_string($record['path'] ?? null) && ($record['project'] ?? null) === $entry->getFilename()
-                    && ($record['state'] ?? $state) === $state, 'Runtime locator identity mismatch: '.$locator);
+                $record = Checkout::readLocator($checkout->main, $state, $entry->getFilename());
+                Native::require($record !== null, 'Runtime locator disappeared: '.$locator);
                 Native::require($record['path'] !== $checkout->path,
                     'Alternate runtime project '.$entry->getFilename().' still belongs to this checkout; explicitly retire it before finish');
             }
