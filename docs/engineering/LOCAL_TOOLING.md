@@ -197,7 +197,10 @@ references cannot be inspected. Stop the reported consumer before retrying. Unkn
 hold source after Docker teardown.
 
 On macOS and Linux, finish checks the source tree's metadata and makes one native recursive removal of the
-qualified source. A managed Codex retry also checks the original index and reads surviving tracked files. It stays on the filesystem and unlinks symlinks without touching their targets.
+qualified source. Before teardown and before recording a removable start, managed Codex finish checks the linked
+Git pointer, index and every tracked path against publication. It reads the actual file bytes or symlink targets,
+so a clean `git status` alone is not enough. Removal stays on the filesystem and unlinks symlinks without touching
+their targets.
 Checks are snapshots, not locks: stop work and consumers before running finish. A native refusal may leave some
 source already removed. The error includes escaped native diagnostics, including the refused entry when the OS
 reports it. Finish does not clear protections or move partial source to trash. It does not retire Git or config
@@ -208,11 +211,11 @@ After a hold, inspect the reported path and state. Reconcile only the named prob
 original absolute worktree path, OID and PR. If the outcome was rejected, record it at a surviving path before
 retrying. Do not recreate the worktree or retry through a branch name. The
 existing runtime locator retains the original identity until the final config cleanup. Once source removal has
-started, retry requires Docker to still be retired; it will not stop a newly started runtime. For managed Codex
-source, missing tracked entries can be part of an interrupted removal, whether or not `.git` remains. The
-original index must still match publication, and surviving entries must match the published paths, Git modes,
-and raw file bytes or symlink targets. If they differ (including bytes changed by a checkout filter), or Git
-or the source cannot be verified, finish holds for inspection. If only the exact
+started, retry requires Docker to still be retired; it will not stop a newly started runtime. Only an admitted
+managed Codex retry can have missing tracked entries or a missing `.git` pointer. The original index must still
+match publication, and surviving entries must match the published paths, Git modes, and raw file bytes or symlink
+targets. If they differ (including bytes changed by a checkout filter), or Git or the source cannot be verified,
+finish holds for inspection. If only the exact
 empty, owned config directory remains, finish can remove it without inferring or touching a Git ref. A repeat
 after complete retirement is harmless. Main, QA refs, fixtures and ordinary down do not use this delivery exception.
 

@@ -61,20 +61,13 @@ final class Removal
         }
     }
 
-    private static function requireClean(string $path, string $admin): void
+    private static function requireCodexClean(Checkout $checkout, string $admin, string $oid, int $device, bool $allowMissing = false): void
     {
+        $path = $checkout->path;
+        clearstatcache(true);
         self::requireIdleGit($admin);
-        Native::require(Native::exists($path.'/.git') && Native::run(['git', '--no-optional-locks', 'status', '--porcelain=v1',
-            '--untracked-files=all', '--ignore-submodules=none'], $path, capture: true) === '', 'Dirty or unique Codex source retained');
-        [$exit, $files, $error] = Native::process(['git', '--git-dir='.$admin, '--work-tree='.$path, 'ls-files', '-z', '--others',
-            '--ignored', '--exclude-standard'], $path, capture: true);
-        Native::require($exit === 0 && $error === '' && $files === '',
-            'Ignored/private output remains or cannot be verified; Codex source retained');
-    }
-
-    private static function requireRetryClean(string $path, string $admin, string $oid, int $device): void
-    {
-        self::requireIdleGit($admin);
+        Native::require(($allowMissing && !Native::exists($path.'/.git')) || self::linkedAdmin($checkout) === $admin,
+            'Original linked Git pointer cannot be verified; Codex source retained');
         $index = $admin.'/index';
         $info = @lstat($index);
         Native::require(is_array($info) && ($info['mode'] & 0170000) === 0100000, 'Original Codex index cannot be verified');
@@ -100,12 +93,14 @@ final class Removal
             $entries[$match[3]] = [$match[1], $match[2]];
         }
         $algorithm = strlen($oid) === 40 ? 'sha1' : 'sha256';
-        // Walk entries that actually exist; lookup failures must not count as deletions.
-        SourceProtection::deliveryTree($path, $device, static function (string $entry, array $info) use ($path, $entries, $algorithm): void {
+        // Walk actual entries: index flags cannot hide edits, ignored output, or other extra paths.
+        SourceProtection::deliveryTree($path, $device, static function (string $entry, array $info) use ($path, &$entries, $algorithm): void {
             if ($entry === $path.'/.git') {
-                return; // The caller has already checked any surviving Git pointer.
+                return; // The surviving pointer was checked above.
             }
-            [$expectedMode, $blob] = $entries[substr($entry, strlen($path) + 1)] ?? ['', ''];
+            $relative = substr($entry, strlen($path) + 1);
+            [$expectedMode, $blob] = $entries[$relative] ?? ['', ''];
+            unset($entries[$relative]);
             $kind = $info['mode'] & 0170000;
             $mode = match ($kind) {
                 0040000 => '040000',
@@ -138,6 +133,7 @@ final class Removal
                 fclose($file);
             }
         });
+        Native::require($allowMissing || $entries === [], 'Published tracked entries are missing; Codex source retained');
         self::requireIdleGit($admin);
     }
 
@@ -221,14 +217,13 @@ final class Removal
         $retirementTargets = [$path, $state, $admin, ...$refStorage];
         $evidence = self::survivingOutcome($outcome, $retirementTargets);
         $verifyDelivery = static fn () => self::published($main, $oid, $ref, $pr, $codex);
+        $mountRoot = Checkout::sourceLayout($main, $path) === 'sibling' ? dirname(Checkout::siblingRoot($main))
+            : ($codex ? dirname($path, 2) : null);
         if ($started === null) {
             // Qualify delivery before Docker can write or stop anything; source removal still comes last.
             $docker->down(false, beforeTeardown: static function (array $retiring) use (
-                $checkout, $recheck, $configRoot, $source, $evidence, $outcome, $retirementTargets, $admin, $codex, $verifyDelivery
+                $checkout, $recheck, $configRoot, $source, $evidence, $outcome, $retirementTargets, $admin, $codex, $verifyDelivery, $oid, $mountRoot
             ): void {
-                if ($codex) {
-                    self::requireClean($checkout->path, $admin);
-                }
                 $verifyDelivery();
                 self::checkConfigConsumers($checkout, 'Teardown not run; no source or Git changes in this attempt', $retiring, allowMissing: $configRoot === null);
                 $recheck(true, true, true);
@@ -237,7 +232,8 @@ final class Removal
                     'Source or linked Git administration changed before teardown');
                 Native::require(self::survivingOutcome($outcome, $retirementTargets) === $evidence, 'Required outcome changed: '.$outcome);
                 if ($codex) {
-                    self::requireClean($checkout->path, $admin);
+                    SourceProtection::deliveryMounts($checkout->path, $checkout->main, $mountRoot);
+                    self::requireCodexClean($checkout, $admin, $oid, $source['device']);
                 }
             });
             $currentConfig = self::checkFinishConfig($checkout);
@@ -248,8 +244,6 @@ final class Removal
             $verifyDelivery();
         }
         $docker->requireRetired();
-        $mountRoot = Checkout::sourceLayout($main, $path) === 'sibling' ? dirname(Checkout::siblingRoot($main))
-            : ($codex ? dirname($path, 2) : null);
         if ($source !== null) {
             SourceProtection::deliveryMounts($path, $main, $mountRoot);
             SourceProtection::deliveryTree($path, $source['device']);
@@ -265,10 +259,10 @@ final class Removal
         if ($source !== null) {
             $verifyDelivery();
             SourceProtection::checkConsumers($path, $main, resolveParentReferences: true);
-            if ($codex && $started === null) {
-                self::requireClean($path, $admin);
-            }
             if ($started === null) {
+                if ($codex) {
+                    self::requireCodexClean($checkout, $admin, $oid, $source['device']);
+                }
                 $record = ['path' => $path, 'branch' => $branch, 'project' => $checkout->project, 'state' => $state,
                     'finish' => ['oid' => $oid, 'pr' => $pr, 'source' => $source, 'admin' => $admin]];
                 $json = Native::json($record)."\n";
@@ -280,11 +274,12 @@ final class Removal
                 $configRoot = self::checkFinishConfig($checkout);
             }
             $recheck(true, true, true);
-            Native::require(self::adminOwns($checkout, $admin) && (!Native::exists($path.'/.git') || self::linkedAdmin($checkout) === $admin),
+            Native::require(self::adminOwns($checkout, $admin)
+                && ((!$codex || $started !== null) && !Native::exists($path.'/.git') || self::linkedAdmin($checkout) === $admin),
                 'Linked Git administration changed before source removal');
             SourceProtection::deliveryMounts($path, $main, $mountRoot);
             if ($codex && $started !== null) {
-                self::requireRetryClean($path, $admin, $oid, $source['device']);
+                self::requireCodexClean($checkout, $admin, $oid, $source['device'], allowMissing: true);
             }
             $names = @scandir($parent, SCANDIR_SORT_NONE);
             Native::require(is_array($names) && in_array(basename($path), $names, true) && SourceProtection::deliveryRoot($path) === $source,
