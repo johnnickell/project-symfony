@@ -71,8 +71,11 @@ final class Removal
         $source = SourceProtection::deliveryRoot($path);
         $absent = ['project' => $checkout->project, 'eligible_closeout' => true, 'source_absent' => true,
             'registration_absent' => true, 'runtime_absent' => true, 'config_absent' => true];
+        $qaAlternate = null;
         if ($qaBranch !== null) {
-            self::qaRuntime($checkout, $docker, $qaBranch);
+            $standard = Checkout::identity($path);
+            $qaAlternate = $checkout->project === $standard ? Checkout::fightProject($main, $path) : $standard;
+            self::qaRuntime($checkout, $docker, $qaBranch, $qaAlternate);
         }
         if ($entry === null && $source === null) {
             if ($qaBranch !== null) {
@@ -163,9 +166,9 @@ final class Removal
             self::hooks($main, $source === null ? $main : $path, false, $targetEnv);
             if ($configRoot !== null) {
                 $docker->down(true, beforeConfigWrite: static function (array $retiring) use ($checkout, $docker, $qaBranch,
-                    $source, $state, $configRoot, $recheck, $entry, $targetEnv, $started): void {
+                    $qaAlternate, $source, $state, $configRoot, $recheck, $entry, $targetEnv, $started): void {
                     Native::require(self::checkFinishConfig($checkout) === $configRoot, 'Generated config directory changed: '.$state);
-                    self::qaRuntime($checkout, $docker, $qaBranch);
+                    self::qaRuntime($checkout, $docker, $qaBranch, $qaAlternate);
                     $recheck($entry !== null, $source !== null, true);
                     self::checkConfigConsumers($checkout, 'Teardown not run', $retiring);
                     if ($source !== null) {
@@ -180,7 +183,7 @@ final class Removal
             SourceProtection::checkConsumers($path, $main, resolveParentReferences: true);
         }
         self::hooks($main, $source === null ? $main : $path, false, $targetEnv);
-        $docker->requireRetired();
+        $docker->requireRetired($qaAlternate);
         Native::require(self::checkFinishConfig($checkout) === $configRoot, 'Generated config directory changed: '.$state);
         self::checkConfigConsumers($checkout, 'Runtime retired; no source or Git changes in this attempt', allowMissing: $configRoot === null);
         if ($qaBranch === null) {
@@ -234,7 +237,7 @@ final class Removal
             Native::require($exit === 0, 'Source and registration are absent; compare-delete of '.$ref.' failed (Git exit '.$exit.'); config retained');
         }
         $recheck(false, false, $qaBranch !== null);
-        $docker->requireRetired();
+        $docker->requireRetired($qaAlternate);
         Native::require(self::checkFinishConfig($checkout) === $configRoot,
             'Source and registration absent; generated config directory changed: '.$state);
         if ($configRoot !== null) {
@@ -338,12 +341,10 @@ final class Removal
         return $root;
     }
 
-    private static function qaRuntime(Checkout $checkout, Docker $docker, string $branch): void
+    private static function qaRuntime(Checkout $checkout, Docker $docker, string $branch, string $alternate): void
     {
         $state = $checkout->state();
         $locator = $checkout->locator();
-        $standard = Checkout::identity($checkout->path);
-        $alternate = $checkout->project === $standard ? Checkout::fightProject($checkout->main, $checkout->path) : $standard;
         Native::require(!Native::exists(dirname($state).'/'.$alternate), 'Alternate runtime state remains; retain it and ask the runtime owner');
         $docker->requireProjectAbsent($alternate);
         $docker->requireNoAlternateLocators();

@@ -208,8 +208,10 @@ final readonly class Docker
         $old = Checkout::identity($checkout->path);
         $hint = 'Existing runtime or state for '.$checkout->path.'; the runtime owner must reconcile it before enrolled startup (no migration)';
         Native::require(!Native::exists($checkout->main.'/var/worktrees/'.$old)
+            && !Native::exists($checkout->state())
             && !Native::exists($checkout->path.'/var/local-runtime/project')
             && !$this->accountDatabaseExists($old), $hint);
+        $this->requireNoAlternateLocators();
         foreach (self::KINDS as $kind) {
             Native::require($this->ids($kind, $old) === [] && $this->ids($kind) === [], $hint);
         }
@@ -217,7 +219,11 @@ final readonly class Docker
             Native::require(Native::run(['docker', ...$resource, '-q', '--filter', 'label='.self::OWNER.'='.$checkout->path],
                 $checkout->main, capture: true) === '', $hint);
         }
-        Native::require($this->images($checkout->project) === [], $hint);
+        // Build-only preparation can leave tags without a container or checkout-local project marker.
+        foreach ($this->images() as [$project, $image]) {
+            Native::require(!in_array($project, [$old, $checkout->project], true)
+                && ($image['Config']['Labels'][self::OWNER] ?? null) !== $checkout->path, $hint);
+        }
     }
 
     /** Returns the verified HTTP backend address on this checkout's private bridge, never shared DNS. */
@@ -330,8 +336,16 @@ final readonly class Docker
             "; shared images and build caches retained\n";
     }
 
+    private function requireAccountDatabaseAbsent(string $project): void
+    {
+        // Compose labels alone cannot establish absence of a native database volume.
+        Native::require(!$this->accountDatabaseExists($project),
+            'Account database for project '.$project.' remains; retain it and ask the runtime owner');
+    }
+
     public function requireProjectAbsent(string $project): void
     {
+        $this->requireAccountDatabaseAbsent($project);
         foreach (self::KINDS as $kind) {
             Native::require($this->ids($kind, $project) === [], 'Unlocated or alternate project '.$project.' has '.$kind.'; retain them');
         }
@@ -354,16 +368,20 @@ final readonly class Docker
                     'Runtime locator alias refused: '.$entry->getFilename());
                 if (is_file($locator)) {
                     Native::require(Native::decode(Native::read($locator))['path'] !== $checkout->path,
-                        'Alternate runtime project '.$entry->getFilename().' still belongs to this checkout; explicitly retire it before finish');
+                        'Alternate runtime project '.$entry->getFilename().' still belongs to this checkout; ask its owner to reconcile it');
                 }
             }
         }
     }
 
-    public function requireRetired(): void
+    public function requireRetired(?string $qaAlternate = null): void
     {
         $checkout = $this->checkout;
         $this->requireNoAlternateLocators();
+        if ($qaAlternate !== null) {
+            $this->requireAccountDatabaseAbsent($checkout->project);
+            $this->requireAccountDatabaseAbsent($qaAlternate);
+        }
         Native::require($this->ids('volumes') === [], 'Runtime storage remains; inspect and explicitly retire the named worktree before finish');
         $containers = $this->inventory();
         foreach ($this->images() as $tag => [$name, $image]) {
