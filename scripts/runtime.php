@@ -151,15 +151,15 @@ function runRuntime(array $arguments): int
     }
     $config = Checkout::config($root);
     $gateway = [];
+    $recordedIngress = null;
     if ($fullStartup) {
         Native::require(!$checkout->enrolled || $ingress !== null,
             'The recorded enrolled runtime requires its exact Fight binding; ask the enrollment operator');
         if ($ingress !== null) {
-            $recorded = $checkout->enrolled;
-            $checkout = $checkout->forIngress();
-            if ($checkout->isolated() && !$recorded) {
-                (new Docker($checkout, $root, $config))->requireNewIngressProject();
+            if ($checkout->isolated()) {
+                $recordedIngress = $checkout->enrolled;
             }
+            $checkout = $checkout->forIngress();
             $gateway = $ingress->gatewayEnvironment();
             $ingress->recheck($checkout);
         }
@@ -221,7 +221,7 @@ function runRuntime(array $arguments): int
                 'Existing database uses project '.Checkout::MAIN_PROJECT.'; reconcile its state before choosing a new project');
         }
     }
-    [$command, $env, $model, $containers] = $checkout->compose($config, $docker, $requireLabels);
+    [$command, $env, $model, $containers] = $checkout->compose($config, $docker, $requireLabels, $recordedIngress);
     if ($action === 'docker') {
         Native::execute([...$command, ...array_slice($positionals, 1)], $checkout->path, $env);
     }

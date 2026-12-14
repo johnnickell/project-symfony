@@ -161,7 +161,28 @@ final readonly class Checkout
         return array_filter(getenv(), static fn (string $key): bool => !str_starts_with($key, 'COMPOSE_'), ARRAY_FILTER_USE_KEY);
     }
 
-    public function compose(array $config, Docker $docker, bool $requireImageLabels): array
+    public static function resourceName(string $project, string $key): string
+    {
+        return $project.'_'.$key;
+    }
+
+    public static function volumeNames(string $project, array $keys): array
+    {
+        return array_map(static fn (string $key): string => self::resourceName($project, $key), $keys);
+    }
+
+    /** Reads the fixture's declared volumes even when its working copy is already gone */
+    public function revisionVolumeKeys(string $oid, string $runner): array
+    {
+        $source = Native::run(['git', 'show', $oid.':compose.yaml'], $this->main, capture: true);
+        $env = array_replace(self::environment(), ['FIGHT_PROJECT' => $this->project, 'HTTPS_PORT' => '18083']);
+
+        return Native::lines(Native::run(['docker', 'compose', '--project-directory', $runner, '--project-name', $this->project,
+            '--env-file', '/dev/null', '--file', '-', '--profile', '*', 'config', '--volumes'], $runner, $env, capture: true, input: $source));
+    }
+
+    /** A null recorded-ingress flag means this is not enrolled linked startup */
+    public function compose(array $config, Docker $docker, bool $requireImageLabels, ?bool $recordedIngress = null): array
     {
         Native::require(is_dir($this->path), 'Selected source is absent');
         $containers = $docker->guard();
@@ -198,6 +219,14 @@ final readonly class Checkout
         $command = ['docker', 'compose', '--project-directory', $this->path, '--project-name', $this->project,
             '--env-file', is_file($dotenv) ? $dotenv : '/dev/null', '--file', $this->path.'/compose.yaml'];
         $model = Native::query([...$command, '--profile', '*', 'config', '--format=json'], $this->path, $env);
+        if ($recordedIngress !== null) {
+            $volumeKeys = array_keys($model['volumes'] ?? []);
+            if ($recordedIngress) {
+                $docker->requireVolumesAbsent(self::volumeNames(self::identity($this->path), $volumeKeys));
+            } else {
+                $docker->requireNewIngressProject($volumeKeys);
+            }
+        }
         $labels = ['io.fight.checkout' => $this->path];
         $override = ["services:"];
         foreach ($model['services'] as $name => $value) {
@@ -230,7 +259,7 @@ final readonly class Checkout
             $override[] = $group.':';
             foreach ($model[$group] as $name => $value) {
                 Native::require(empty($value['external']), 'Shared external resources require a separate operator');
-                $resourceName = $this->project.'_'.$name;
+                $resourceName = self::resourceName($this->project, $name);
                 $resourceNames[$group][] = $resourceName;
                 $override[] = '  '.$name.':';
                 $override[] = '    name: '.Native::json($resourceName);

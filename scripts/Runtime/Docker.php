@@ -29,11 +29,25 @@ final readonly class Docker
 
     public function accountDatabaseExists(string $project): bool
     {
-        $name = $project.'_account-database';
-        $volumes = Native::run(['docker', 'volume', 'ls', '--filter', 'name='.$name, '--format', '{{.Name}}'],
-            $this->checkout->main, capture: true);
+        return $this->existingVolumes([Checkout::resourceName($project, 'account-database')]) !== [];
+    }
 
-        return in_array($name, Native::lines($volumes), true);
+    private function existingVolumes(array $names): array
+    {
+        if ($names === []) {
+            return [];
+        }
+        // Project labels alone cannot establish absence of an exact native volume name.
+        $present = Native::lines(Native::run(['docker', 'volume', 'ls', '--format', '{{.Name}}'],
+            $this->checkout->main, capture: true));
+
+        return array_intersect($names, $present);
+    }
+
+    public function requireVolumesAbsent(array $names): void
+    {
+        $present = $this->existingVolumes($names);
+        Native::require($present === [], 'Persistent project storage remains; retain it and ask the runtime owner: '.implode(', ', $present));
     }
 
     public function inventory(): array
@@ -73,14 +87,9 @@ final readonly class Docker
         foreach (['volumes', 'networks'] as $kind) {
             $ids = $this->ids($kind);
             if ($kind === 'volumes') {
-                $unqualified = array_diff([...$volumeNames, $this->checkout->project.'_account-database'], $ids);
-                if ($unqualified !== []) {
-                    // Compose can reuse an exact name even when its project label differs or is missing.
-                    $present = Native::lines(Native::run(['docker', 'volume', 'ls', '--format', '{{.Name}}'],
-                        $this->checkout->main, capture: true));
-                    $foreign = array_intersect($unqualified, $present);
-                    Native::require($foreign === [], 'Unknown/foreign project volume; retain it: '.implode(', ', $foreign));
-                }
+                $unqualified = array_diff([...$volumeNames, Checkout::resourceName($this->checkout->project, 'account-database')], $ids);
+                $foreign = $this->existingVolumes($unqualified);
+                Native::require($foreign === [], 'Unknown/foreign project volume; retain it: '.implode(', ', $foreign));
             }
             foreach ($ids as $id) {
                 $value = Native::query(['docker', substr($kind, 0, -1), 'inspect', $id], $this->checkout->main)[0];
@@ -202,15 +211,15 @@ final readonly class Docker
         return $images;
     }
 
-    public function requireNewIngressProject(): void
+    public function requireNewIngressProject(array $volumeKeys): void
     {
         $checkout = $this->checkout;
         $old = Checkout::identity($checkout->path);
         $hint = 'Existing runtime or state for '.$checkout->path.'; the runtime owner must reconcile it before enrolled startup (no migration)';
         Native::require(!Native::exists($checkout->main.'/var/worktrees/'.$old)
             && !Native::exists($checkout->state())
-            && !Native::exists($checkout->path.'/var/local-runtime/project')
-            && !$this->accountDatabaseExists($old), $hint);
+            && !Native::exists($checkout->path.'/var/local-runtime/project'), $hint);
+        $this->requireVolumesAbsent([...Checkout::volumeNames($old, $volumeKeys), ...Checkout::volumeNames($checkout->project, $volumeKeys)]);
         $this->requireNoAlternateLocators();
         foreach (self::KINDS as $kind) {
             Native::require($this->ids($kind, $old) === [] && $this->ids($kind) === [], $hint);
@@ -261,13 +270,13 @@ final readonly class Docker
         return $resources;
     }
 
-    public function down(bool $discard, ?callable $beforeConfigWrite = null): void
+    public function down(bool $discard, ?callable $beforeConfigWrite = null, array $volumeNames = []): void
     {
         $checkout = $this->checkout;
         $main = $checkout->main;
         $state = $checkout->state();
         $locator = $checkout->locator();
-        $containers = $this->guard();
+        $containers = $this->guard($volumeNames);
         Native::require(!$discard || $checkout->isolated(), 'Main volumes are not disposable through worktree retirement');
         $this->ownedImages($containers, requireLabels: true);
         if (!empty($this->config['legacy_down'])) {
@@ -293,11 +302,11 @@ final readonly class Docker
         Native::run(['docker', 'compose', '--project-directory', $main, '--project-name', $checkout->project,
             '--env-file', '/dev/null', '--file', $cleanup, 'down', '--remove-orphans'], $main, Checkout::environment());
         // Compose omits plain docker-run jobs. Requalify before stopping/removing them.
-        $this->guard();
+        $this->guard($volumeNames);
         $remaining = $this->ids('containers');
         if ($remaining !== []) {
             Native::run(['docker', 'container', 'stop', ...$remaining], $main);
-            $this->guard();
+            $this->guard($volumeNames);
             $remaining = $this->ids('containers');
             if ($remaining !== []) {
                 Native::run(['docker', 'container', 'rm', ...$remaining], $main);
@@ -305,7 +314,7 @@ final readonly class Docker
         }
         foreach ($discard ? ['networks', 'volumes'] : ['networks'] as $kind) {
             foreach ($this->ids($kind) as $resource) {
-                $this->guard();
+                $this->guard($volumeNames);
                 Native::run(['docker', substr($kind, 0, -1), 'rm', $resource], $main);
             }
         }
@@ -336,16 +345,9 @@ final readonly class Docker
             "; shared images and build caches retained\n";
     }
 
-    private function requireAccountDatabaseAbsent(string $project): void
+    public function requireProjectAbsent(string $project, array $volumeNames): void
     {
-        // Compose labels alone cannot establish absence of a native database volume.
-        Native::require(!$this->accountDatabaseExists($project),
-            'Account database for project '.$project.' remains; retain it and ask the runtime owner');
-    }
-
-    public function requireProjectAbsent(string $project): void
-    {
-        $this->requireAccountDatabaseAbsent($project);
+        $this->requireVolumesAbsent($volumeNames);
         foreach (self::KINDS as $kind) {
             Native::require($this->ids($kind, $project) === [], 'Unlocated or alternate project '.$project.' has '.$kind.'; retain them');
         }
@@ -374,14 +376,11 @@ final readonly class Docker
         }
     }
 
-    public function requireRetired(?string $qaAlternate = null): void
+    public function requireRetired(array $volumeNames = []): void
     {
         $checkout = $this->checkout;
         $this->requireNoAlternateLocators();
-        if ($qaAlternate !== null) {
-            $this->requireAccountDatabaseAbsent($checkout->project);
-            $this->requireAccountDatabaseAbsent($qaAlternate);
-        }
+        $this->requireVolumesAbsent($volumeNames);
         Native::require($this->ids('volumes') === [], 'Runtime storage remains; inspect and explicitly retire the named worktree before finish');
         $containers = $this->inventory();
         foreach ($this->images() as $tag => [$name, $image]) {
