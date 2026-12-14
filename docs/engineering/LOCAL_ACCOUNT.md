@@ -23,8 +23,9 @@ worktree run `./bin/up --worktree "$PWD" --task TASK-NNNNN` with its actual TASK
 uses the same checks in any `APP_ENV`. Enrolled web startup pins debug off and does not load private profiler
 or test routes; use an unenrolled loopback checkout for `dev` diagnostics.
 
-The default Compose identity is `symfony-` plus the first twelve lowercase hex digits of SHA-256 of the
-canonical checkout path. It is not the enrolled hostname. An unenrolled browser origin is
+Main defaults to `project-symfony`; unenrolled linked worktrees keep their path-derived `symfony-<hash>` names.
+[Inspect any former main stack before switching names](LOCAL_TOOLING.md#adopt-the-main-project-name).
+The Compose name is not the enrolled hostname. An unenrolled browser origin is
 `https://<project>.localhost:<port>`; different ports alone do not isolate host-only cookies. New enrolled linked
 runtimes use Fight's Compose identity and do not accept `COMPOSE_PROJECT_NAME` at startup. If you use an
 explicit resource-name override in another mode, use the same value for all wrappers, including the gate and

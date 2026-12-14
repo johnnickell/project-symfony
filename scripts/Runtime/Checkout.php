@@ -10,6 +10,8 @@ use RecursiveIteratorIterator;
 
 final readonly class Checkout
 {
+    public const MAIN_PROJECT = 'project-symfony';
+
     private function __construct(
         public string $main,
         public string $path,
@@ -103,7 +105,8 @@ final readonly class Checkout
             $path = $entry['path'];
         }
         $override = getenv('COMPOSE_PROJECT_NAME');
-        $project = $override !== false && $override !== '' ? $override : self::identity($path);
+        $project = $override !== false && $override !== '' ? $override
+            : ($path === $safe ? self::MAIN_PROJECT : self::identity($path));
         Native::require(preg_match('/\A[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\z/D', $project) === 1,
             'COMPOSE_PROJECT_NAME must be one lowercase DNS label (letters, digits, hyphens)');
 
@@ -219,6 +222,7 @@ final readonly class Checkout
                 $override[] = '    '.$key.': '.Native::json($setting);
             }
         }
+        $resourceNames = ['volumes' => [], 'networks' => []];
         foreach (['volumes', 'networks'] as $group) {
             if (empty($model[$group])) {
                 continue;
@@ -226,11 +230,14 @@ final readonly class Checkout
             $override[] = $group.':';
             foreach ($model[$group] as $name => $value) {
                 Native::require(empty($value['external']), 'Shared external resources require a separate operator');
+                $resourceName = $this->project.'_'.$name;
+                $resourceNames[$group][] = $resourceName;
                 $override[] = '  '.$name.':';
-                $override[] = '    name: '.Native::json($this->project.'_'.$name);
+                $override[] = '    name: '.Native::json($resourceName);
                 $override[] = '    labels: '.Native::json($labels);
             }
         }
+        $containers = $docker->guard($resourceNames['volumes'], $resourceNames['networks']);
         $record = Native::json([...$this->entry, 'project' => $this->project,
             ...($this->enrolled ? ['enrolled' => true] : [])])."\n";
         if (!Native::exists($locator)) {
@@ -245,7 +252,7 @@ final readonly class Checkout
             Native::writePrivate($file, $rendered);
         }
 
-        return [[...$command, '--file', $file], $env, $model];
+        return [[...$command, '--file', $file], $env, $model, $containers];
     }
 
     public function commonGit(): string

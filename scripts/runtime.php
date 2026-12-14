@@ -21,6 +21,23 @@ set_error_handler(static function (int $level): bool {
     throw new UnexpectedValueException('Invalid native configuration or result; inspect privately');
 });
 
+/** Unknown Compose operations may start services. Admit only known exceptions during a database hold. */
+function composeMayStartDatabase(array $arguments): bool
+{
+    $verb = array_shift($arguments);
+    if ($verb === 'run') {
+        // Compose takes run options before the service and treats the rest as its command.
+        $flags = [];
+        while (in_array($arguments[0] ?? '', ['--rm', '--no-deps', '-T'], true)) {
+            $flags[] = array_shift($arguments);
+        }
+        return !in_array('--no-deps', $flags, true) || !in_array($arguments[0] ?? '', ['api', 'assets', 'cli'], true);
+    }
+
+    return !in_array($verb, ['build', 'config', 'cp', 'down', 'events', 'exec', 'images', 'kill', 'logs', 'ls',
+        'pause', 'port', 'ps', 'pull', 'rm', 'stop', 'top', 'version', 'wait'], true);
+}
+
 /** Selects the checkout and dispatches the host command without loading the application */
 function runRuntime(array $arguments): int
 {
@@ -115,6 +132,7 @@ function runRuntime(array $arguments): int
         main: in_array($action, ['up', 'down'], true), removed: in_array($action, ['down', 'finish', 'finish-qa'], true));
     $buildOnly = isset($options['build-only']);
     $gateOnly = isset($options['gate-only']);
+    $fullStartup = $action === 'up' && !$buildOnly && !$gateOnly;
     $ingress = null;
     if ($action === 'up' && !$gateOnly) {
         Native::require($selector !== null || $root === $checkout->main,
@@ -133,7 +151,7 @@ function runRuntime(array $arguments): int
     }
     $config = Checkout::config($root);
     $gateway = [];
-    if ($action === 'up' && !$buildOnly && !$gateOnly) {
+    if ($fullStartup) {
         Native::require(!$checkout->enrolled || $ingress !== null,
             'The recorded enrolled runtime requires its exact Fight binding; ask the enrollment operator');
         if ($ingress !== null) {
@@ -160,6 +178,7 @@ function runRuntime(array $arguments): int
             : Removal::finish($root, $checkout, $docker, $options['published-oid'], $options['outcome'], $options['pr']);
     }
     $requireLabels = false;
+    $composeStartup = false;
     if ($action === 'docker') {
         if ($positionals[0] !== 'compose') {
             if ($positionals[0] === 'ps') {
@@ -184,9 +203,25 @@ function runRuntime(array $arguments): int
         Native::require($verb !== '' && !str_starts_with($verb, '-'),
             'Compose project and files are selected by the wrapper, not native global flags');
         $requireLabels = !in_array($verb, ['config', 'exec', 'images', 'logs', 'port', 'ps', 'top'], true);
+        $composeStartup = composeMayStartDatabase(array_slice($positionals, $index));
     }
-    [$command, $env, $model] = $checkout->compose($config, $docker, $requireLabels);
-    $containers = $docker->guard();
+    if (($fullStartup || $composeStartup) && !$checkout->isolated() && $checkout->project === Checkout::MAIN_PROJECT) {
+        $former = Checkout::identity($checkout->main);
+        Native::require(!$docker->accountDatabaseExists($former),
+            'Existing database uses project '.$former.'; reconcile both stacks before changing names. Inspect from main: '
+            .'COMPOSE_PROJECT_NAME='.$former.' ./bin/runtime inspect; COMPOSE_PROJECT_NAME='.Checkout::MAIN_PROJECT.' ./bin/runtime inspect');
+    }
+    if ($fullStartup) {
+        if ($checkout->isolated()) {
+            $legacy = Checkout::fightProject($checkout->main, $checkout->path);
+            Native::require($legacy === $checkout->project || !$docker->accountDatabaseExists($legacy),
+                'Existing database uses project '.$legacy.'; reconcile its state before choosing a new project');
+        } elseif (!in_array($checkout->project, [Checkout::MAIN_PROJECT, Checkout::identity($checkout->main)], true)) {
+            Native::require(!$docker->accountDatabaseExists(Checkout::MAIN_PROJECT),
+                'Existing database uses project '.Checkout::MAIN_PROJECT.'; reconcile its state before choosing a new project');
+        }
+    }
+    [$command, $env, $model, $containers] = $checkout->compose($config, $docker, $requireLabels);
     if ($action === 'docker') {
         Native::execute([...$command, ...array_slice($positionals, 1)], $checkout->path, $env);
     }
@@ -201,9 +236,6 @@ function runRuntime(array $arguments): int
     if ($buildOnly || $gateOnly) {
         $startup->images($gateOnly);
     } else {
-        $legacy = $checkout->isolated() ? Checkout::fightProject($checkout->main, $checkout->path) : 'project-symfony';
-        Native::require($legacy === $checkout->project || !in_array($legacy.'_account-database', $docker->ids('volumes', $legacy), true),
-            'Existing database uses project '.$legacy.'; reconcile its state before choosing a new project');
         foreach ($docker->ids('networks') as $network) {
             $name = Native::run(['docker', 'network', 'inspect', '--format', '{{.Name}}', $network], $checkout->main, capture: true);
             Native::require($name !== $checkout->project.'_support-network',

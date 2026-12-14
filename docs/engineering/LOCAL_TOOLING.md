@@ -26,14 +26,13 @@ Enrolled worktrees do not accept this override at browser startup.
 ./bin/down --worktree /absolute/registered/path  # Worktree down, data and keys retained
 ```
 
-Git registrations resolve paths, branches and unambiguous short names. The default project hashes the canonical
-checkout path, so a branch change does not rename resources. A new enrolled linked runtime uses Fight's
-`fight-wt-…` Compose identity instead. Later wrappers select that same project from its native locator,
-including ordinary down after a binding is removed. Set `HTTPS_PORT` explicitly for simultaneous unenrolled checkouts. Inspect the actual loopback port with `./bin/runtime docker compose ps`. Start with
-[local account setup](LOCAL_ACCOUNT.md) for pinned dependencies, migration, private services and explicit trust.
-Startup never imports data, DNS or trust from main. If it reports an existing database under the former project
-name, stop and reconcile that project's volume and credentials. Reusing its exact name is an explicit override,
-not a volume move; preserve the old origin binding for inspection before switching origins.
+Git registrations resolve paths, branches and unambiguous short names. Main defaults to `project-symfony`,
+regardless of branch or directory name. An unenrolled linked worktree uses `symfony-` plus the first 12 lowercase
+hex characters of SHA-256 of its canonical absolute path. A new enrolled linked runtime uses Fight's `fight-wt-…`
+Compose identity instead. Later wrappers select that project from its native locator, including ordinary down
+after a binding is removed. Set `HTTPS_PORT` explicitly for simultaneous unenrolled checkouts. Inspect the actual
+loopback port with `./bin/runtime docker compose ps`. See [local account setup](LOCAL_ACCOUNT.md) for pinned
+dependencies, migration, private services and explicit trust. Startup never imports data, DNS or trust from main.
 
 From the selected isolated checkout prepare dependencies/runtime with:
 
@@ -53,6 +52,31 @@ Main and worktrees have separate images, networks, source mounts and generated o
 three-network stack, use ordinary `down` to retire its old support network while preserving volumes and keys. Then
 use `up` for the two-network stack. Composer retains its explicit root version; Git/planning commands remain on the
 host and no common Git metadata is mounted into this project's service.
+
+## Adopt the main project name
+
+From main, inspect both names before starting. Copy the exact former `symfony-…` name from the startup error
+or your existing Docker inventory; replace `symfony-OLD_HASH` below with that value.
+
+```sh
+old=symfony-OLD_HASH
+COMPOSE_PROJECT_NAME="$old" ./bin/runtime inspect
+COMPOSE_PROJECT_NAME=project-symfony ./bin/runtime inspect
+```
+
+If the former name still has an account database volume, full startup and wrapped Compose service starts under
+the new default stop before choosing a database, even when both volumes exist. Inspection and tooling such as
+`./bin/exec` still work on an owned running stack. Compose does not move volumes. To keep using a verified old
+stack, keep its original keys and origin and use `COMPOSE_PROJECT_NAME="$old"` for every wrapper (for example,
+`COMPOSE_PROJECT_NAME="$old" ./bin/up`). Inspecting either name does not start it or change its data. A refusal
+for unknown or foreign ownership is a reason to stop, not to bypass the wrapper.
+
+Switch only after explicitly reconciling the two projects' data, keys and origin binding. Keep both sets of
+state intact until you know which data you need; do not delete a volume, key or binding to get past a refusal.
+For unenrolled main, the default hostname changes to `project-symfony.localhost`. Enrolled main keeps its Fight
+hostname. After a deliberate switch, use the exact HTTPS origin printed by startup and
+[verify the certificate and browser trust](LOCAL_ACCOUNT.md#check-readiness-before-using-any-credentials) before
+using credentials. Trust in the old leaf and links for the old origin do not transfer to a different hostname.
 
 ## Two caches with different lifetimes
 

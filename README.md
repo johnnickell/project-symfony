@@ -44,8 +44,9 @@ still run in containers. Build, planning and the separate `bin/ingress` command 
 [Build guidance](docs/engineering/BUILD.md#preparation-and-isolation). `./bin/prepare` starts its own checkout
 and runs `./bin/doctor`; `./bin/prepare --gate-only` prepares PHP and locked Composer dependencies without
 starting the local browser stack. Bare `./bin/up` works only from main; bare `./bin/down` still targets main.
-In a registered worktree, always pass `--worktree "$PWD"` to `up` and `down`. Ordinary shutdown preserves all named volumes
-and keys. See [local tooling](docs/engineering/LOCAL_TOOLING.md) for diagnosis and separate disposal.
+In a registered worktree, always pass `--worktree "$PWD"` to `up` and `down`. Ordinary shutdown preserves all
+named volumes and keys. Main defaults to `project-symfony`; unenrolled worktrees keep their path-derived names.
+If you previously used a hashed main project, [inspect both projects before switching names](docs/engineering/LOCAL_TOOLING.md#adopt-the-main-project-name).
 
 ### Environment and local diagnostics
 
@@ -86,10 +87,9 @@ This retains the fixes for CVE-2026-109618 and CVE-2026-109619. The separate
 fixes every session-related issue. The FPM image includes this INI and Compose mounts the checkout's copy.
 
 From the intended checkout root, use `./bin/runtime docker compose config` and `./bin/runtime docker compose ps -a`
-to verify the project and source mounts before rebuilding. The wrapper selects the registered checkout and its native Compose project. New enrolled linked runtimes use
-Fight's linked project identity, not a name override. Elsewhere an explicit `COMPOSE_PROJECT_NAME` changes the
-resource name, not the checkout. If ownership checks refuse
-startup, do not bypass them or stop another checkout’s services.
+to verify the project and source mounts before rebuilding. New enrolled linked runtimes use Fight's linked
+project identity, not a name override. Elsewhere an explicit `COMPOSE_PROJECT_NAME` changes the resource name,
+not the selected checkout. If ownership checks refuse startup, do not bypass them or stop another checkout’s services.
 
 For main, run from the main checkout:
 
