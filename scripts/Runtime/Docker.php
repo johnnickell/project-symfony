@@ -357,7 +357,8 @@ final readonly class Docker
     public function requireNoAlternateLocators(): void
     {
         $checkout = $this->checkout;
-        foreach (Checkout::runtimeRegistries($checkout->main) as $registry) {
+        // A misplaced alternate locator can hold retirement, but cannot authorize it.
+        foreach ([...Checkout::runtimeRegistries($checkout->main), Checkout::legacyCacheRoot($checkout->main)] as $registry) {
             Checkout::canonicalDirectory($registry);
             if (!is_dir($registry)) {
                 continue;

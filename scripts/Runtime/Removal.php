@@ -519,6 +519,8 @@ final class Removal
         foreach (Checkout::runtimeRegistries($checkout->main) as $registry) {
             Native::require(!Native::exists($registry.'/'.$alternate), 'Alternate runtime state remains; retain it and ask the runtime owner');
         }
+        // A separate cache can remain after the alternate runtime (and its locator) is gone.
+        Checkout::hasLegacyCache($checkout->main, $alternate);
         $docker->requireProjectAbsent($alternate, $volumeNames[$alternate]);
         $docker->requireNoAlternateLocators();
         $owner = $checkout->path.'/var/local-runtime/project';
@@ -589,7 +591,7 @@ final class Removal
                         'Runtime-free fixture has an application lifecycle declaration; use its owning teardown');
                 }
             }
-            foreach (Checkout::runtimeRegistries($main) as $registry) {
+            foreach ([...Checkout::runtimeRegistries($main), Checkout::legacyCacheRoot($main)] as $registry) {
                 $state = $registry.'/'.$project;
                 Native::require(!Native::exists($state), 'Runtime-free fixture has generated runtime state; use its owning teardown');
             }

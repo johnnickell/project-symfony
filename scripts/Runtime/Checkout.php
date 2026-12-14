@@ -130,10 +130,21 @@ final readonly class Checkout
 
     private static function locateState(string $main, string $path, string $project): string
     {
-        $registries = self::runtimeRegistries($main);
-        $default = self::sourceLayout($main, $path) === 'sibling' ? $registries[1] : $registries[0];
+        [$legacyRoot, $siblingRoot] = self::runtimeRegistries($main);
+        foreach ([$legacyRoot, $siblingRoot] as $root) {
+            self::canonicalDirectory($root);
+            self::canonicalDirectory($root.'/'.$project);
+        }
+        $legacy = $legacyRoot.'/'.$project;
+        $sibling = $siblingRoot.'/'.$project;
+        // Fight's separate cache pins the legacy layout but never owns the runtime locator.
+        $legacyPresent = self::hasLegacyCache($main, $project) || is_dir($legacy);
+        $siblingPresent = is_dir($sibling);
+        $siblingSource = self::sourceLayout($main, $path) === 'sibling';
+        Native::require(!$legacyPresent || !$siblingPresent, 'Competing runtime state for '.$project.'; retain all locations');
+        Native::require(!$siblingPresent || $siblingSource, 'Sibling runtime has no matching source slot: '.$sibling);
 
-        return self::existingStates($main, $project)[0] ?? $default.'/'.$project;
+        return $siblingSource && !$legacyPresent ? $sibling : $legacy;
     }
 
     public static function siblingRoot(string $main): string
@@ -152,23 +163,25 @@ final readonly class Checkout
 
     public static function runtimeRegistries(string $main): array
     {
-        return [$main.'/var/worktrees', self::siblingRoot($main).'/runtime', $main.'/.runs/compose'];
+        return [$main.'/var/worktrees', self::siblingRoot($main).'/runtime'];
     }
 
-    private static function existingStates(string $main, string $project): array
+    public static function legacyCacheRoot(string $main): string
     {
-        $states = [];
-        foreach (self::runtimeRegistries($main) as $registry) {
-            self::canonicalDirectory($registry);
-            $state = $registry.'/'.$project;
-            self::canonicalDirectory($state);
-            if (is_dir($state)) {
-                $states[] = $state;
-            }
-        }
-        Native::require(count($states) <= 1, 'Competing runtime state for '.$project.'; retain all locations');
+        return $main.'/.runs/compose';
+    }
 
-        return $states;
+    public static function hasLegacyCache(string $main, string $project): bool
+    {
+        $root = self::legacyCacheRoot($main);
+        $cache = $root.'/'.$project;
+        self::canonicalDirectory($root);
+        self::canonicalDirectory($cache);
+        foreach (['locator.json', 'override.yaml', 'down.json'] as $file) {
+            Native::require(!Native::exists($cache.'/'.$file), 'Unexpected runtime configuration in legacy Compose cache; retain '.$cache);
+        }
+
+        return is_dir($cache);
     }
 
     public static function canonicalDirectory(string $path): void
@@ -190,8 +203,8 @@ final readonly class Checkout
 
     public function state(): string
     {
-        $states = self::existingStates($this->main, $this->project);
-        Native::require($states === [] || $states === [$this->runtimeState], 'Runtime location changed: '.$this->project);
+        Native::require(self::locateState($this->main, $this->path, $this->project) === $this->runtimeState,
+            'Runtime location changed: '.$this->project);
 
         return $this->runtimeState;
     }

@@ -67,10 +67,12 @@ Keep the locator, private override and teardown scratch there. The service binds
 owned paths, never the shared `.worktrees` parent or canonical main. Application installs, assets, keys, caches
 and reports stay checkout-local; the layout does not move a main database or change any application paths.
 
-Existing source under main's `.runs/worktrees/` and generated state under main's `var/worktrees/` stay in place.
-Readers also check the historical `.runs/compose/` registry. Resume one existing location only when it is exact;
-competing locations, aliases and unqualified contents hold cleanup. Removing the allocation declaration changes
-only the default for future checkouts. It does not move existing source, locators or Compose state.
+Keep existing source under main's `.runs/worktrees/` and runtime state under `var/worktrees/<compose-project>/`
+in place. Fight's historical `.runs/compose/<compose-project>/` is a separate cache, not a locator directory.
+If that cache exists, use the exact legacy runtime path even if no runtime directory exists yet. Do not write
+runtime configuration in the cache. Symfony finish retires qualified runtime state only; the cache remains
+with its owner for separate cleanup. Competing layouts, aliases and misplaced runtime files hold selection.
+Removing the allocation declaration changes only future allocations; it does not move existing state.
 
 Coordination, locks, task handoffs and independent reports remain under canonical main's ignored `.runs/`.
 Use project, TASK, run and revision to identify work across sessions; do not put local host paths in PR evidence.
