@@ -23,6 +23,7 @@ final class Native
         bool $capture = false,
         ?int $timeout = 1800,
         bool $noInput = false,
+        ?string $input = null,
     ): array {
         $files = [];
         try {
@@ -32,7 +33,13 @@ final class Native
                 self::require(is_resource($files[0]) && is_resource($files[1]), 'Cannot capture command output');
             }
             $descriptors = $capture ? [1 => $files[0], 2 => $files[1]] : [];
-            if ($noInput) {
+            if ($input !== null) {
+                $files['input'] = tmpfile();
+                $stream = $files['input'];
+                self::require(is_resource($stream) && fwrite($stream, $input) === strlen($input) && rewind($stream),
+                    'Cannot prepare native command input');
+                $descriptors[0] = $stream;
+            } elseif ($noInput) {
                 $descriptors[0] = ['file', '/dev/null', 'r'];
             }
             // Unspecified descriptors inherit the original fd, including its log offset.
@@ -72,9 +79,9 @@ final class Native
         }
     }
 
-    public static function run(array $args, string $cwd, ?array $env = null, bool $capture = false, int $timeout = 1800): string
+    public static function run(array $args, string $cwd, ?array $env = null, bool $capture = false, int $timeout = 1800, ?string $input = null): string
     {
-        [$exit, $stdout] = self::process($args, $cwd, $env, $capture, $timeout);
+        [$exit, $stdout] = self::process($args, $cwd, $env, $capture, $timeout, input: $input);
         self::require($exit === 0, 'Command failed (exit '.$exit.'): '.implode(' ', array_slice($args, 0, 3)));
 
         return trim($stdout);

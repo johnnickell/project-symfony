@@ -11,9 +11,9 @@ use Symfony\Bundle\WebProfilerBundle\WebProfilerBundle;
 
 return [
     DoctrineBundle::class => ['all' => true],
-    DoctrineMigrationsBundle::class => ['local' => true],
+    DoctrineMigrationsBundle::class => ['all' => true],
     FrameworkBundle::class => ['all' => true],
-    SecurityBundle::class => ['local' => true],
+    SecurityBundle::class => ['all' => true],
     TwigBundle::class => ['all' => true],
     WebProfilerBundle::class => ['dev' => true],
 ];
