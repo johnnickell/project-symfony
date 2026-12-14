@@ -11,9 +11,8 @@ use RecursiveIteratorIterator;
 /** Preserves the native consumer and filesystem holds used by guarded removal */
 final class SourceProtection
 {
-    private static function parentMountUnused(array $container, array $mount, string $checkout, string $source, string $main, bool $resolveReferences): void
+    private static function parentMountUnused(array $container, array $mount, string $checkout, string $relative, string $main, bool $resolveReferences): void
     {
-        $relative = ltrim(substr($checkout, strlen($source)), '/');
         Native::require($container['State']['Running'], 'Parent source mount requires live consumer qualification');
         if ($resolveReferences) {
             self::checkParentReferences($container, $mount['Destination'], $relative, $main, $checkout);
@@ -174,23 +173,74 @@ SH;
         }
     }
 
+    /** Relative suffix below an exact or physically equivalent mount, including case aliases. */
+    private static function relativeTo(string $path, string $parent): ?string
+    {
+        if (Native::beneath($path, $parent)) {
+            return ltrim(substr($path, strlen($parent)), '/');
+        }
+        $root = @stat($parent);
+        if ($root === false) {
+            return null;
+        }
+        for ($ancestor = $path; $ancestor !== '/'; $ancestor = dirname($ancestor)) {
+            $info = @stat($ancestor);
+            if ($info !== false && $info['dev'] === $root['dev'] && $info['ino'] === $root['ino']) {
+                return ltrim(substr($path, strlen($ancestor)), '/');
+            }
+        }
+
+        return null;
+    }
+
     /** @param list<string> $retiring Exact Docker IDs already qualified for the imminent teardown */
     public static function checkConsumers(string $checkout, string $main, array $retiring = [], bool $allowMissing = false, bool $resolveParentReferences = false): void
     {
         $ids = Native::lines(Native::run(['docker', 'ps', '-aq'], $main, capture: true));
-        foreach ($ids === [] ? [] : Native::query(['docker', 'inspect', ...$ids], $main) as $container) {
-            if (in_array($container['Id'], $retiring, true)) {
-                continue;
+        $containers = array_filter($ids === [] ? [] : Native::query(['docker', 'inspect', ...$ids], $main),
+            static fn (array $container): bool => !in_array($container['Id'], $retiring, true));
+        $volumeNames = [];
+        foreach ($containers as $container) {
+            foreach ($container['Mounts'] ?? [] as $mount) {
+                if (($mount['Type'] ?? null) === 'volume') {
+                    $name = $mount['Name'] ?? '';
+                    Native::require($name !== '' && !str_starts_with($name, '-'), 'Container volume inventory unavailable');
+                    $volumeNames[$name] = true;
+                }
             }
-            foreach ($container['Mounts'] as $mount) {
-                if ($mount['Type'] !== 'bind') {
+        }
+        $volumes = $volumeNames === [] ? [] : array_column(
+            Native::query(['docker', 'volume', 'inspect', ...array_keys($volumeNames)], $main), null, 'Name');
+        foreach ($containers as $container) {
+            $mounts = $container['Mounts'] ?? null;
+            Native::require(is_array($mounts), 'Container mount inventory unavailable');
+            $parents = [];
+            foreach ($mounts as $mount) {
+                $type = $mount['Type'] ?? null;
+                if ($type === 'tmpfs') {
                     continue;
                 }
-                $source = Native::canonical($mount['Source']);
-                Native::require(!Native::beneath($source, $checkout), 'Source bind dependency remains; qualify the actual consumer before source removal');
-                if (Native::beneath($checkout, $source)) {
-                    self::parentMountUnused($container, $mount, $checkout, $source, $main, $resolveParentReferences);
+                $hostPath = $mount['Source'] ?? '';
+                if ($type === 'volume') {
+                    $volume = $volumes[$mount['Name']] ?? [];
+                    $options = $volume['Options'] ?? [];
+                    Native::require(($volume['Driver'] ?? null) === 'local' && ($options === [] ||
+                        (in_array($options['type'] ?? '', ['none', 'bind'], true)
+                            && str_starts_with($options['device'] ?? '', '/'))), 'Unqualified container volume; retain source and runtime');
+                    $hostPath = $options['device'] ?? $hostPath;
                 }
+                Native::require(in_array($type, ['bind', 'volume'], true) && str_starts_with($mount['Destination'] ?? '', '/')
+                    && str_starts_with($hostPath, '/'), 'Unqualified container mount; retain source and runtime');
+                $source = Native::canonical($hostPath);
+                Native::require(self::relativeTo($source, $checkout) === null,
+                    'Source bind dependency remains; qualify the actual consumer before source removal');
+                $relative = self::relativeTo($checkout, $source);
+                if ($relative !== null) {
+                    $parents[] = [$mount, $relative];
+                }
+            }
+            foreach ($parents as [$mount, $relative]) {
+                self::parentMountUnused($container, $mount, $checkout, $relative, $main, $resolveParentReferences);
             }
         }
         if ($allowMissing && !Native::exists($checkout)) {
@@ -213,10 +263,11 @@ SH;
         }
     }
 
-    public static function deliveryMounts(string $path, string $main): void
+    public static function deliveryMounts(string $path, string $main, ?string $externalRoot = null): void
     {
         $overlaps = static fn (string $mount): bool => Native::beneath($mount, $path)
-            || ($mount !== $main && Native::beneath($mount, $main) && Native::beneath($path, $mount));
+            || ($mount !== $main && Native::beneath($mount, $main) && Native::beneath($path, $mount))
+            || ($externalRoot !== null && Native::beneath($mount, $externalRoot) && Native::beneath($path, $mount));
         if (PHP_OS_FAMILY === 'Linux') {
             $lines = Native::lines(trim(Native::read('/proc/self/mountinfo')));
             Native::require($lines !== [], 'Mount inventory unavailable: '.$path);

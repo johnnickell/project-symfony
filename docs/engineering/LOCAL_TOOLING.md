@@ -49,6 +49,28 @@ three-network stack, use ordinary `down` to retire its old support network while
 use `up` for the two-network stack. Composer retains its explicit root version; Git/planning commands remain on the
 host and no common Git metadata is mounted into this project's service.
 
+## Worktree layout support
+
+Resolve canonical main from Git's primary registration and common directory, even when starting in a linked
+subdirectory. New isolated work uses `<main-parent>/.worktrees/<main-basename>/source/<slug>/`. With the installed
+provider, `.config/fight-worktree-layout` selects `sibling-v1` for fresh allocation. Reuse an existing authorized
+registration at its exact path. Use `--checkout /absolute/registered/path` for an existing checkout when selecting
+Work, Build or Sync; carry that selection into Land. If the provider cannot select the sibling layout, stop and
+qualify its support rather than falling back to main or moving a registered checkout.
+
+For a sibling worktree, generated Compose support files use the neighboring `runtime/<compose-project>/`.
+Keep the locator, private override and teardown scratch there. The service binds its own checkout and specific
+owned paths, never the shared `.worktrees` parent or canonical main. Application installs, assets, keys, caches
+and reports stay checkout-local; the layout does not move a main database or change any application paths.
+
+Existing source under main's `.runs/worktrees/` and generated state under main's `var/worktrees/` stay in place.
+Readers also check the historical `.runs/compose/` registry. Resume one existing location only when it is exact;
+competing locations, aliases and unqualified contents hold cleanup. Removing the allocation declaration changes
+only the default for future checkouts. It does not move existing source, locators or Compose state.
+
+Coordination, locks, task handoffs and independent reports remain under canonical main's ignored `.runs/`.
+Use project, TASK, run and revision to identify work across sessions; do not put local host paths in PR evidence.
+
 ## Adopt the main project name
 
 From main, inspect both names before starting. Copy the exact former `symfony-…` name from the startup error
@@ -107,8 +129,8 @@ services does not invalidate an otherwise qualifying receipt. Old cache formats 
 Report fresh planning separately from the named original application receipt; a cache hit does not provide
 independent Review/QA acceptance or permit publication/merge by itself.
 
-Ignored `var/worktrees/<project>/` in canonical main contains generated Compose configuration and a locator,
-not a second resource inventory or a worker/PID admission ledger. Application boot never depends on `.runs/`.
+The selected runtime directory contains generated Compose configuration and a locator, not a second resource
+inventory or a worker/PID admission ledger. Application boot never depends on `.runs/`.
 Keep evidence while consumed; record final results in the existing work record/PR before retiring exact owned
 scratch and generated output. Preserve unknown/unique data and unrelated sessions. No new TASK record is
 required for this explicitly authorized rollout.
@@ -143,9 +165,18 @@ the canonical safe checkout:
 ./bin/runtime finish --worktree /absolute/registered/path   --outcome /absolute/surviving/outcome.md --published-oid FULL_OID   --pr https://github.com/OWNER/REPOSITORY/pull/NUMBER
 ```
 
-Run finish only for a disposable registered `feature/*` worktree directly under the canonical `.runs/worktrees/`.
-Commit and push anything worth keeping, or move it outside the worktree first. Local edits, ordinary untracked
-files and ignored files (including installs) are disposable. Save the required outcome as a regular file at an
+Run finish for a disposable registered `feature/*` worktree directly under the sibling or legacy source root.
+Commit and push anything worth keeping, or move it outside the worktree first. Under the feature delivery
+contract, local edits, ordinary untracked files and ignored files (including installs) are disposable.
+
+A maintainer can also explicitly finish a registered Codex delivery at the exact path
+`~/.codex/worktrees/<workspace>/<origin-repository>/` for the current OS user. The checkout must belong to this
+Git common directory and be on its exact `codex/*` branch. It must be clean (including ordinary untracked files),
+with no Git operation in progress. Supply the same-repository PR and its complete published commit; the live
+origin head must still match, even for a merged PR. A branch prefix does not qualify an arbitrary path; this
+exception does not apply to QA or runtime-free fixtures.
+
+Save the required outcome as a regular file at an
 unaliased path outside the worktree, generated config and Git retirement targets. Use the canonical checkout's
 `.runs/tasks/<TASK-ID>/runs/<run-id>/` for this evidence, not the worktree's Git administration or local ref
 storage. Finish checks that the same outcome file survives. It invokes down first and verifies the live PR, ref
@@ -158,8 +189,8 @@ and unknown or foreign mounts. It inspects effective pre/post-remove hooks in bo
 Only absent hooks or the exact repository Docker-down hook in `.config/wt.toml` qualify. Finish uses the same
 Docker teardown as `bin/down` before touching source. It checks the exact generated config path before writing
 or removing it, even when only an empty directory remains. Unqualified storage or an unrelated consumer holds
-teardown writes. Before touching generated config or removing source, finish checks containers that bind a
-parent directory of the affected path. It holds if an observable reference points into that path, including a
+teardown writes. Before touching generated config or removing source, finish inspects mounts first. It skips process probes for
+containers with disjoint mounts and checks containers that bind a parent directory of the affected path. It holds if an observable reference points into that path, including a
 relative argument from the process working directory or a path through a symlink. It also holds if the required
 references cannot be inspected. Stop the reported consumer before retrying. Unknown or changed hooks still
 hold source after Docker teardown.

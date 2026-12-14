@@ -17,6 +17,7 @@ final readonly class Checkout
         public string $path,
         public string $project,
         public ?array $entry,
+        private string $runtimeState,
     ) {
     }
 
@@ -52,9 +53,12 @@ final readonly class Checkout
 
     public static function select(string $root, ?string $selector, bool $main = false, bool $removed = false): self
     {
-        $entries = self::registrations($root);
+        $entries = self::registrations($root, deliveryDetails: true);
         $safe = $entries[0]['path'];
-        $selector ??= $main ? null : $root;
+        Native::require($entries[0]['registered_path'] === $safe
+            && Native::run(['git', 'rev-parse', '--show-toplevel'], $safe, capture: true) === $safe
+            && self::gitCommon($safe) === self::gitCommon($root), 'Canonical main does not match the Git common directory');
+        $selector ??= $main ? null : Native::run(['git', 'rev-parse', '--show-toplevel'], $root, capture: true);
         $entry = $entries[0];
         if ($selector !== null) {
             $found = array_values(array_filter($entries, static fn (array $item): bool => in_array(
@@ -66,16 +70,15 @@ final readonly class Checkout
         if ($entry === null) {
             Native::require($removed && str_starts_with($selector, '/'), 'Expected a registered worktree or exact retired absolute path');
             $path = $selector;
-            $name = self::identity($path);
-            $locator = $safe.'/var/worktrees/'.$name.'/locator.json';
-            Native::require(Native::canonical($path) === $path && Native::canonical($locator) === $locator && !is_link($locator), 'Runtime locator alias refused');
-            if (is_file($locator)) {
-                $entry = Native::decode(Native::read($locator));
-                Native::require($entry['path'] === $path && $entry['project'] === $name, 'Locator identity mismatch');
-                unset($entry['project']);
-            }
+            Native::require(Native::canonical($path) === $path, 'Retired source path alias refused');
         } else {
             $path = $entry['path'];
+            Native::require($entry['registered_path'] === $path, 'Aliased Git registration refused: '.$path);
+            if (!$removed || Native::exists($path.'/.git')) {
+                Native::require(Native::run(['git', 'rev-parse', '--show-toplevel'], $path, capture: true) === $path
+                    && self::gitCommon($path) === self::gitCommon($safe), 'Selected worktree does not match the Git common directory');
+            }
+            $entry = array_intersect_key($entry, array_fill_keys(['path', 'branch'], true));
         }
         $override = getenv('COMPOSE_PROJECT_NAME');
         $project = $override !== false && $override !== '' ? $override
@@ -83,7 +86,61 @@ final readonly class Checkout
         Native::require(preg_match('/\A[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\z/D', $project) === 1,
             'COMPOSE_PROJECT_NAME must be one lowercase DNS label (letters, digits, hyphens)');
 
-        return new self($safe, $path, $project, $entry);
+        $registries = self::runtimeRegistries($safe);
+        $default = dirname($path) === self::siblingRoot($safe).'/source' ? $registries[1] : $registries[0];
+        $states = self::existingStates($safe, $project);
+        $state = $states[0] ?? $default.'/'.$project;
+        $checkout = new self($safe, $path, $project, $entry, $state);
+        $record = $checkout->locatorRecord();
+
+        return $entry !== null || $record === null ? $checkout : new self($safe, $path, $project, $record, $state);
+    }
+
+    public static function siblingRoot(string $main): string
+    {
+        return dirname($main).'/.worktrees/'.basename($main);
+    }
+
+    public static function sourceLayout(string $main, string $path): ?string
+    {
+        return match (dirname($path)) {
+            $main.'/.runs/worktrees' => 'legacy',
+            self::siblingRoot($main).'/source' => 'sibling',
+            default => null,
+        };
+    }
+
+    public static function runtimeRegistries(string $main): array
+    {
+        return [$main.'/var/worktrees', self::siblingRoot($main).'/runtime', $main.'/.runs/compose'];
+    }
+
+    private static function existingStates(string $main, string $project): array
+    {
+        $states = [];
+        foreach (self::runtimeRegistries($main) as $registry) {
+            self::canonicalDirectory($registry);
+            $state = $registry.'/'.$project;
+            self::canonicalDirectory($state);
+            if (is_dir($state)) {
+                $states[] = $state;
+            }
+        }
+        Native::require(count($states) <= 1, 'Competing runtime state for '.$project.'; retain all locations');
+
+        return $states;
+    }
+
+    public static function canonicalDirectory(string $path): void
+    {
+        Native::require(Native::canonical($path) === $path && (!Native::exists($path) || is_dir($path)),
+            'Runtime directory alias or non-directory refused: '.$path);
+        // realpath can preserve case aliases on a case-insensitive filesystem.
+        if (is_dir($path)) {
+            $names = @scandir(dirname($path), SCANDIR_SORT_NONE);
+            Native::require(is_array($names) && in_array(basename($path), $names, true),
+                'Runtime directory spelling mismatch: '.$path);
+        }
     }
 
     public function isolated(): bool
@@ -93,20 +150,36 @@ final readonly class Checkout
 
     public function state(): string
     {
-        $state = $this->main.'/var/worktrees/'.$this->project;
-        Native::require(Native::canonical($state) === $state && !is_link($state), 'Runtime configuration alias refused');
+        $states = self::existingStates($this->main, $this->project);
+        Native::require($states === [] || $states === [$this->runtimeState], 'Runtime location changed: '.$this->project);
 
-        return $state;
+        return $this->runtimeState;
     }
 
     public function locator(): string
     {
         $locator = $this->state().'/locator.json';
-        Native::require(!is_link($locator) && (!Native::exists($locator) ||
-            (is_file($locator) && Native::decode(Native::read($locator))['path'] === $this->path)),
-            'Runtime project locator belongs to another checkout');
+        $this->readLocator($locator);
 
         return $locator;
+    }
+
+    public function locatorRecord(): ?array
+    {
+        return $this->readLocator($this->state().'/locator.json');
+    }
+
+    private function readLocator(string $locator): ?array
+    {
+        if (!Native::exists($locator)) {
+            return null;
+        }
+        Native::require(!is_link($locator) && is_file($locator), 'Runtime locator alias or non-file refused: '.$locator);
+        $record = Native::decode(Native::read($locator));
+        Native::require(($record['path'] ?? null) === $this->path && ($record['project'] ?? null) === $this->project
+            && ($record['state'] ?? dirname($locator)) === dirname($locator), 'Runtime project locator identity mismatch: '.$locator);
+
+        return $record;
     }
 
     public static function config(string $path): array
@@ -125,6 +198,7 @@ final readonly class Checkout
         $containers = $docker->guard();
         $docker->ownedImages($containers, $requireImageLabels);
         $locator = $this->locator();
+        Native::require(!isset($this->locatorRecord()['finish']), 'Finish is in progress; resume retirement before preparing this runtime');
         foreach (['vendor', 'var', 'client/node_modules', 'public/dist'] as $relative) {
             $base = $this->path.'/'.$relative;
             Native::require(!is_link($base) && Native::canonical($base) === $base && (!file_exists($base) || is_dir($base)),
@@ -190,7 +264,7 @@ final readonly class Checkout
             }
         }
         $containers = $docker->guard($resourceNames['volumes'], $resourceNames['networks']);
-        $record = Native::json([...$this->entry, 'project' => $this->project])."\n";
+        $record = Native::json([...$this->entry, 'project' => $this->project, 'state' => $this->state()])."\n";
         if (!Native::exists($locator)) {
             Native::newFile($locator, $record);
         } elseif (Native::read($this->locator()) !== $record) {
@@ -208,6 +282,11 @@ final readonly class Checkout
 
     public function commonGit(): string
     {
-        return Native::run(['git', 'rev-parse', '--path-format=absolute', '--git-common-dir'], $this->path, capture: true);
+        return self::gitCommon($this->path);
+    }
+
+    private static function gitCommon(string $path): string
+    {
+        return Native::canonical(Native::run(['git', 'rev-parse', '--path-format=absolute', '--git-common-dir'], $path, capture: true));
     }
 }

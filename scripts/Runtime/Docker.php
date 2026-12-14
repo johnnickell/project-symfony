@@ -290,21 +290,28 @@ final readonly class Docker
     public function requireRetired(): void
     {
         $checkout = $this->checkout;
-        $registry = $checkout->main.'/var/worktrees';
-        Native::require(Native::canonical($registry) === $registry && !is_link($registry), 'Runtime configuration alias refused');
-        if (is_dir($registry)) {
+        foreach (Checkout::runtimeRegistries($checkout->main) as $registry) {
+            Checkout::canonicalDirectory($registry);
+            if (!is_dir($registry)) {
+                continue;
+            }
             foreach (new \FilesystemIterator($registry, \FilesystemIterator::SKIP_DOTS) as $entry) {
                 if ($entry->getFilename() === $checkout->project) {
                     continue;
                 }
                 $state = $entry->getPathname();
                 $locator = $state.'/locator.json';
-                Native::require(!is_link($locator) && (!Native::exists($locator) || Native::canonical($state) === $state),
-                    'Runtime locator alias refused: '.$entry->getFilename());
-                if (is_file($locator)) {
-                    Native::require(Native::decode(Native::read($locator))['path'] !== $checkout->path,
-                        'Alternate runtime project '.$entry->getFilename().' still belongs to this checkout; explicitly retire it before finish');
+                Native::require(!is_link($state) && !is_link($locator), 'Runtime locator alias refused: '.$state);
+                if (!Native::exists($locator)) {
+                    continue;
                 }
+                Checkout::canonicalDirectory($state);
+                Native::require(is_file($locator), 'Unqualified runtime locator: '.$locator);
+                $record = Native::decode(Native::read($locator));
+                Native::require(is_string($record['path'] ?? null) && ($record['project'] ?? null) === $entry->getFilename()
+                    && ($record['state'] ?? $state) === $state, 'Runtime locator identity mismatch: '.$locator);
+                Native::require($record['path'] !== $checkout->path,
+                    'Alternate runtime project '.$entry->getFilename().' still belongs to this checkout; explicitly retire it before finish');
             }
         }
         Native::require($this->ids('volumes') === [], 'Runtime storage remains; inspect and explicitly retire the named worktree before finish');
