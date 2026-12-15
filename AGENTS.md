@@ -67,9 +67,10 @@ from `develop`, preferably `feature/task-NNNNN-<slug>`; preserve an existing aut
 to `develop` or `main`, stage unrelated work, force-push, or infer publication authority from a commit.
 
 Use categorized `.runs/` top-level directories from [Scratch](docs/engineering/SCRATCH.md), not loose dated folders.
-Create source worktrees at `<repo_path>/.runs/worktrees/<slug>/` under the canonical base checkout resolved
-through Git metadata. Keep runtime under `var/` and tool caches under `var/cache/<tool>`. Preserve
-active/shared resources; archive legacy scratch only through an inspected reversible manifest under explicit authority.
+Resolve canonical main through Git metadata. Follow [worktree layout support](docs/engineering/LOCAL_TOOLING.md#worktree-layout-support)
+for new allocations and reuse exact registered checkouts, including legacy ones. Keep application state under
+`var/` and caches under `var/cache/<tool>`; keep Compose control files outside main for new sibling worktrees.
+Preserve active/shared resources; archive legacy scratch only through an inspected reversible manifest under explicit authority.
 Never stage scratch. Canonical Review/QA reports and detailed execution evidence remain ignored; do not append new
 tracked acceptance narratives or create planning records merely to store receipts. Existing planning requirements
 and validators remain authoritative until a separately approved and verified storage cutover.
