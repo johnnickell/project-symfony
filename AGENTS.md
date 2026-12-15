@@ -35,7 +35,8 @@ application reuse; use `--force` for deliberate fresh application execution.
   For PHP entry-point work and review, follow the [repeatable Symfony PHP checks](docs/engineering/PHP_STANDARDS_CHECKS.md).
 - [Execution](docs/engineering/EXECUTION.md): implementation, repair, verification and committed handoff.
 - [Review](docs/engineering/REVIEW.md), [QA](docs/engineering/QA.md), [Landing](docs/engineering/LANDING.md): independent
-  acceptance, behavioral evidence and authorized publication, with human merge separate.
+  acceptance, behavioral evidence and authorized publication. QA runs its own checks and collects its own evidence;
+  voluntary previews and human decisions, including merge, do not supply test proof.
 - [Handoffs](docs/engineering/HANDOFFS.md), [Scratch](docs/engineering/SCRATCH.md), [Build](docs/engineering/BUILD.md):
   next actions, canonical ignored evidence and actual verification mechanics.
 

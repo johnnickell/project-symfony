@@ -313,6 +313,14 @@ front-door prerequisites before starting. A loaded gateway route alone does not 
 selected worktree with `./bin/down --worktree "$PWD"`; follow the supplier's retirement procedure for its binding
 and any certificates or front-door changes. Do not remove another checkout's routes or a shared leaf.
 
+[QA](QA.md#execution-and-evidence) operates the browser or HTTP client and keeps sanitized observations. For an
+explicitly authorized enrolled fixture, prove withdrawal over the same registered origin with normal DNS and
+certificate verification before and after stock teardown. Check the protected peer origins remain usable.
+Record binding and route evidence separately from the Docker, Git and source outcomes. Binding absence or an
+unenrolled loopback failure cannot prove withdrawal. If the exact binding, trusted route or authorized fixture
+is unavailable, name the enrollment or runtime owner and the missing prerequisite; do not ask them to run the
+check. Never alter shared ingress or substitute another checkout to obtain evidence.
+
 ## Maintainer ownership
 
 `etc/local-tooling.json` binds local runtime setup, the gate and artifact paths. Update it whenever
@@ -349,8 +357,8 @@ preparation remain separate explicit operator operations.
 An enrolled primary uses `./bin/up`. Select an enrolled TASK worktree with
 `./bin/up --worktree /exact/path --task TASK-NNNNN`. Startup reads existing bindings with `local-domain status`,
 checks the exact native checkout and TASK, and uses the registered hostname and Checkout UUID unchanged.
-Ask the enrollment operator for a missing binding. Account readiness checks use the selected `APP_ENV` but do not
-require a particular environment name. Enrolled startup pins web debug off, even if it is enabled in `.env`
+Route a missing binding to the enrollment owner for that prerequisite, not for startup or test evidence.
+Account readiness checks use the selected `APP_ENV` but do not require a particular environment name. Enrolled startup pins web debug off, even if it is enabled in `.env`
 or the shell. The web entrypoint uses the ordinary application composition for routed `dev` and `test` settings,
 without loading private diagnostics or test fixtures. Use an unenrolled loopback checkout for private `dev`
 diagnostics. `--build-only` does not start a gateway (an explicit `--task` still

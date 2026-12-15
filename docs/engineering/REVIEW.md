@@ -46,7 +46,9 @@ for every criterion and no blockers. Any Fail or required Unverified yields `rev
 
 Report pending merge checks in the handoff. A current QA
 FAIL cannot be ignored in favor of older acceptance. Assess [QA applicability](QA.md#applicability) after acceptance;
-non-UI behavior and executable instructions can require QA.
+non-UI behavior and executable instructions can require QA. Check that live instructions give QA the setup and
+observable outcomes, not a manual testing or sign-off assignment. Do not count a voluntary preview or an approval
+for access as verification.
 
 ## Canonical report
 
