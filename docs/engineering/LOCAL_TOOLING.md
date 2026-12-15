@@ -313,6 +313,24 @@ front-door prerequisites before starting. A loaded gateway route alone does not 
 selected worktree with `./bin/down --worktree "$PWD"`; follow the supplier's retirement procedure for its binding
 and any certificates or front-door changes. Do not remove another checkout's routes or a shared leaf.
 
+For current enrolled linked QA, this procedure supersedes the supplier-owner confirmation instruction in
+[TASK-00027](../../planning/tasks/00027-TASK.md#reuse-supplier-evidence-for-enrolled-linked-qa). Before running a
+check that needs an enrolled fixture, QA inspects and records the installed Fight supplier revision, exact linked
+binding and ingress mode, and behavior the check depends on. QA compares those details with the authoritative
+supplier evidence and reuses it only if all match. A historical PR alone does not prove what is installed or
+what happened to this binding. If proof is missing or mismatched, the supplier owner supplies the missing
+source, access or capability; QA makes the comparison and judges the result. Binding creation and retirement
+remain with the authorized Fight owner. Verify absence of the exact binding before removing fixture source.
+
+[QA](QA.md#execution-and-evidence) operates the browser or HTTP client and keeps sanitized observations. For an
+explicitly authorized enrolled fixture, prove withdrawal over the same registered origin with normal DNS and
+certificate verification before and after stock teardown. Check the protected peer origins remain usable.
+Record binding and route evidence separately from the Docker, Git and source outcomes. Binding absence or an
+unenrolled loopback failure cannot prove withdrawal. If required proof, the exact binding, trusted route or
+an authorized fixture is unavailable, report the affected check as incomplete, naming the unverified behavior,
+impact, exact gap, prerequisite owner and next QA action. Continue unaffected checks. Do not ask the owner to
+run or confirm a test. Never alter shared ingress or substitute another checkout to obtain evidence.
+
 ## Maintainer ownership
 
 `etc/local-tooling.json` binds local runtime setup, the gate and artifact paths. Update it whenever
@@ -349,8 +367,8 @@ preparation remain separate explicit operator operations.
 An enrolled primary uses `./bin/up`. Select an enrolled TASK worktree with
 `./bin/up --worktree /exact/path --task TASK-NNNNN`. Startup reads existing bindings with `local-domain status`,
 checks the exact native checkout and TASK, and uses the registered hostname and Checkout UUID unchanged.
-Ask the enrollment operator for a missing binding. Account readiness checks use the selected `APP_ENV` but do not
-require a particular environment name. Enrolled startup pins web debug off, even if it is enabled in `.env`
+Route a missing binding to the enrollment owner for that prerequisite, not for startup or test evidence.
+Account readiness checks use the selected `APP_ENV` but do not require a particular environment name. Enrolled startup pins web debug off, even if it is enabled in `.env`
 or the shell. The web entrypoint uses the ordinary application composition for routed `dev` and `test` settings,
 without loading private diagnostics or test fixtures. Use an unenrolled loopback checkout for private `dev`
 diagnostics. `--build-only` does not start a gateway (an explicit `--task` still

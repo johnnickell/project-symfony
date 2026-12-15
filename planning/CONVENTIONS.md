@@ -193,7 +193,8 @@ branch/base/head and relevant working-tree state under [Review](../docs/engineer
 and detailed execution evidence use [ignored scratch](../docs/engineering/SCRATCH.md), not new tracked acceptance
 narratives. Preserve existing evidence fields and validator requirements; do not fabricate a link or mark done
 when required evidence cannot be resolved. A future planning-store migration remains separately authorized.
-[QA](../docs/engineering/QA.md) governs behavioral applicability and [Landing](../docs/engineering/LANDING.md)
+[QA](../docs/engineering/QA.md) owns independent behavioral checks and evidence. Do not create a human testing,
+attestation or waiver gate; preserve genuine decisions and required prerequisites. [Landing](../docs/engineering/LANDING.md)
 governs accepted-candidate versus administrative-closeout proof. A material contributor cannot accept their own work. One
 independent reviewer may perform both passes. Record criterion-to-evidence mapping, findings/disposition, warnings,
 limitations, and remaining risks. Use `ready-for-human` for implementation awaiting independent review; do not

@@ -17,7 +17,7 @@ Provider `next`/`build` can be explicit-only skills. Local context supplies the 
 | Accepted behavior without sufficient QA/applicability | `/skill:qa TASK-NNNNN` independently |
 | Accepted work with satisfied QA | `/skill:land TASK-NNNNN` within publication authority |
 | Verified ready PR with TASK done and hosted checks pending | Land completes eligible cleanup and hands the PR to human review |
-| Unknown/stale subject, contradictory reports or unavailable prerequisite | Exact evidence owner and reconciliation/recovery action; no inferred pass or speculative repair |
+| Unknown/stale subject, contradictory reports or unavailable prerequisite | Exact prerequisite owner and recovery action; QA resumes its own checks. No inferred pass, speculative repair or handoff of testing to the operator |
 | Land complete | Human review/merge of the actual PR URL |
 
 Use [map-wide planning order](../../planning/CONVENTIONS.md#map-wide-planning-order) for Wayfinder/grill/decomposition.

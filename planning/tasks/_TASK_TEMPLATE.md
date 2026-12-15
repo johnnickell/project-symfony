@@ -49,8 +49,10 @@ Requirement approval is not execution authority; record the explicit authorizati
 Use [execution](../../docs/engineering/EXECUTION.md), [review](../../docs/engineering/REVIEW.md),
 [QA](../../docs/engineering/QA.md) and [handoffs](../../docs/engineering/HANDOFFS.md). Keep detailed results in
 ignored task runs and canonical independent reports, not appended tracked acceptance narratives.
-Name focused checks, before/after evidence, and `./bin/build`. For a bug, reproduce it with a failing regression
-before repair unless technically impossible with a recorded reason. Verify tools/documents directly, without
+Name focused Work checks, before/after evidence, and `./bin/build`. For independent QA, specify the setup,
+interface, action, expected result, rejection cases and evidence to collect. Name prerequisite owners without
+assigning testing, captures or sign-off on observations to a person. For a bug, reproduce it with a failing
+regression before repair unless technically impossible with a recorded reason. Verify tools/documents directly, without
 tooling tests or invalid fixtures. Record actual counts, warnings, limitations, and evidence references.
 
 ## Coordination
