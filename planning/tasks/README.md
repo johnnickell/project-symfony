@@ -12,7 +12,8 @@ Read [CONVENTIONS.md](../CONVENTIONS.md) and the actual TASK before execution.
 | 1 | [TASK-00027 — Use Fight's enrolled hostname for Symfony startup](00027-TASK.md) | — | done | — | https://github.com/johnnickell/project-symfony/pull/76 |
 | 1 | [TASK-00028 — Qualify the Symfony PHP standards on a real entry point](00028-TASK.md) | — | done | — | https://github.com/johnnickell/project-symfony/pull/65 |
 | 1 | [TASK-00029 — Refactor Symfony HTTP, console, mail and persistence adapters](00029-TASK.md) | [TICKET-00021 — Align the Symfony starter adapters with Fight conventions](../tickets/00021-TICKET.md) | done | — | https://github.com/johnnickell/project-symfony/pull/66 |
-| 1 | [TASK-00038 — Verify Symfony teardown and distinguish missing binds from unreadable paths](00038-TASK.md) | — | ready-for-agent | —; execution authorization missing | — |
+| 1 | [TASK-00038 — Verify Symfony teardown and distinguish missing binds from unreadable paths](00038-TASK.md) | — | wontfix | — | — |
+| 1 | [TASK-00040 — Adopt shared PHP tools and verified Docker retirement in Symfony](00040-TASK.md) | — | needs-info | —; execution authorization missing | — |
 | 2 | [TASK-00002 — Codify Symfony Engineering and Independent Review Guidance](00002-TASK.md) | [T-00009 — Establish Engineering and Independent Review Standards](../tickets/00009-TICKET.md) | done | — | https://github.com/johnnickell/project-symfony/pull/19 |
 | 2 | [TASK-00032 — Allow guarded Symfony finish outside the shared API mount](00032-TASK.md) | — | done | — | https://github.com/johnnickell/project-symfony/pull/83 |
 | 3 | [TASK-00030 — Complete the Symfony HTTP adapter conventions](00030-TASK.md) | [TICKET-00022 — Make Symfony HTTP contracts explicit without changing the wire](../tickets/00022-TICKET.md) | ready-for-agent | —; execution authorization missing | — |
@@ -37,10 +38,10 @@ Read [CONVENTIONS.md](../CONVENTIONS.md) and the actual TASK before execution.
 | — | [TASK-00003 — Require Patched PHP Runtimes](00003-TASK.md) | — | done | — | https://github.com/johnnickell/project-symfony/pull/20 |
 | — | [TASK-00009 — Integrate the packed shared account frontend with Symfony](00009-TASK.md) | [TICKET-00014 — Run the shared account and administration UI against Symfony](../tickets/00014-TICKET.md) | done | — | https://github.com/johnnickell/project-symfony/pull/40 |
 | — | [TASK-00012 — Separate planning readiness from execution authorization](00012-TASK.md) | — | done | — | https://github.com/johnnickell/project-symfony/pull/44 |
-| — | [TASK-00013 — Isolate task worktrees from main Docker containers](00013-TASK.md) | — | ready-for-agent | —; execution authorization missing | — |
+| — | [TASK-00013 — Isolate task worktrees from main Docker containers](00013-TASK.md) | — | wontfix | — | — |
 | — | [TASK-00022 — Open checkout-local mail from the sidebar over Fight ingress](00022-TASK.md) | — | ready-for-agent | —; execution authorization missing | — |
 | — | [TASK-00023 — Keep Symfony account capabilities available with deploy-supplied configuration](00023-TASK.md) | — | needs-triage | —; execution authorization missing | — |
-| — | [TASK-00024 — Remove the remaining Python dependency from Symfony tooling](00024-TASK.md) | — | ready-for-agent | [TASK-00015 — Start two isolated HTTPS checkouts with private services](00015-TASK.md); execution authorization missing | — |
+| — | [TASK-00024 — Remove the remaining Python dependency from Symfony tooling](00024-TASK.md) | — | wontfix | [TASK-00015 — Start two isolated HTTPS checkouts with private services](00015-TASK.md) | — |
 | — | [TASK-00025 — Keep Symfony account navigation in one React document](00025-TASK.md) | — | ready-for-agent | [TASK-00029 — Refactor Symfony HTTP, console, mail and persistence adapters](00029-TASK.md); execution authorization missing | — |
 | — | [TASK-00033 — Verify enrolled Symfony primary startup with disposable state](00033-TASK.md) | — | ready-for-agent | [TASK-00027 — Use Fight's enrolled hostname for Symfony startup](00027-TASK.md), [TASK-00032 — Allow guarded Symfony finish outside the shared API mount](00032-TASK.md); execution authorization missing | — |
 | — | [TASK-00034 — Restore a durable Docker Compose name for the main Symfony checkout](00034-TASK.md) | — | done | — | https://github.com/johnnickell/project-symfony/pull/73 |
