@@ -125,7 +125,7 @@ approved scope.
 <!-- planning:human -->
 | Order | Record | Parent | Status | Blockers / gates | PR |
 | --- | --- | --- | --- | --- | --- |
-| 1 | [TASK-00041 — Refresh Symfony Docker CLI and FPM to PHP 8.5.14](../tasks/00041-TASK.md) | — | ready-for-human | — | — |
+| — | None | — | — | — | — |
 <!-- /planning:human -->
 
 ## Needs Info
@@ -156,6 +156,7 @@ approved scope.
 | 1 | [TASK-00028 — Qualify the Symfony PHP standards on a real entry point](../tasks/00028-TASK.md) | — | done | — | https://github.com/johnnickell/project-symfony/pull/65 |
 | 1 | [TASK-00029 — Refactor Symfony HTTP, console, mail and persistence adapters](../tasks/00029-TASK.md) | [TICKET-00021 — Align the Symfony starter adapters with Fight conventions](00021-TICKET.md) | done | — | https://github.com/johnnickell/project-symfony/pull/66 |
 | 1 | [TASK-00038 — Verify Symfony teardown and distinguish missing binds from unreadable paths](../tasks/00038-TASK.md) | — | wontfix | — | — |
+| 1 | [TASK-00041 — Refresh Symfony Docker CLI and FPM to PHP 8.5.14](../tasks/00041-TASK.md) | — | done | — | https://github.com/johnnickell/project-symfony/pull/89 |
 | 2 | [TASK-00002 — Codify Symfony Engineering and Independent Review Guidance](../tasks/00002-TASK.md) | [T-00009 — Establish Engineering and Independent Review Standards](00009-TICKET.md) | done | — | https://github.com/johnnickell/project-symfony/pull/19 |
 | 2 | [TASK-00032 — Allow guarded Symfony finish outside the shared API mount](../tasks/00032-TASK.md) | — | done | — | https://github.com/johnnickell/project-symfony/pull/83 |
 | 4 | [TASK-00004 — Upgrade HttpFoundation and Enforce the Patched Baseline](../tasks/00004-TASK.md) | [TICKET-00013 — Require a Patched Compatible HttpFoundation Baseline](00013-TICKET.md) | done | — | https://github.com/johnnickell/project-symfony/pull/21 |
