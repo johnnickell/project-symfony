@@ -22,7 +22,7 @@ and installs the Composer lock with dev tools and allowed plugins. Hosted CI use
 full gate. `./bin/prepare` without the flag starts the [local HTTPS stack](LOCAL_ACCOUNT.md#prepare-the-account-services)
 and requires the retained UI archive. Neither path runs `composer update` or shares vendor files.
 
-Both run `./bin/doctor`: actual CLI/FPM PHP 8.5.13, session upload progress Off in both, required extensions,
+Both run `./bin/doctor`: actual container CLI/FPM PHP 8.5.14, session upload progress Off in both, required extensions,
 active Xdebug coverage mode, installed autoload, package versions and provenance against the lock, and real
 platform requirements. This is readiness evidence, not a Unit coverage verdict.
 

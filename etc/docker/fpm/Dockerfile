@@ -1,7 +1,7 @@
 # Git 2.56.1 fixes the November 2026 Git security advisories. Debian's older
 # packages are still affected; build the verified upstream release on the same
 # base as the runtime so its HTTPS helper uses compatible shared libraries.
-FROM php:8.5.13-fpm-bookworm@sha256:b339335d5afbf13a15433bfb93fc3030942c7f922b512fe4dd2341854c825daa AS git-build
+FROM php:8.5.14-fpm-bookworm@sha256:8d7da055fe7a7992630ce226c5b8845000a465c602a5170cbe0064345a9109d1 AS git-build
 RUN apt-get update \
     && apt-get install --no-install-recommends --yes \
         build-essential ca-certificates curl libcurl4-openssl-dev libexpat1-dev \
@@ -16,11 +16,11 @@ RUN apt-get update \
         NO_RUST=YesPlease NO_GETTEXT=YesPlease NO_TCLTK=YesPlease USE_LIBPCRE2=YesPlease \
         DESTDIR=/opt/git install
 
-FROM php:8.5.13-fpm-bookworm@sha256:b339335d5afbf13a15433bfb93fc3030942c7f922b512fe4dd2341854c825daa
+FROM php:8.5.14-fpm-bookworm@sha256:8d7da055fe7a7992630ce226c5b8845000a465c602a5170cbe0064345a9109d1
 
 COPY --from=git-build /opt/git/usr/local/ /usr/local/
 
-RUN php -r 'if (PHP_VERSION !== "8.5.13") { fwrite(STDERR, "Expected pinned PHP 8.5.13; refusing this base image\n"); exit(1); }'
+RUN php -r 'if (PHP_VERSION !== "8.5.14") { fwrite(STDERR, "Expected pinned PHP 8.5.14; refusing this base image\n"); exit(1); }'
 
 WORKDIR /app
 
