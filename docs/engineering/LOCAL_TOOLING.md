@@ -8,6 +8,14 @@ it before Docker starts. Without that cache, restore download access rather than
 still needed for build, planning and `bin/ingress`, not the PHP runtime wrappers. Worktrunk is needed only for
 guarded source removal. Finish uses `wt hook show --format=json` to qualify effective hooks. Runtime-free fixture removal also needs `wt remove --foreground --format=json --yes`.
 
+## Planned AccessControl rollout
+
+The [planned AccessControl baseline](LOCAL_ACCOUNT.md#planned-accesscontrol-baseline) qualifies Symfony first. The
+rollout aligns Docker, `bin/*` and `scripts/*` without replacing native launchers. It also brings host-wide OpenAPI
+and named-form validation exports, separate development and production PHP profiles (production for staging), one
+scheduler with overlap protection, scalable async Command and Event workers, and authorized post-commit Mercure
+notifications. The commands below describe current tooling, not rollout evidence.
+
 ## Select the checkout
 
 Bare `bin/up` works only from the canonical primary checkout. Bare `bin/down` still selects primary from

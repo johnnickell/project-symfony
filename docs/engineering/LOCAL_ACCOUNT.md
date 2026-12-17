@@ -4,6 +4,16 @@ Use the local stack for synthetic accounts only. An unenrolled checkout serves H
 checkout uses Fight's verified HTTPS origin, a Symfony-owned TLS gateway and a private HTTP backend. Startup does not set up a shared domain,
 change certificate trust, publish the HTTP backend or prepare an administrator.
 
+## Planned AccessControl baseline
+
+[AccessControl TASK-00263](https://github.com/johnnickell/fight-access-control/blob/develop/planning/tasks/00263-TASK.md)
+sets the direction for later implementation. Symfony Console is the first reference for `access:bootstrap:admin`:
+shared `BootstrapSuperAdmin` will replace the staged reservation, invitation and Role assignment after atomic
+commit and safe recovery are verified. Keep native routes, voters, container wiring and Doctrine adapters; put
+shared account behavior in AccessControl. Its unpublished `planning/starter-api-and-adapters.md` and
+`planning/permission-matrix.md` drafts describe the shared API and fixed Permission IDs. Adoption must not
+silently replace installed grants or references. The procedures below still describe today's stack.
+
 ## Prepare the account services
 
 From the intended checkout, copy `.env.example` to `.env` if needed, place the [verified retained UI archive](../../README.md#build-the-account-frontend-locally),
