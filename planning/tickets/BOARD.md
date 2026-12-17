@@ -108,7 +108,6 @@ approved scope.
 <!-- planning:waiting -->
 | Order | Record | Parent | Status | Blockers / gates | PR |
 | --- | --- | --- | --- | --- | --- |
-| 1 | [TASK-00041 — Refresh Symfony PHP images and CLI bootstrap to 8.5.14](../tasks/00041-TASK.md) | — | ready-for-agent | —; execution authorization missing | — |
 | 3 | [TASK-00030 — Complete the Symfony HTTP adapter conventions](../tasks/00030-TASK.md) | [TICKET-00022 — Make Symfony HTTP contracts explicit without changing the wire](00022-TICKET.md) | ready-for-agent | —; execution authorization missing | — |
 | 4 | [TASK-00031 — Move the TASK Board to planning/tasks and adopt the Agent OS layout](../tasks/00031-TASK.md) | — | ready-for-agent | —; execution authorization missing | — |
 | 5 | [TASK-00035 — Keep Symfony run evidence in its owning workspace](../tasks/00035-TASK.md) | — | ready-for-agent | [TASK-00032 — Allow guarded Symfony finish outside the shared API mount](../tasks/00032-TASK.md); execution authorization missing | — |
@@ -126,7 +125,7 @@ approved scope.
 <!-- planning:human -->
 | Order | Record | Parent | Status | Blockers / gates | PR |
 | --- | --- | --- | --- | --- | --- |
-| — | None | — | — | — | — |
+| 1 | [TASK-00041 — Refresh Symfony Docker CLI and FPM to PHP 8.5.14](../tasks/00041-TASK.md) | — | ready-for-human | — | — |
 <!-- /planning:human -->
 
 ## Needs Info

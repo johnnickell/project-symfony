@@ -14,7 +14,7 @@ Read [CONVENTIONS.md](../CONVENTIONS.md) and the actual TASK before execution.
 | 1 | [TASK-00029 — Refactor Symfony HTTP, console, mail and persistence adapters](00029-TASK.md) | [TICKET-00021 — Align the Symfony starter adapters with Fight conventions](../tickets/00021-TICKET.md) | done | — | https://github.com/johnnickell/project-symfony/pull/66 |
 | 1 | [TASK-00038 — Verify Symfony teardown and distinguish missing binds from unreadable paths](00038-TASK.md) | — | wontfix | — | — |
 | 1 | [TASK-00040 — Adopt shared PHP tools and verified Docker retirement in Symfony](00040-TASK.md) | — | needs-info | —; execution authorization missing | — |
-| 1 | [TASK-00041 — Refresh Symfony PHP images and CLI bootstrap to 8.5.14](00041-TASK.md) | — | ready-for-agent | —; execution authorization missing | — |
+| 1 | [TASK-00041 — Refresh Symfony Docker CLI and FPM to PHP 8.5.14](00041-TASK.md) | — | ready-for-human | — | — |
 | 2 | [TASK-00002 — Codify Symfony Engineering and Independent Review Guidance](00002-TASK.md) | [T-00009 — Establish Engineering and Independent Review Standards](../tickets/00009-TICKET.md) | done | — | https://github.com/johnnickell/project-symfony/pull/19 |
 | 2 | [TASK-00032 — Allow guarded Symfony finish outside the shared API mount](00032-TASK.md) | — | done | — | https://github.com/johnnickell/project-symfony/pull/83 |
 | 3 | [TASK-00030 — Complete the Symfony HTTP adapter conventions](00030-TASK.md) | [TICKET-00022 — Make Symfony HTTP contracts explicit without changing the wire](../tickets/00022-TICKET.md) | ready-for-agent | —; execution authorization missing | — |

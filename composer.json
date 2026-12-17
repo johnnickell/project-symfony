@@ -4,7 +4,7 @@
     "type": "project",
     "license": "MIT",
     "require": {
-        "php": ">=8.5.12",
+        "php": ">=8.5.14",
         "ext-sodium": "*",
         "doctrine/doctrine-bundle": "^3.0",
         "doctrine/doctrine-migrations-bundle": "^4.0",
@@ -62,7 +62,7 @@
     },
     "config": {
         "platform": {
-            "php": "8.5.12"
+            "php": "8.5.14"
         },
         "preferred-install": {
             "*": "dist"

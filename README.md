@@ -80,11 +80,10 @@ recipe-generated bootstrap, Compose database or mail settings.
 
 ### PHP security rebuild
 
-FPM and the CLI build use PHP **8.5.13 Bookworm**, pinned by exact tag and immutable multi-platform manifest.
-This retains the fixes for CVE-2026-109618 and CVE-2026-109619. The separate
-[PHP October 23 precaution](https://www.php.net/archive/2026.php#2026-10-23-1),
-`session.upload_progress.enabled=0`, is loaded from INI before request parsing; it is not a claim that 8.5.12
-fixes every session-related issue. The FPM image includes this INI and Compose mounts the checkout's copy.
+FPM and the container CLI build use [PHP **8.5.14 Bookworm**](https://www.php.net/archive/2026.php#2026-12-17-1),
+pinned by exact tag and immutable multi-platform manifest. The FPM image includes the INI for PHP's separate
+[October 23 precaution](https://www.php.net/archive/2026.php#2026-10-23-1):
+`session.upload_progress.enabled=0` before request parsing. Compose mounts the checkout's copy of that INI.
 
 From the intended checkout root, use `./bin/runtime docker compose config` and `./bin/runtime docker compose ps -a`
 to verify the project and source mounts before rebuilding. New enrolled linked runtimes use Fight's linked
@@ -114,12 +113,13 @@ After `up` succeeds, continue from the same checkout:
 ./bin/build
 ```
 
-Require actual FPM/CLI PHP 8.5.13 and `session.upload_progress.enabled => Off => Off` in the FPM output;
+Require actual container FPM/CLI PHP 8.5.14 and `session.upload_progress.enabled => Off => Off` in the FPM output;
 inspect `./bin/runtime docker compose images` for the running image identity. A container restart alone does not adopt a new
 image. Do not serve requests using an old container while preparing its replacement. Unavailable pinned bases
 must fail preparation: restore registry access rather than removing the digest, skipping the rebuild or falling
-back to cached floating tags. Composer requires PHP >=8.5.12 and simulates 8.5.12 for dependency resolution;
-that metadata alone is not runtime proof.
+back to cached floating tags. Composer requires PHP >=8.5.14 and simulates 8.5.14 for dependency resolution;
+that metadata alone is not runtime proof. The [host CLI bootstrap](docs/engineering/LOCAL_TOOLING.md) has its own
+version and checksum pins and does not serve application requests.
 
 `./bin/build` uses the already-running, checkout-owned `api` service; it never builds/pulls images or installs
 packages. Use explicit preparation to adopt the pinned image and locked dependencies. A failed base resolution
