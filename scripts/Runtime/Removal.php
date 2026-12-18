@@ -565,11 +565,16 @@ final class Removal
         $git(['diff-files', '--quiet', ...($retry ? ['--diff-filter=ACMRTUXB'] : []), '--']);
         Native::require(preg_match('/(?:\A|\x00)[a-zS] /', $git(['ls-files', '-v', '-z'])) === 0,
             'QA index hides source changes; retain source');
-        Native::require($git(['ls-files', '--others', '--exclude-standard', '-z']) === '', 'Untracked QA output remains; retain source');
-        foreach (explode("\0", $git(['ls-files', '--others', '--ignored', '--exclude-standard', '-z'])) as $file) {
+        if (!$retry) {
+            Native::require($git(['ls-files', '--others', '--exclude-standard', '-z']) === '', 'Untracked QA output remains; retain source');
+        }
+        // Partial removal can delete .gitignore; validate every non-indexed path on an admitted retry.
+        $output = $git(['ls-files', '--others', ...($retry ? [] : ['--ignored', '--exclude-standard']), '-z']);
+        foreach (explode("\0", $output) as $file) {
             Native::require($file === '' || preg_match('~\A(?:vendor|client/node_modules|public/dist|var/(?:cache|log|reports/coverage)|\.phpunit\.cache)/~', $file) === 1
                 || preg_match('~\A(?:\.env(?:\.local)?|config/reference\.php|var/account/(?:admin/mysql-root|mysql-app|(?:csrf|auth|access|delivery)\.key|verified-origin)|var/local-runtime/(?:project|edge\.conf|gateway\.conf|(?:redis|hub-publisher|hub-subscriber)\.key|tls/(?:leaf|key)\.pem|(?:Composer lock install|npm lock install)\.input))\z~D', $file) === 1,
-                'Unknown ignored QA output remains; retain source and inspect ignored Git paths');
+                $retry ? 'Unknown QA output remains after partial removal; retain source and inspect remaining Git paths'
+                    : 'Unknown ignored QA output remains; retain source and inspect ignored Git paths');
         }
     }
 
