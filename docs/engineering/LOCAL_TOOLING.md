@@ -21,30 +21,36 @@ This check neither starts Docker nor sets up an ingress route. Update or roll ba
 Agent OS. A local invocation selects one pair before dispatch; do not substitute a different pair after a selection
 failure. For a qualified separate store, set `FIGHT_TOOLING_STORE` to its absolute path. `FIGHT_TOOLING_PAIR` selects
 an installed exact pair, for example when restoring a known installation without changing the workstation default.
-Retry finish with the same original arguments. It selects the exact saved pair even after the workstation default
-changes; restore that pair from its verified install kit if it is missing. Do not edit the recovery record or switch
-pairs to get past a hold. The PHP tooling installation does not install or register the separate HTTPS supplier;
-keep its existing discovery and explicit routing, certificate, and trust operations.
+New work can use the current compatible default even for an existing checkout. Recording retirement intent binds
+that finish and its retries to the exact provider and CLI pair. Retry with the original arguments; if the pair is
+missing, restore it from its verified kit. Do not edit the recovery record or switch pairs to get past a hold.
+The PHP tooling installation does not register the separate HTTPS supplier. Keep its existing discovery and
+explicit routing, certificate and trust operations.
 
 The required GitHub **Build** job installs Agent OS tooling into a private temporary store on its Linux x86-64
-runner. Before running the job, the CI configuration owner must make the Agent OS-approved release selection
-available as the Actions variable `AGENT_OS_PHP_TOOLING_RELEASE`. For a personal-account repository, set the
-repository variable from the centrally approved selection. Use one JSON object with these string fields:
+runner. For preliminary hosted pilot runs, the job uses the temporary `scripts/setup-ci-tooling` adapter. Set the
+repository Actions variable `FIGHT_TOOLING_KIT` to one JSON object with exactly three string fields from the
+approved `johnnickell/fight-agent-os` release:
 
-| Field | Value from the approved `johnnickell/fight-agent-os` release |
+| Field | Value |
 | --- | --- |
-| `tag` | Exact public immutable release tag, pointing directly to the approved commit |
-| `commit` | Full 40-character commit SHA |
-| `setup` | SHA-256 of `setup.tar` |
-| `provider` | SHA-256 of `provider.tar` |
-| `manifest` | SHA-256 of `VERIFY-SHA256SUMS` |
-| `pair` | Exact qualified Linux x86-64 pair digest, not the macOS or arm64 pair |
+| `tag` | Exact public immutable release tag |
+| `commit` | Full 40-character commit SHA that the tag resolves to |
+| `manifest_sha256` | SHA-256 of the `VERIFY-SHA256SUMS` file bytes |
 
-The job refuses missing or mismatched selections. It checks the release and manifest before installing the exact
-pair without setting an active default. It compares actual discovery to the verified Linux identity, runs the
-supplier's smoke check, and logs the literal Symfony checkout revision, runner image and version, architecture,
-run URL, and provider and CLI identity. Verify that log, the canonical gate, and the Unit artifact on the exact
-PR head targeting `develop`. A local Linux install is not evidence of a hosted run.
+The setup step also takes `STARTER_REVISION`, the literal source commit the workflow checks out. It refuses
+missing or mismatched inputs. It verifies the release, archive digests and manifest bytes, then derives the
+runner's exact pair from the verified kit. It installs without setting an active default, compares actual
+discovery to the verified Linux identity and runs the supplier's native smoke check. Its successful outputs are
+`FIGHT_TOOLING_LAUNCHER` (the absolute managed launcher path) and `FIGHT_TOOLING_PAIR` (the exact digest),
+exported through `GITHUB_ENV`. Symfony uses the launcher's containing directory as `FIGHT_TOOLING_STORE`.
+Agent OS owns the stable channel and reusable install action. Before final acceptance, replace the adapter with
+that action at an approved immutable revision and qualify it in this workflow. Once adopted, the three-field
+selection becomes an optional exact-release override; Symfony does not resolve the stable channel or keep an installer.
+
+Verify the logged source revision, runner image/version/architecture, run URL, release and provider/CLI identities,
+canonical gate and Unit artifact on the exact authorized PR head targeting `develop`. A local Linux install
+is not evidence of a hosted run, and a hosted run of the adapter does not qualify the shared action.
 
 ## Planned AccessControl rollout
 
@@ -128,8 +134,8 @@ Main containers that mount the checkout at `/app` hide `/app/.runs/worktrees` be
 mount. The same mask applies to main's portable one-off PHP container. Isolated worktrees still see their own
 source. To adopt this on a running main stack, its owner runs stock `./bin/up` from main with the existing
 project identity and verifies that Compose recreated the relevant containers with the read-only mask. Do not
-restart main as part of worktree cleanup. The current retirement guard still holds configured parent binds,
-even if this mask is present.
+restart main as part of worktree cleanup. The mask controls what main can see; it does not change the configured
+host bind. A configured parent bind still holds source retirement even when the visibility check passes.
 
 Coordination, locks, task handoffs and independent reports remain under canonical main's ignored `.runs/`.
 Use project, TASK, run and revision to identify work across sessions; do not put local host paths in PR evidence.
@@ -216,9 +222,12 @@ Do not run overlapping builds and retirement for the same project.
 For an explicitly named project, set its exact `COMPOSE_PROJECT_NAME` when invoking `down --volumes`.
 Successful explicit retirement clears that alternate project's generated locator and config; ordinary down does
 not. The default locator remains until source retirement. Unset `COMPOSE_PROJECT_NAME` before `bin/runtime finish`.
-Finish holds source while an alternate locator, checkout-owned Docker resource, default project image tag, or
-legacy Compose image with an unresolved owner remains. This includes build-only projects with no containers.
-Canonical main must support this runtime identity before that guard
+Finish holds source for an alternate locator or a Docker resource plausibly tied to the checkout. For images,
+that includes selected or alternate project tags/labels, a checkout path in ownership metadata, or an actual
+same-image consumer tied to the checkout (including stopped containers). This includes build-only selected
+projects without containers. These signals can hold source but cannot authorize deletion. An unused image in an
+unrelated namespace does not hold finish just because it has no checkout label. Foreign images are left intact;
+complete mount and storage checks still apply. Canonical main must support this runtime identity before that guard
 can verify the new resources; retain source if the canonical wrapper is still on the old identity. Do not delete
 source with raw Git/rm, force Worktrunk or bypass its hooks.
 

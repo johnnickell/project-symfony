@@ -11,6 +11,9 @@ on:
       - main
       - 'release/**'
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -19,84 +22,28 @@ jobs:
         with:
           # Verify the literal source head, not only GitHub's synthetic PR merge.
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
       - name: Install and verify Agent OS host tooling
         shell: bash
         env:
-          AGENT_OS_PHP_TOOLING_RELEASE: ${{ vars.AGENT_OS_PHP_TOOLING_RELEASE }}
-          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
-        run: |
-          fail() { printf '::error::%s\n' "$1"; exit 1; }
-          selection=$(jq -ers '
-            select(length == 1) | .[0] |
-            select((.tag | test("^[A-Za-z0-9][A-Za-z0-9._-]*$")) and
-                   (.commit | test("^[0-9a-f]{40}$")) and
-                   ([.setup, .provider, .manifest, .pair] | all(test("^[0-9a-f]{64}$")))) |
-            [.tag, .commit, .setup, .provider, .manifest, .pair] | @tsv
-          ' <<< "$AGENT_OS_PHP_TOOLING_RELEASE") || fail 'Ask the CI owner to configure an approved AGENT_OS_PHP_TOOLING_RELEASE. See docs/engineering/LOCAL_TOOLING.md.'
-          IFS=$'\t' read -r tag commit setup_sha provider_sha manifest_sha pair <<< "$selection"
-          [[ $(uname -s):$(uname -m) == Linux:x86_64 && $RUNNER_ENVIRONMENT:$RUNNER_ARCH == github-hosted:X64 ]] || fail 'This Agent OS install requires a GitHub-hosted Linux x86-64 runner.'
-          head=$(git rev-parse HEAD)
-          [[ $head == "$EXPECTED_HEAD" ]] || fail 'Checked-out revision differs from the literal event head.'
-          printf 'Symfony revision=%s runner_image=%s image_version=%s arch=%s run=%s/%s/actions/runs/%s/attempts/%s\n' \
-            "$head" "${ImageOS:?}" "${ImageVersion:?}" "$RUNNER_ARCH" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT"
-
-          fetch() { curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' "$@"; }
-          supplier=johnnickell/fight-agent-os
-          api="https://api.github.com/repos/$supplier"
-          release=$(fetch "$api/releases/tags/$tag")
-          jq -e --arg tag "$tag" '.immutable == true and .draft == false and .tag_name == $tag' <<< "$release" >/dev/null || fail 'The selected Agent OS release is not public and immutable.'
-          fetch "$api/git/ref/tags/$tag" | jq -e --arg commit "$commit" '.object.type == "commit" and .object.sha == $commit' >/dev/null || fail 'The Agent OS release tag does not identify the approved commit.'
-
-          umask 077
-          home=$(cd "$HOME" && pwd -P)
-          scratch=$(mktemp -d "$home/fight-tooling-ci.XXXXXXXX")
-          trap 'rm -rf -- "$scratch"' EXIT
-          mkdir -p "$scratch/kit" "$scratch/setup/scripts" "$scratch/project"
-          cd "$scratch/kit"
-          download() {
-            local name=$1 digest=$2
-            jq -e --arg name "$name" --arg digest "sha256:$digest" \
-              '[.assets[] | select(.name == $name) | .digest] == [$digest]' <<< "$release" >/dev/null || fail "Unexpected Agent OS release digest for $name."
-            fetch "https://github.com/$supplier/releases/download/$tag/$name" -o "$name"
-            printf '%s  %s\n' "$digest" "$name" | sha256sum --check --strict -
-          }
-          download setup.tar "$setup_sha"
-          download provider.tar "$provider_sha"
-          download VERIFY-SHA256SUMS "$manifest_sha"
-          # These are the supplier's platform records and benign smoke probe, authenticated by the manifest.
-          for name in macos-aarch64.pair macos-aarch64.json linux-x86_64.pair linux-x86_64.json file-guard-host-smoke.php file-guard-probe.php; do
-            digest=$(awk -v name="$name" '$2 == name {print $1}' VERIFY-SHA256SUMS)
-            [[ $digest =~ ^[0-9a-f]{64}$ ]] || fail "Missing or ambiguous manifest digest for $name."
-            download "$name" "$digest"
-          done
-          sha256sum --check --strict VERIFY-SHA256SUMS
-          [[ $(<linux-x86_64.pair) == "$pair" ]] || fail 'The Linux pair does not match the approved selection.'
-
-          tar -xf setup.tar --strip-components=1 -C "$scratch/setup/scripts"
-          store="$scratch/store"
-          sh "$scratch/setup/scripts/install-tooling" --exact "$pair" "$PWD/provider.tar" "$provider_sha" "$store"
-          test ! -e "$store/active"
-          launcher="$store/fight-tooling"
-          "$launcher" discover "$pair" 1 runtime,planning,build,build-workflow > "$scratch/identity.json"
-          cmp "$scratch/identity.json" linux-x86_64.json
-          smoke_caps=planning,retirement,consumer-recheck,configured-mounts,protected-files
-          git init -q -b main "$scratch/project"
-          printf 'synthetic\n' > "$scratch/project/retiring.json"
-          "$launcher" run "$pair" 1 "$smoke_caps" "$PWD/file-guard-host-smoke.php" "$scratch/project" "$pair" linux-x86_64 x86_64
-          printf 'Agent OS release=%s commit=%s\n' "$tag" "$commit"
-          tee < "$scratch/identity.json"
-          printf 'FIGHT_TOOLING_STORE=%s\nFIGHT_TOOLING_PAIR=%s\n' "$store" "$pair" >> "$GITHUB_ENV"
-          trap - EXIT # The job's remaining steps need this runner-local store.
+          FIGHT_TOOLING_KIT: ${{ vars.FIGHT_TOOLING_KIT }}
+          STARTER_REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: bash scripts/setup-ci-tooling
       - name: Prepare checkout
         run: |
+          : "${FIGHT_TOOLING_LAUNCHER:?Verified launcher missing}" "${FIGHT_TOOLING_PAIR:?Verified pair missing}"
+          test -x "$FIGHT_TOOLING_LAUNCHER"
+          export FIGHT_TOOLING_STORE="${FIGHT_TOOLING_LAUNCHER%/fight-tooling}"
           export APP_UID="$(id -u)" APP_GID="$(id -g)"
-          printf 'APP_UID=%s\nAPP_GID=%s\n' "$APP_UID" "$APP_GID" >> "$GITHUB_ENV"
+          printf 'APP_UID=%s\nAPP_GID=%s\nFIGHT_TOOLING_STORE=%s\n' "$APP_UID" "$APP_GID" "$FIGHT_TOOLING_STORE" >> "$GITHUB_ENV"
           id
           stat -c '%u:%g %a %n' .
           cp -n .env.example .env
           ./bin/prepare --gate-only
       - name: Canonical gate
-        run: ./bin/build
+        run: |
+          : "${FIGHT_TOOLING_STORE:?Verified store missing}" "${FIGHT_TOOLING_PAIR:?Verified pair missing}"
+          ./bin/build
       - uses: actions/upload-artifact@v4
         if: success()
         with:

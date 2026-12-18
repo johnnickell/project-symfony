@@ -463,16 +463,40 @@ final readonly class Docker
             'Runtime resources remain; inspect and explicitly retire the named worktree before finish');
         Native::require($resources['volumes'] === [] && !$this->accountDatabaseExists($checkout->project),
             'Runtime storage remains; inspect and explicitly retire the named worktree before finish');
-        $containers = $this->inventory();
-        foreach ($this->images() as $tag => [$name, $image]) {
-            $labels = $image['Config']['Labels'] ?? [];
-            Native::require($name !== $checkout->project && ($labels[self::OWNER] ?? null) !== $checkout->path,
-                'Checkout runtime image remains; explicitly retire its project before finish: '.$tag);
-            if (($labels[self::PROJECT] ?? null) === $name) {
-                $owners = $this->imageOwners($image, $name, $containers);
-                Native::require($owners !== [] && !in_array($checkout->path, $owners, true),
-                    'Alternate runtime image ownership unresolved or still belongs to this checkout; retain source: '.$tag);
+        $projects = [$checkout->project, Checkout::identity($checkout->path), Checkout::fightProject($checkout->main, $checkout->path)];
+        $matchesLabels = static function (array $labels) use ($checkout, $projects): bool {
+            if (in_array($labels[self::PROJECT] ?? null, $projects, true)) {
+                return true;
             }
+            foreach ([self::OWNER, 'com.docker.compose.project.working_dir'] as $key) {
+                $path = $labels[$key] ?? '';
+                if (str_starts_with($path, '/') && ($path === $checkout->path || realpath($path) === $checkout->path)) {
+                    return true;
+                }
+            }
+
+            return false;
+        };
+        $usedByCheckout = [];
+        $sourceBinds = ['/app' => $checkout->path, '/app/public' => $checkout->path.'/public'];
+        clearstatcache(true);
+        foreach ($this->inventory() as $container) {
+            if ($matchesLabels($container['Config']['Labels'] ?? [])) {
+                $usedByCheckout[$container['Image']] = true;
+            }
+            foreach ($container['Mounts'] as $mount) {
+                $source = $sourceBinds[$mount['Destination']] ?? null;
+                if ($mount['Type'] === 'bind' && $source !== null
+                    && ($mount['Source'] === $source || realpath($mount['Source']) === $source)) {
+                    $usedByCheckout[$container['Image']] = true;
+                }
+            }
+        }
+        // A possible checkout link holds source; none of these signals authorizes deletion.
+        foreach ($this->images() as $tag => [$name, $image]) {
+            Native::require(!in_array($name, $projects, true) && !$matchesLabels($image['Config']['Labels'] ?? [])
+                && !isset($usedByCheckout[$image['Id']]),
+                'Checkout or alternate runtime image remains; explicitly retire its project before finish: '.$tag);
         }
         foreach ([['ps', '-a'], ['network', 'ls'], ['volume', 'ls']] as $resource) {
             $remaining = Native::run(['docker', ...$resource, '-q', '--filter', 'label='.self::OWNER.'='.$checkout->path], $checkout->main, capture: true);
