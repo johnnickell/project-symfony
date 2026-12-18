@@ -11,13 +11,13 @@ blocked_by: TICKET-00016
 
 ## Outcome
 
-Use Symfony-owned Doctrine ORM with XML mappings and an EntityManager-backed `TransactionalUnitOfWork` without weakening existing account writes, audit or invitation-led first-admin recovery. Follow the accepted [WF-004 contract](../wayfinder/tickets/WF-004-doctrine-persistence-bootstrap-contract.md#resolution).
+Use Symfony-owned Doctrine ORM with XML mappings and an EntityManager-backed `TransactionalUnitOfWork` without weakening existing account writes, audit or invitation-led first-admin recovery. The starters target PostgreSQL only. Keep the persistence guarantees from the accepted [WF-004 contract](../wayfinder/tickets/WF-004-doctrine-persistence-bootstrap-contract.md#resolution), but replace its staged MySQL bootstrap requirement with atomic bootstrap and exact recovery on PostgreSQL.
 
 ## Use cases and contracts
 
 - Map the supported account data while honoring the released repositories, identities, authority counters, revisions, references and grant generations. Hold exact-state and reference checks through the owning commit. Targeted DBAL operations may remain where needed; coupled state and audit use the EntityManager's actual connection and transaction.
-- With an explicit confirmation and configured local address, bootstrap uses one reservation for the intended administrator. Invitation and assignment use the configured package commands and independent commits; re-entry checks committed User, grant and audit correlation before skipping or resuming a step. Deny an unrelated address or mismatched progress.
-- Distinguish expected state conflicts, internal faults, and unknown commit outcomes. An uncertain result requires authorized inspection, not blind replay. Bootstrap completion is not delivery or activation; no new success event or public audit read is needed.
+- A confirmed local operator dispatches the shared `BootstrapSuperAdmin` command. On PostgreSQL, hold the installation guard through one commit for the pending User, both Role memberships, marked activation grant and permanent bootstrap evidence. Start delivery only after commit.
+- Distinguish expected refusal, confirmed rollback and an uncertain commit. After uncertainty, retain the original User ID and inspect that attempt through authorized package reads and guarded persistence when needed; do not replay blindly. Recover only the exact eligible invitation generation for that User. Bootstrap completion is not delivery or activation; no new success event or public audit read is needed.
 
 ## Scope and exclusions
 
@@ -25,13 +25,13 @@ Keep package source untouched and the existing account HTTP contract intact. No 
 
 ## Acceptance criteria
 
-- [ ] On isolated MySQL, writes and enabled audit commit or roll back together; separate admission counters retain their independent commit behavior.
-- [ ] Two connections exercise both relevant writer orders, checking exact stored state and live reference protection. Rejections do not mutate protected state; uncertain commits are reported as uncertain.
-- [ ] Verify schema/history compatibility and bootstrap re-entry after each independent commit. It resumes the reserved identity without issuing a second invitation after confirmed progress.
+- [ ] On the PostgreSQL account store, verify that coupled Doctrine writes and enabled audit commit or roll back together and that separate admission counters keep their independent commit behavior. Verify the approved schema, migration history and data disposition. Retain the original [TASK-00016](../tasks/00016-TASK.md) evidence for its MySQL subject; it does not qualify the PostgreSQL store.
+- [ ] Use two real connections to exercise both relevant writer orders. Verify exact stored state and live reference protection, no writes on refusal, and truthful reporting of uncertain commits.
+- [ ] Verify atomic bootstrap and exact recovery under [TASK-00043](../tasks/00043-TASK.md), including a single complete committed outcome under contention, no delivery on rollback, a safe rerun after confirmed rollback, and no repeat bootstrap after commit. No staged MySQL re-entry proof is required.
 
 ## Dependencies and verification
 
-Use the layout and isolated database in [TICKET-00016](00016-TICKET.md). Qualify on real connections and isolated data in addition to focused package-port and owned code tests. Normal build, independent Review and applicable QA remain required.
+Keep the checkout isolation and foundation requirement from [TICKET-00016](00016-TICKET.md). Disposable PostgreSQL qualification can start before the account-store transition. Cutover requires the starter's real account store to use PostgreSQL and the approved transition plan and evidence in [TASK-00043](../tasks/00043-TASK.md). Keep the current operator procedure until both gates pass. Normal build, independent Review and applicable QA remain required.
 
 ## Implementation TASKs
 
@@ -39,11 +39,13 @@ Use the layout and isolated database in [TICKET-00016](00016-TICKET.md). Qualify
 | Order | Record | Parent | Status | Blockers / gates | PR |
 | --- | --- | --- | --- | --- | --- |
 | 16 | [TASK-00016 — Move account persistence to Doctrine ORM without weakening writes](../tasks/00016-TASK.md) | [TICKET-00017 — Preserve account data and first-admin setup with Doctrine ORM](00017-TICKET.md) | done | — | https://github.com/johnnickell/project-symfony/pull/58 |
-| 17 | [TASK-00017 — Prove first-admin setup resumes safely after interruption](../tasks/00017-TASK.md) | [TICKET-00017 — Preserve account data and first-admin setup with Doctrine ORM](00017-TICKET.md) | ready-for-agent | [TASK-00016 — Move account persistence to Doctrine ORM without weakening writes](../tasks/00016-TASK.md); execution authorization missing | — |
+| 17 | [TASK-00017 — Prove first-admin setup resumes safely after interruption](../tasks/00017-TASK.md) | [TICKET-00017 — Preserve account data and first-admin setup with Doctrine ORM](00017-TICKET.md) | wontfix | [TASK-00016 — Move account persistence to Doctrine ORM without weakening writes](../tasks/00016-TASK.md) | — |
+| — | [TASK-00043 — Qualify and adopt atomic Super Admin bootstrap in Symfony](../tasks/00043-TASK.md) | [TICKET-00017 — Preserve account data and first-admin setup with Doctrine ORM](00017-TICKET.md) | ready-for-agent | —; execution authorization missing | — |
 <!-- /planning:children -->
 
 ## Progress and closeout
 
-John approved the complete two-TASK split: [TASK-00016](../tasks/00016-TASK.md) for the ORM cutover, then
-[TASK-00017](../tasks/00017-TASK.md) for first-admin re-entry against the new persistence path. Each TASK records its
-own execution authorization and checkout selection.
+The original approved split was [TASK-00016](../tasks/00016-TASK.md) for the ORM cutover, then
+[TASK-00017](../tasks/00017-TASK.md) for staged first-admin re-entry on MySQL. The PostgreSQL-only decision supersedes
+that second slice. TASK-00017 closed without execution or acceptance; [TASK-00043](../tasks/00043-TASK.md) owns its
+replacement. TASK-00016 and its historical evidence are unchanged.
