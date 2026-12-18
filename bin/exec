@@ -1,4 +1,8 @@
 #!/usr/bin/env sh
 set -eu
 cd "$(dirname "$0")/.."
+if [ "${1:-}" = --portable-php ]; then
+    shift
+    exec ./bin/runtime portable-php -- "$@"
+fi
 exec ./bin/runtime docker compose exec -T api "$@"

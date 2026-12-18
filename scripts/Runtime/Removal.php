@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SymfonyStarter\Runtime;
 
+use Fight\Tooling\Provider;
 use FilesystemIterator;
 use RuntimeException;
 
@@ -172,6 +173,18 @@ final class Removal
         $entries = static fn (): array => Checkout::registrations($main, deliveryDetails: true);
         $entry = array_column($entries(), null, 'path')[$path] ?? null;
         $source = SourceProtection::deliveryRoot($path);
+        $recovery = FinishRecovery::read($main, $path);
+        $pair = getenv('FIGHT_TOOLING_PAIR');
+        Native::require(is_string($pair) && preg_match('/\A[0-9a-f]{64}\z/D', $pair) === 1, 'Finish requires a verified managed tooling pair');
+        if ($recovery !== null) {
+            Native::require($recovery['pair'] === $pair && $recovery['oid'] === $oid && $recovery['project'] === $checkout->project
+                && $recovery['state'] === $state && $recovery['pr'] === $pr && $recovery['outcome'] === $outcome
+                && $recovery['mode'] === ($qaBranch === null ? 'delivery' : 'qa')
+                && ($source === null || $recovery['source'] === $source),
+                'Finish arguments, source identity or installed pair do not match the original recovery');
+            Native::require($recovery['phase'] !== 'complete' || ($entry === null && $source === null && $configRoot === null),
+                'The original retirement is complete; replacement paths or registrations will not be retired');
+        }
         $qaVolumeNames = [];
         if ($qaBranch !== null) {
             $standard = Checkout::identity($path);
@@ -182,11 +195,12 @@ final class Removal
                 $checkout->project => Checkout::volumeNames($checkout->project, $volumeKeys),
             ];
             $qaVolumeNames = array_merge(...array_values($qaVolumes));
+            sort($qaVolumeNames);
             self::qaRuntime($checkout, $docker, $qaBranch, $qaAlternate, $qaVolumes, allowEmptyState: $entry === null && $source === null);
         }
         $absent = ['project' => $checkout->project, 'eligible_closeout' => true, 'source_absent' => true,
             'registration_absent' => true, 'runtime_absent' => true, 'config_absent' => true];
-        if ($entry === null && $source === null && ($configRoot === null || @scandir($state) === ['.', '..'])) {
+        if ($recovery === null && $entry === null && $source === null && ($configRoot === null || @scandir($state) === ['.', '..'])) {
             if ($qaBranch !== null) {
                 Native::require(self::refOid($main, 'refs/heads/'.$qaBranch) === $oid
                     && !in_array($qaBranch, array_column($entries(), 'branch'), true), 'No exact surviving QA ref, or it is checked out elsewhere');
@@ -209,8 +223,9 @@ final class Removal
             return 0;
         }
         $record = $checkout->locatorRecord();
-        $started = $record['finish'] ?? null;
-        $branch = $entry['branch'] ?? $record['branch'] ?? '';
+        $started = $recovery !== null ? ($recovery['phase'] !== 'down' ? $recovery : null) : ($record['finish'] ?? null);
+        $branch = $entry['branch'] ?? $recovery['branch'] ?? $record['branch'] ?? '';
+        Native::require($recovery === null || $recovery['branch'] === $branch, 'Original local branch changed');
         Native::require($qaBranch === null ? str_starts_with($branch, $codex ? 'codex/' : 'feature/') : $branch === $qaBranch,
             'Exact eligible published branch or purpose-created QA ref required');
         $ref = 'refs/heads/'.$branch;
@@ -242,8 +257,9 @@ final class Removal
                 'No qualified start for the partial checkout; retain source/ref/config');
             $admin = self::linkedAdmin($checkout);
         } else {
-            Native::require(is_array($started) && ($started['oid'] ?? null) === $oid && ($record['branch'] ?? null) === $branch
-                && ($record['project'] ?? null) === $checkout->project && ($source === null || ($started['source'] ?? null) === $source)
+            Native::require(is_array($started) && ($started['oid'] ?? null) === $oid && ($record['branch'] ?? $recovery['branch'] ?? null) === $branch
+                && ($record['project'] ?? $recovery['project'] ?? null) === $checkout->project
+                && ($source === null || ($started['source'] ?? null) === $source)
                 && ($started['pr'] ?? ($codex ? null : $pr)) === $pr
                 && is_string($started['admin'] ?? null), 'Original finish identity does not match this path/ref/OID/PR');
             $admin = $started['admin'];
@@ -254,9 +270,12 @@ final class Removal
                 }
             }
         }
+        Native::require($recovery === null || ($recovery['admin'] === $admin && $recovery['ref'] === $ref),
+            'Original linked Git administration or local ref changed');
         $targetEnv = $source !== null && !Native::exists($path.'/.git')
             ? array_replace(getenv(), ['GIT_DIR' => $admin, 'GIT_WORK_TREE' => $path]) : null;
         $verifyDelivery = static function (): void {};
+        $evidence = null;
         if ($qaBranch === null) {
             $refStorage = Native::lines(Native::run(['git', 'rev-parse', '--path-format=absolute',
                 '--git-path', $ref, '--git-path', 'logs/'.$ref, '--git-path', 'packed-refs', '--git-path', 'reftable'], $main, capture: true));
@@ -267,95 +286,69 @@ final class Removal
         } else {
             Native::require(Native::run(['git', 'for-each-ref', '--format=%(upstream)', '--', $ref], $main, capture: true) === '',
                 'QA ref has an upstream; retain source and runtime');
-            if ($runner !== $main) {
-                self::hooks($main, $runner, false);
-            }
-            if ($source !== null) {
-                self::qaSource($path, $targetEnv, $started !== null);
-            }
+            // Source and hook holds are checked after the independently admitted Docker teardown.
         }
         $mountRoot = Checkout::sourceLayout($main, $path) === 'sibling' ? dirname(Checkout::siblingRoot($main))
             : ($codex ? dirname($path, 2) : null);
-        if ($qaBranch === null && $started === null) {
-            // Qualify delivery before Docker can write or stop anything; source removal still comes last.
-            $docker->down(false, beforeTeardown: static function (array $retiring) use (
-                $checkout, $recheck, $configRoot, $source, $evidence, $outcome, $retirementTargets, $admin, $codex, $verifyDelivery, $oid, $mountRoot
-            ): void {
-                $verifyDelivery();
-                self::checkConfigConsumers($checkout, 'Teardown not run; no source or Git changes in this attempt', $retiring, allowMissing: $configRoot === null);
-                $recheck(true, true, true);
-                Native::require(self::checkFinishConfig($checkout) === $configRoot, 'Generated config directory changed before teardown');
-                Native::require(SourceProtection::deliveryRoot($checkout->path) === $source && self::linkedAdmin($checkout) === $admin,
-                    'Source or linked Git administration changed before teardown');
-                Native::require(self::survivingOutcome($outcome, $retirementTargets) === $evidence, 'Required outcome changed: '.$outcome);
-                if ($codex) {
-                    SourceProtection::deliveryMounts($checkout->path, $checkout->main, $mountRoot);
-                    self::requireCodexClean($checkout, $admin, $oid, $source['device']);
-                }
-            });
-            $currentConfig = self::checkFinishConfig($checkout);
-            Native::require($configRoot === null || $currentConfig === $configRoot, 'Generated config directory changed: '.$state);
-            $configRoot = $currentConfig;
-        } else {
-            // A qualified start is recorded only after runtime retirement. Recovery must not stop a new runtime.
-            $verifyDelivery();
+        $verifyDelivery();
+        $discard = $qaBranch !== null;
+        $selectedVolumes = $discard ? $qaVolumes[$checkout->project] : [];
+        if ($codex && $source !== null) {
+            SourceProtection::deliveryMounts($path, $main, $mountRoot);
+            self::requireCodexClean($checkout, $admin, $oid, $source['device'], allowMissing: $started !== null);
         }
-        if ($qaBranch === null) {
-            $docker->requireRetired();
+        if ($recovery === null) {
+            if ($started !== null) {
+                // Legacy locators only recorded finish after Docker was retired.
+                $docker->requireRetired($qaVolumeNames);
+            }
+            $recovery = ['schema' => 1, 'phase' => $started === null ? 'down' : 'source', 'pair' => $pair,
+                'mode' => $discard ? 'qa' : 'delivery', 'path' => $path, 'main' => $main, 'branch' => $branch,
+                'ref' => $ref, 'oid' => $oid, 'admin' => $admin, 'source' => $source ?? $started['source'],
+                'project' => $checkout->project, 'state' => $state, 'config' => $configRoot, 'locator' => $record,
+                'pr' => $pr, 'outcome' => $outcome, 'evidence' => $evidence, 'volumes' => $qaVolumeNames,
+                'runtime' => $docker->retirementIdentity($discard, $selectedVolumes)];
+            FinishRecovery::write($recovery);
+        }
+        $recordedVolumes = $recovery['volumes'];
+        sort($recordedVolumes);
+        Native::require($recovery['evidence'] === $evidence && $recordedVolumes === $qaVolumeNames
+            && ($configRoot === null ? ($recovery['config'] === null || ($entry === null && $source === null && $started !== null))
+                : $recovery['config'] === $configRoot)
+            && ($recovery['locator'] === $record || ($record === null && $entry === null && $source === null && $started !== null)),
+            'Required outcome, storage rules or generated config identity changed; original retirement held');
+        if ($recovery['phase'] === 'down') {
+            $recheck(true, true, true);
+            Native::require(SourceProtection::deliveryRoot($path) === $source && self::linkedAdmin($checkout) === $admin
+                && self::checkFinishConfig($checkout) === $configRoot && FinishRecovery::read($main, $path) === $recovery,
+                'Original finish identity or recovery changed before shutdown');
+            $docker->down($discard, $recovery['runtime'], $selectedVolumes);
+        } else {
+            // Once source removal is admitted, never stop a newly started runtime on retry.
+            $docker->requireOriginalRuntime($recovery['runtime'], $discard, $selectedVolumes);
         }
         if ($source !== null) {
             SourceProtection::deliveryMounts($path, $main, $mountRoot);
             SourceProtection::deliveryTree($path, $source['device']);
         }
         if ($qaBranch !== null) {
-            self::hooks($main, $source === null ? $main : $path, false, $targetEnv);
-            if ($started === null && $configRoot !== null) {
-                $docker->down(true, beforeTeardown: static function (array $retiring) use ($checkout, $docker, $qaBranch,
-                    $qaAlternate, $qaVolumes, $source, $state, $configRoot, $recheck, $entry, $targetEnv, $admin): void {
-                    Native::require(self::checkFinishConfig($checkout) === $configRoot, 'Generated config directory changed: '.$state);
-                    self::qaRuntime($checkout, $docker, $qaBranch, $qaAlternate, $qaVolumes);
-                    $recheck($entry !== null, $source !== null, true);
-                    self::checkConfigConsumers($checkout, 'Teardown not run', $retiring);
-                    if ($source !== null) {
-                        SourceProtection::checkConsumers($checkout->path, $checkout->main, $retiring, resolveParentReferences: true);
-                        Native::require(SourceProtection::deliveryRoot($checkout->path) === $source && self::linkedAdmin($checkout) === $admin,
-                            'Source or linked Git administration changed before QA teardown');
-                        self::qaSource($checkout->path, $targetEnv, false);
-                    }
-                }, volumeNames: $qaVolumes[$checkout->project]);
+            if ($runner !== $main) {
+                self::hooks($main, $runner, false);
             }
             Ingress::requireRetiredBinding($checkout, $admin);
         }
         self::hooks($main, $source === null ? $main : $path, false, $targetEnv);
-        $docker->requireRetired($qaVolumeNames);
         Native::require(self::checkFinishConfig($checkout) === $configRoot, 'Generated config directory changed: '.$state);
+        Native::require($configRoot === null || is_writable($state),
+            'Selected Docker teardown completed; generated config is not writable. Source and Git registration retained: '.$state);
+        $docker->requireRetired($qaVolumeNames);
+        Provider::require(1, ['consumer-recheck', 'configured-mounts']);
         self::checkConfigConsumers($checkout, 'Runtime retired; no source or Git changes in this attempt', allowMissing: $configRoot === null);
         if ($qaBranch === null) {
             Native::require(self::survivingOutcome($outcome, $retirementTargets) === $evidence, 'Required outcome changed: '.$outcome);
-        } else {
-            foreach ([$state.'/down.json', $state.'/override.yaml'] as $file) {
-                Native::require(!Native::exists($file) || @unlink($file), 'Cannot retire QA runtime configuration: '.$file);
-            }
         }
         if ($source !== null) {
             $verifyDelivery();
-            SourceProtection::checkConsumers($path, $main, resolveParentReferences: true);
-            if ($started === null) {
-                if ($codex) {
-                    self::requireCodexClean($checkout, $admin, $oid, $source['device']);
-                }
-                $record = ['path' => $path, 'branch' => $branch, 'project' => $checkout->project, 'state' => $state,
-                    ...array_intersect_key($record ?? [], array_flip(['main', 'runtime', 'identity'])),
-                    ...($checkout->enrolled ? ['enrolled' => true] : []),
-                    'finish' => ['oid' => $oid, 'pr' => $pr, 'source' => $source, 'admin' => $admin]];
-                $json = Native::json($record)."\n";
-                if (Native::exists($locator)) {
-                    Native::writePrivate($locator, $json);
-                } else {
-                    Native::newFile($locator, $json);
-                }
-                $configRoot = self::checkFinishConfig($checkout);
-            }
             $recheck(true, true, true);
             Native::require(self::adminOwns($checkout, $admin)
                 && ((!$codex || $started !== null) && !Native::exists($path.'/.git') || self::linkedAdmin($checkout) === $admin),
@@ -372,6 +365,16 @@ final class Removal
             $names = @scandir($parent, SCANDIR_SORT_NONE);
             Native::require(is_array($names) && in_array(basename($path), $names, true) && SourceProtection::deliveryRoot($path) === $source,
                 'Source directory identity or exact spelling changed: '.$path);
+            $docker->requireOriginalRuntime($recovery['runtime'], $discard, $selectedVolumes);
+            $docker->requireRetired($qaVolumeNames);
+            SourceProtection::checkConsumers($path, $main, alsoProtect: $configRoot === null ? [] : [$state]);
+            $recheck(true, true, true);
+            Native::require(SourceProtection::deliveryRoot($path) === $source && FinishRecovery::read($main, $path) === $recovery,
+                'Source or retirement intent changed before native removal');
+            if ($recovery['phase'] === 'down') {
+                $recovery['phase'] = 'source';
+                FinishRecovery::write($recovery);
+            }
             $boundary = PHP_OS_FAMILY === 'Darwin' ? '-x' : '--one-file-system';
             try {
                 [$exit, , $error] = Native::process(['/bin/rm', '-r', $boundary, '--', $path], $main, capture: true, noInput: true);
@@ -421,7 +424,12 @@ final class Removal
             Native::require(self::survivingOutcome($outcome, $retirementTargets) === $evidence,
                 'Retirement targets are absent, but the required outcome changed: '.$outcome);
         }
-        echo Native::json([...$absent, 'ref' => $ref,
+        $alreadyAbsent = $recovery['phase'] === 'complete';
+        if (!$alreadyAbsent) {
+            $recovery['phase'] = 'complete';
+            FinishRecovery::write($recovery);
+        }
+        echo Native::json([...$absent, 'ref' => $ref, 'already_absent' => $alreadyAbsent,
             'branch_outcome' => $qaBranch !== null ? 'retained' : ($refPresent ? 'deleted' : 'already_absent'),
             ...($qaBranch === null ? [] : ['retained_oid' => $oid])])."\n";
 
@@ -565,12 +573,11 @@ final class Removal
         }
     }
 
-    /** @param list<string> $retiring */
-    private static function checkConfigConsumers(Checkout $checkout, string $progress, array $retiring = [], bool $allowMissing = false): void
+    private static function checkConfigConsumers(Checkout $checkout, string $progress, bool $allowMissing = false): void
     {
         $state = $checkout->state();
         try {
-            SourceProtection::checkConsumers($state, $checkout->main, $retiring, $allowMissing, resolveParentReferences: true);
+            SourceProtection::checkConsumers($state, $checkout->main, allowMissing: $allowMissing);
         } catch (RuntimeException $error) {
             throw new RuntimeException($progress.'. No further changes to generated config at '.$state.': '.$error->getMessage(), previous: $error);
         }

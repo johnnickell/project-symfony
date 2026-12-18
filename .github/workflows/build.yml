@@ -11,6 +11,9 @@ on:
       - main
       - 'release/**'
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -19,17 +22,28 @@ jobs:
         with:
           # Verify the literal source head, not only GitHub's synthetic PR merge.
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Install and verify Agent OS host tooling
+        shell: bash
+        env:
+          FIGHT_TOOLING_KIT: ${{ vars.FIGHT_TOOLING_KIT }}
+          STARTER_REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: bash scripts/setup-ci-tooling
       - name: Prepare checkout
         run: |
-          git rev-parse HEAD
+          : "${FIGHT_TOOLING_LAUNCHER:?Verified launcher missing}" "${FIGHT_TOOLING_PAIR:?Verified pair missing}"
+          test -x "$FIGHT_TOOLING_LAUNCHER"
+          export FIGHT_TOOLING_STORE="${FIGHT_TOOLING_LAUNCHER%/fight-tooling}"
           export APP_UID="$(id -u)" APP_GID="$(id -g)"
-          printf 'APP_UID=%s\nAPP_GID=%s\n' "$APP_UID" "$APP_GID" >> "$GITHUB_ENV"
+          printf 'APP_UID=%s\nAPP_GID=%s\nFIGHT_TOOLING_STORE=%s\n' "$APP_UID" "$APP_GID" "$FIGHT_TOOLING_STORE" >> "$GITHUB_ENV"
           id
           stat -c '%u:%g %a %n' .
           cp -n .env.example .env
           ./bin/prepare --gate-only
       - name: Canonical gate
-        run: ./bin/build
+        run: |
+          : "${FIGHT_TOOLING_STORE:?Verified store missing}" "${FIGHT_TOOLING_PAIR:?Verified pair missing}"
+          ./bin/build
       - uses: actions/upload-artifact@v4
         if: success()
         with:

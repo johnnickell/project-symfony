@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 use SymfonyStarter\Runtime\Checkout;
 use SymfonyStarter\Runtime\Docker;
+use SymfonyStarter\Runtime\FinishRecovery;
 use SymfonyStarter\Runtime\Ingress;
 use SymfonyStarter\Runtime\Native;
 use SymfonyStarter\Runtime\Removal;
 use SymfonyStarter\Runtime\Startup;
 
-foreach (['Native', 'Checkout', 'Docker', 'Ingress', 'VerifiedOrigin', 'Startup'] as $component) {
+require_once getenv('FIGHT_PHP_TOOLING').'/bootstrap.php';
+foreach (['Native', 'Checkout', 'Docker', 'Ingress', 'VerifiedOrigin', 'Startup', 'FinishRecovery'] as $component) {
     require_once __DIR__.'/Runtime/'.$component.'.php';
 }
 
@@ -38,6 +40,45 @@ function composeMayStartDatabase(array $arguments): bool
         'pause', 'port', 'ps', 'pull', 'rm', 'stop', 'top', 'version', 'wait'], true);
 }
 
+/** Runs a container-safe PHP command exactly once after selecting a compatible application CLI. */
+function portablePhp(Checkout $checkout, Docker $docker, string $image, array $arguments): never
+{
+    $path = $checkout->path;
+    $probe = ['-r', 'exit(PHP_SAPI === "cli" && PHP_VERSION_ID >= 80514 && PHP_VERSION_ID < 80600 '
+        .'&& extension_loaded("ctype") && extension_loaded("simplexml") ? 0 : 1);'];
+    $compatible = static fn (array $prefix): bool => Native::process([...$prefix, ...$probe], $path,
+        capture: true, timeout: 30, noInput: true)[0] === 0;
+    foreach (explode(PATH_SEPARATOR, getenv('PATH') ?: '') as $directory) {
+        $candidate = $directory.'/php';
+        if (!str_starts_with($directory, '/') || !is_file($candidate) || !is_executable($candidate)) {
+            continue;
+        }
+        if ($compatible([$candidate])) {
+            Native::execute([$candidate, ...$arguments], $path);
+        }
+        break; // Do not pick a second system PHP outside the shell's selected order.
+    }
+    $running = $docker->portablePhpContainer();
+    if ($running !== null) {
+        $prefix = ['docker', 'exec', '-i', '--workdir', '/app', $running, 'php'];
+        if ($compatible($prefix)) {
+            Native::execute([...$prefix, ...$arguments], $path);
+        }
+    }
+    Native::require(preg_match('~\Aphp:[^@]+@sha256:[0-9a-f]{64}\z~D', $image) === 1,
+        'No approved immutable application PHP image configured');
+    Native::require(!str_contains($path, ','), 'Checkout path cannot be represented as a Docker bind mount');
+    $prefix = ['docker', 'run', '--rm', '-i', '--pull', 'never', '--network', 'none',
+        '--user', posix_getuid().':'.posix_getgid(), '--workdir', '/app',
+        '--mount', 'type=bind,source='.$path.',target=/app,readonly'];
+    foreach ($checkout->legacyWorktreeMask() as $mask) {
+        array_push($prefix, '--tmpfs', $mask);
+    }
+    array_push($prefix, $image, 'php');
+    Native::require($compatible($prefix), 'No compatible PHP 8.5.14-or-newer 8.5 CLI; prepare the approved application image: '.$image);
+    Native::execute([...$prefix, ...$arguments], $path);
+}
+
 /** Selects the checkout and dispatches the host command without loading the application */
 function runRuntime(array $arguments): int
 {
@@ -48,7 +89,7 @@ function runRuntime(array $arguments): int
         'finish' => ['worktree', 'outcome', 'published-oid', 'pr'],
         'finish-qa' => ['worktree', 'oid'],
         'remove-runtime-free-fixture' => ['root', 'worktree', 'published-oid'],
-        'down', 'inspect', 'docker', 'image-name', 'selection' => ['worktree'],
+        'down', 'inspect', 'docker', 'image-name', 'selection', 'portable-php' => ['worktree'],
         default => [],
     };
     $flags = match ($action) {
@@ -62,7 +103,7 @@ function runRuntime(array $arguments): int
         return 0;
     }
     Native::require(in_array($action, ['up', 'down', 'inspect', 'docker', 'image-name', 'finish', 'finish-qa', 'selection',
-        'ingress-supplier', 'remove-runtime-free-fixture'], true), $help);
+        'ingress-supplier', 'remove-runtime-free-fixture', 'portable-php'], true), $help);
     $options = [];
     $positionals = [];
     while (($argument = array_shift($arguments)) !== null) {
@@ -83,7 +124,7 @@ function runRuntime(array $arguments): int
         if (in_array($key, $values, true)) {
             $value ??= array_shift($arguments);
             Native::require($value !== null && $value !== '' && !str_starts_with($value, '--'), 'Missing value for --'.$key);
-            Native::require(!in_array($action, ['up', 'finish-qa'], true) || !isset($options[$key]), 'Repeat selection refused: --'.$key);
+            Native::require(!in_array($action, ['up', 'finish', 'finish-qa'], true) || !isset($options[$key]), 'Repeat selection refused: --'.$key);
             $options[$key] = $value;
         } else {
             Native::require($value === null && in_array($key, $flags, true), 'Unknown runtime option: '.$argument);
@@ -91,7 +132,7 @@ function runRuntime(array $arguments): int
         }
     }
     Native::require(match ($action) {
-        'docker' => $positionals !== [],
+        'docker', 'portable-php' => $positionals !== [],
         'image-name' => count($positionals) === 1 && preg_match('/\A[a-zA-Z0-9-]*[a-zA-Z0-9][a-zA-Z0-9-]*\z/D', $positionals[0]) === 1,
         default => $positionals === [],
     }, 'Unexpected or missing runtime arguments');
@@ -128,8 +169,9 @@ function runRuntime(array $arguments): int
     Native::require(count(array_intersect_key($options, array_flip(['gate-only', 'build-only', 'logs']))) <= 1,
         '--build-only, --gate-only and --logs are mutually exclusive');
     Native::require(!isset($options['gate-only'], $options['task']), 'Fight selection does not apply to gate-only preparation');
+    $finish = in_array($action, ['finish', 'finish-qa'], true);
     $checkout = Checkout::select($root, $selector,
-        main: in_array($action, ['up', 'down'], true), removed: in_array($action, ['down', 'finish', 'finish-qa'], true));
+        main: in_array($action, ['up', 'down'], true), removed: in_array($action, ['down', 'finish', 'finish-qa'], true), finish: $finish);
     $buildOnly = isset($options['build-only']);
     $gateOnly = isset($options['gate-only']);
     $fullStartup = $action === 'up' && !$buildOnly && !$gateOnly;
@@ -165,17 +207,25 @@ function runRuntime(array $arguments): int
         }
     }
     $docker = new Docker($checkout, $root, $config);
+    if ($action === 'portable-php') {
+        portablePhp($checkout, $docker, $config['portable_php_image'] ?? '', $positionals);
+    }
     if ($action === 'down') {
         $docker->down(isset($options['volumes']));
         return 0;
     }
-    if (in_array($action, ['finish', 'finish-qa'], true)) {
-        Native::require($selector === $checkout->path, 'Finish requires the exact original absolute worktree path');
+    if ($finish) {
+        Native::require($selector === $checkout->path && $checkout->isolated(), 'Finish requires the exact original isolated worktree path');
+        $lock = FinishRecovery::lock($checkout->main, $checkout->path);
         require_once __DIR__.'/Runtime/SourceProtection.php';
         require_once __DIR__.'/Runtime/Removal.php';
-        return $action === 'finish-qa'
-            ? Removal::finishQa($root, $checkout, $docker, $options['oid'])
-            : Removal::finish($root, $checkout, $docker, $options['published-oid'], $options['outcome'], $options['pr']);
+        try {
+            return $action === 'finish-qa'
+                ? Removal::finishQa($root, $checkout, $docker, $options['oid'])
+                : Removal::finish($root, $checkout, $docker, $options['published-oid'], $options['outcome'], $options['pr']);
+        } finally {
+            fclose($lock);
+        }
     }
     $requireLabels = false;
     $composeStartup = false;

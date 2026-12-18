@@ -1,4 +1,40 @@
 #!/usr/bin/env sh
 set -eu
 cd "$(dirname "$0")/.."
-exec sh scripts/runtime-php scripts/runtime.php "$@"
+capabilities=runtime
+case ${1:-} in
+    down|finish|finish-qa) capabilities=runtime,retirement ;;
+    remove-runtime-free-fixture) capabilities=runtime,retirement,consumer-recheck,configured-mounts ;;
+esac
+# Find the existing finish record without running the active PHP/CLI on a retry.
+case ${1:-} in
+    finish|finish-qa)
+        selector=
+        next=false
+        for arg do
+            if $next; then selector=$arg; next=false; continue; fi
+            case $arg in
+                --) break ;;
+                --worktree) next=true ;;
+                --worktree=*) selector=${arg#*=} ;;
+            esac
+        done
+        case $selector in
+            /*)
+                registrations=$(git worktree list --porcelain)
+                IFS= read -r primary <<EOF
+$registrations
+EOF
+                case $primary in 'worktree '/*) main=${primary#worktree } ;; *) exit 1 ;; esac
+                hash=$(printf '%s' "$selector" | /usr/bin/openssl dgst -sha256 -r)
+                journal="$main/.runs/handoffs/runtime-retirement/${hash%% *}.json"
+                if [ -e "$journal" ] || [ -L "$journal" ]; then
+                    [ -f "$journal" ] && [ ! -L "$journal" ] || exit 1
+                    FIGHT_TOOLING_PAIR=$(sh scripts/host-tooling --pair < "$journal") || exit 1
+                    export FIGHT_TOOLING_PAIR
+                fi
+                ;;
+        esac
+        ;;
+esac
+exec sh scripts/host-tooling "$capabilities" scripts/runtime.php "$@"

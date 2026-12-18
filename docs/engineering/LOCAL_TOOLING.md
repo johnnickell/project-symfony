@@ -1,12 +1,56 @@
 # Local Docker, worktrees and build evidence
 
 Use these commands when preparing, validating or retiring this repository. Runtime wrappers require Git, Docker
-Compose with `up --wait` support, and normal dependency access. Local HTTPS also uses OpenSSL and curl. `bin/runtime`
-selects a pinned PHP 8.5.8 CLI for macOS or Linux (arm64 or x86_64), verifies the download against its platform SHA-256,
-and caches it in this repository's Git common directory. Run `sh scripts/runtime-php --version` to prepare or inspect
-it before Docker starts. Without that cache, restore download access rather than using system PHP. Python 3.9+ is
-still needed for build, planning and `bin/ingress`, not the PHP runtime wrappers. Worktrunk is needed only for
+Compose with `up --wait` support, and normal dependency access. Local HTTPS also uses OpenSSL and curl.
+Planning and archive are offline and do not use Docker. Worktrunk is needed only for
 guarded source removal. Finish uses `wt hook show --format=json` to qualify effective hooks. Runtime-free fixture removal also needs `wt remove --foreground --format=json --yes`.
+
+## Agent OS host tooling
+
+Runtime, ingress, planning, archive and the host part of the build use Agent OS's private PHP, separate from
+system PHP and the `api` service. To install the workstation launcher, follow the
+[Agent OS managed setup](https://github.com/johnnickell/fight-agent-os/blob/8ef3cbda3ba4a5e2d529721d8dc9594ab10c9957/docs/engineering/LOCAL_TOOLING.md#install-and-select-an-exact-provider)
+using `install-tooling --managed` and the supplier's verified kit for your platform. This guide shows the
+procedure; select the release through Agent OS. Check the active pair and capabilities with:
+
+```sh
+"$HOME/.fight-php-tooling/fight-tooling" discover active 1 runtime,ingress,retirement,consumer-recheck,configured-mounts,planning,archive,build,build-workflow
+```
+
+This check neither starts Docker nor sets up an ingress route. Update or roll back the workstation default through
+Agent OS. A local invocation selects one pair before dispatch; do not substitute a different pair after a selection
+failure. For a qualified separate store, set `FIGHT_TOOLING_STORE` to its absolute path. `FIGHT_TOOLING_PAIR` selects
+an installed exact pair, for example when restoring a known installation without changing the workstation default.
+New work can use the current compatible default even for an existing checkout. Recording retirement intent binds
+that finish and its retries to the exact provider and CLI pair. Retry with the original arguments; if the pair is
+missing, restore it from its verified kit. Do not edit the recovery record or switch pairs to get past a hold.
+The PHP tooling installation does not register the separate HTTPS supplier. Keep its existing discovery and
+explicit routing, certificate and trust operations.
+
+The required GitHub **Build** job installs Agent OS tooling into a private temporary store on its Linux x86-64
+runner. For preliminary hosted pilot runs, the job uses the temporary `scripts/setup-ci-tooling` adapter. Set the
+repository Actions variable `FIGHT_TOOLING_KIT` to one JSON object with exactly three string fields from the
+approved `johnnickell/fight-agent-os` release:
+
+| Field | Value |
+| --- | --- |
+| `tag` | Exact public immutable release tag |
+| `commit` | Full 40-character commit SHA that the tag resolves to |
+| `manifest_sha256` | SHA-256 of the `VERIFY-SHA256SUMS` file bytes |
+
+The setup step also takes `STARTER_REVISION`, the literal source commit the workflow checks out. It refuses
+missing or mismatched inputs. It verifies the release, archive digests and manifest bytes, then derives the
+runner's exact pair from the verified kit. It installs without setting an active default, compares actual
+discovery to the verified Linux identity and runs the supplier's native smoke check. Its successful outputs are
+`FIGHT_TOOLING_LAUNCHER` (the absolute managed launcher path) and `FIGHT_TOOLING_PAIR` (the exact digest),
+exported through `GITHUB_ENV`. Symfony uses the launcher's containing directory as `FIGHT_TOOLING_STORE`.
+Agent OS owns the stable channel and reusable install action. Before final acceptance, replace the adapter with
+that action at an approved immutable revision and qualify it in this workflow. Once adopted, the three-field
+selection becomes an optional exact-release override; Symfony does not resolve the stable channel or keep an installer.
+
+Verify the logged source revision, runner image/version/architecture, run URL, release and provider/CLI identities,
+canonical gate and Unit artifact on the exact authorized PR head targeting `develop`. A local Linux install
+is not evidence of a hosted run, and a hosted run of the adapter does not qualify the shared action.
 
 ## Planned AccessControl rollout
 
@@ -55,7 +99,11 @@ From the selected isolated checkout prepare dependencies/runtime with:
 Plain `up` returns after readiness. Add `--logs` to follow the selected project's logs only after successful
 startup. Ctrl+C stops following, not the stack. `--logs` cannot be combined with `--build-only` or `--gate-only`.
 `bin/up --worktree PATH --build-only` builds images without starting the stack. This repository's tooling
-service is `api`. Composer/quality commands retain the local project's dependency and coverage policy.
+service is `api`. Composer and application commands that need the service environment still use it. For read-only,
+container-safe PHP commands such as `bin/coverage`, `bin/exec --portable-php` checks the selected system PHP
+first, then an owned running `api`, then a one-off from the pinned build CLI image. The one-off mounts only the
+selected checkout read-only, with no network. If the pinned image is absent, prepare the approved image; do not
+substitute a different tag. A command's own exit is final; the launcher does not replay it in another runtime.
 Main and worktrees have separate images, networks, source mounts and generated output. Before upgrading a running
 three-network stack, use ordinary `down` to retire its old support network while preserving volumes and keys. Then
 use `up` for the two-network stack. Composer retains its explicit root version; Git/planning commands remain on the
@@ -81,6 +129,13 @@ If that cache exists, use the exact legacy runtime path even if no runtime direc
 runtime configuration in the cache. Symfony finish retires qualified runtime state only; the cache remains
 with its owner for separate cleanup. Competing layouts, aliases and misplaced runtime files hold selection.
 Removing the allocation declaration changes only future allocations; it does not move existing state.
+
+Main containers that mount the checkout at `/app` hide `/app/.runs/worktrees` behind an empty, read-only
+mount. The same mask applies to main's portable one-off PHP container. Isolated worktrees still see their own
+source. To adopt this on a running main stack, its owner runs stock `./bin/up` from main with the existing
+project identity and verifies that Compose recreated the relevant containers with the read-only mask. Do not
+restart main as part of worktree cleanup. The mask controls what main can see; it does not change the configured
+host bind. A configured parent bind still holds source retirement even when the visibility check passes.
 
 Coordination, locks, task handoffs and independent reports remain under canonical main's ignored `.runs/`.
 Use project, TASK, run and revision to identify work across sessions; do not put local host paths in PR evidence.
@@ -167,9 +222,12 @@ Do not run overlapping builds and retirement for the same project.
 For an explicitly named project, set its exact `COMPOSE_PROJECT_NAME` when invoking `down --volumes`.
 Successful explicit retirement clears that alternate project's generated locator and config; ordinary down does
 not. The default locator remains until source retirement. Unset `COMPOSE_PROJECT_NAME` before `bin/runtime finish`.
-Finish holds source while an alternate locator, checkout-owned Docker resource, default project image tag, or
-legacy Compose image with an unresolved owner remains. This includes build-only projects with no containers.
-Canonical main must support this runtime identity before that guard
+Finish holds source for an alternate locator or a Docker resource plausibly tied to the checkout. For images,
+that includes selected or alternate project tags/labels, a checkout path in ownership metadata, or an actual
+same-image consumer tied to the checkout (including stopped containers). This includes build-only selected
+projects without containers. These signals can hold source but cannot authorize deletion. An unused image in an
+unrelated namespace does not hold finish just because it has no checkout label. Foreign images are left intact;
+complete mount and storage checks still apply. Canonical main must support this runtime identity before that guard
 can verify the new resources; retain source if the canonical wrapper is still on the old identity. Do not delete
 source with raw Git/rm, force Worktrunk or bypass its hooks.
 
@@ -200,16 +258,17 @@ local ref, published OID and live PR. It checks that the same outcome file survi
 exact remote head, or a verified merged PR, qualifies; check status does not affect cleanup. The remote PR
 branch is never removed.
 
-Finish holds on active consumers, nested independent Git work, path aliases, foreign owners, unsupported entries
-and unknown or foreign mounts. It inspects effective pre/post-remove hooks in both canonical and target contexts.
-Only absent hooks or the exact repository Docker-down hook in `.config/wt.toml` qualify. Finish uses the same
-Docker teardown as `bin/down` before touching source. It checks the exact generated config path before writing
-or removing it, even when only an empty directory remains. Unqualified storage or an unrelated consumer holds
-teardown writes. Before touching generated config or removing source, finish inspects mounts first. It skips process probes for
-containers with disjoint mounts and checks containers that bind a parent directory of the affected path. It holds if an observable reference points into that path, including a
-relative argument from the process working directory or a path through a symlink. It also holds if the required
-references cannot be inspected. Stop the reported consumer before retrying. Unknown or changed hooks still
-hold source after Docker teardown.
+Finish saves the original Git, Docker and tooling identities in private `.runs/handoffs/runtime-retirement/`
+evidence in the canonical checkout before the first shutdown effect. If that write fails, finish does not stop
+Docker. Once recorded, selected Docker teardown does not need a write into generated settings. If settings
+are unwritable or source is held, retain settings, source and Git registration and fix only the reported hold.
+
+Before source or config removal, finish checks complete configured Docker mount and host-reader inventories.
+Active readers, nested Git work, aliases, foreign owners, unknown storage, overlapping paths and unresolved
+running binds can hold removal. An unqualified parent mount also holds removal; the provider does not
+currently qualify a legacy masked-parent mount. The tool never asks a peer to attest to its own mounts.
+Finish inspects effective pre/post-remove hooks in both canonical and target contexts. Only absent hooks or
+the exact repository Docker-down hook qualify. Unknown or changed hooks hold source after Docker teardown.
 
 On macOS and Linux, finish checks the source tree's metadata and makes one native recursive removal of the
 qualified source. Before teardown and before recording a removable start, managed Codex finish checks the linked
@@ -224,9 +283,9 @@ generated config. Verify source, registration, local ref, runtime and config sep
 
 After a hold, inspect the reported path and state. Reconcile only the named problem, then repeat with the same
 original absolute worktree path, OID and PR. If the outcome was rejected, record it at a surviving path before
-retrying. Do not recreate the worktree or retry through a branch name. The
-existing runtime locator retains the original identity until the final config cleanup. Once source removal has
-started, retry requires Docker to still be retired; it will not stop a newly started runtime. Only an admitted
+retrying. Do not recreate the worktree or retry through a branch name. Keep the original locator and surviving
+recovery record; do not reconstruct either. Docker retries admit only the original surviving resources. Once
+source removal is admitted, retry requires Docker to still be retired; it will not stop a newly started runtime. Only an admitted
 managed Codex retry can have missing tracked entries or a missing `.git` pointer. The original index must still
 match publication, and surviving entries must match the published paths, Git modes, and raw file bytes or symlink
 targets. If they differ (including bytes changed by a checkout filter), or Git or the source cannot be verified,
@@ -344,8 +403,9 @@ run or confirm a test. Never alter shared ingress or substitute another checkout
 `etc/local-tooling.json` binds local runtime setup, the gate and artifact paths. Update it whenever
 those contracts change. `scripts/Runtime` owns PHP selection, Compose operations and guarded removal. The native removal policy came
 from Fight Agent OS `scripts/resource_lifecycle` at `cbdf91562b2a5a8afb1c67cb83f24891f52015c5` (2026-11-02).
-The runtime and policy port uses no private checkout; `scripts/local_tooling` keeps the separate Python build
-and ingress callers and the existing fixture compatibility entry. Changes require explicit
+The stock host commands use the installed Agent OS API. Symfony still owns its planning records, archive
+eligibility, application gate and cache rules. The optional `scripts/local_tooling/worktrunk.py` compatibility
+entry is only for existing fixture callers; the stock commands do not use it. Changes require explicit
 comparison and qualification; no private-path dependency, symlink or automatic synchronization is installed.
 Validate these tools directly with native Compose/Worktrunk and normal gates, outside product test suites.
 

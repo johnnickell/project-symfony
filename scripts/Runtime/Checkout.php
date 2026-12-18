@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SymfonyStarter\Runtime;
 
+use Fight\Tooling\CheckoutSelection;
 use FilesystemIterator;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
@@ -19,6 +20,7 @@ final readonly class Checkout
         public ?array $entry,
         private string $runtimeState,
         public bool $enrolled = false,
+        private bool $retiredState = false,
     ) {
     }
 
@@ -72,13 +74,12 @@ final readonly class Checkout
         return new self($this->main, $this->path, $project, $this->entry, $state, true);
     }
 
-    public static function select(string $root, ?string $selector, bool $main = false, bool $removed = false): self
+    public static function select(string $root, ?string $selector, bool $main = false, bool $removed = false, bool $finish = false): self
     {
         $entries = self::registrations($root, deliveryDetails: true);
         $safe = $entries[0]['path'];
-        Native::require($entries[0]['registered_path'] === $safe
-            && Native::run(['git', 'rev-parse', '--show-toplevel'], $safe, capture: true) === $safe
-            && self::gitCommon($safe) === self::gitCommon($root), 'Canonical main does not match the Git common directory');
+        Native::require($entries[0]['registered_path'] === $safe, 'Aliased canonical registration refused');
+        CheckoutSelection::main($root, $safe);
         $selector ??= $main ? null : Native::run(['git', 'rev-parse', '--show-toplevel'], $root, capture: true);
         $entry = $entries[0];
         if ($selector !== null) {
@@ -118,14 +119,28 @@ final readonly class Checkout
                 }
             }
         }
+        $recovery = $finish ? FinishRecovery::read($safe, $path) : null;
+        if ($entry === null && $recovery !== null) {
+            // The enrolled locator may already be unlinked. Never infer another project on recovery.
+            Native::require(in_array($recovery['project'] ?? null, [self::identity($path), self::fightProject($safe, $path)], true),
+                'Unqualified recorded finish project');
+            $project = $recovery['project'];
+        }
         $state = self::locateState($safe, $path, $project);
-        $checkout = new self($safe, $path, $project, $entry, $state);
+        $retiredState = $entry === null && $recovery !== null && $recovery['phase'] !== 'down' && !Native::exists($state);
+        if ($retiredState) {
+            Native::require(in_array($recovery['state'] ?? null, array_map(static fn (string $root): string => $root.'/'.$project,
+                self::runtimeRegistries($safe)), true), 'Unqualified recorded finish settings path');
+            $state = $recovery['state'];
+        }
+        $checkout = new self($safe, $path, $project, $entry, $state, retiredState: $retiredState);
         $record = $checkout->locatorRecord();
         if ($entry === null && $record !== null) {
             $entry = array_intersect_key($record, array_flip(['path', 'branch']));
         }
 
-        return new self($safe, $path, $project, $entry, $state, ($record['enrolled'] ?? false) === true);
+        return new self($safe, $path, $project, $entry, $state,
+            ($record['enrolled'] ?? ($retiredState && $project === self::fightProject($safe, $path))) === true, $retiredState);
     }
 
     private static function locateState(string $main, string $path, string $project): string
@@ -201,10 +216,26 @@ final readonly class Checkout
         return $this->path !== $this->main;
     }
 
+    /** @return list<string> Read-only masks for a container binding this checkout at /app. */
+    public function legacyWorktreeMask(): array
+    {
+        if ($this->isolated()) {
+            return [];
+        }
+        $worktrees = $this->path.'/.runs/worktrees';
+        self::canonicalDirectory($worktrees);
+        // Create the mountpoint as the operator, not as the container user.
+        Native::mkdir($worktrees);
+        self::canonicalDirectory($worktrees);
+
+        return ['/app/.runs/worktrees:ro'];
+    }
+
     public function state(): string
     {
-        Native::require(self::locateState($this->main, $this->path, $this->project) === $this->runtimeState,
-            'Runtime location changed: '.$this->project);
+        $current = self::locateState($this->main, $this->path, $this->project);
+        Native::require($current === $this->runtimeState || ($this->retiredState
+            && !Native::exists($current) && !Native::exists($this->runtimeState)), 'Runtime location changed: '.$this->project);
 
         return $this->runtimeState;
     }
@@ -293,7 +324,9 @@ final readonly class Checkout
         $containers = $docker->guard();
         $docker->ownedImages($containers, $requireImageLabels);
         $locator = $this->locator();
-        Native::require(!isset($this->locatorRecord()['finish']), 'Finish is in progress; resume retirement before preparing this runtime');
+        $recovery = FinishRecovery::read($this->main, $this->path);
+        Native::require(!isset($this->locatorRecord()['finish']) && ($recovery === null || $recovery['phase'] === 'complete'),
+            'Finish is in progress; resume retirement before preparing this runtime');
         foreach (['vendor', 'var', 'client/node_modules', 'public/dist'] as $relative) {
             $base = $this->path.'/'.$relative;
             Native::require(!is_link($base) && Native::canonical($base) === $base && (!file_exists($base) || is_dir($base)),
@@ -344,6 +377,10 @@ final readonly class Checkout
             foreach ($value['volumes'] ?? [] as $mount) {
                 Native::require($mount['type'] !== 'bind' || Native::beneath(Native::canonical($mount['source']), $this->path),
                     'Source configuration references storage outside this checkout');
+                if (!$this->isolated() && $mount['type'] === 'bind' && $mount['target'] === '/app'
+                    && Native::canonical($mount['source']) === $this->path) {
+                    $settings['tmpfs'] = $this->legacyWorktreeMask();
+                }
             }
             if (($config['mount_git'] ?? true) && is_file($this->path.'/.git')) {
                 $common = $this->commonGit();

@@ -29,7 +29,8 @@ symlinks, global setup or runtime enrollment. Use the installed writing-for-agen
 
 For Docker preparation/teardown, isolated worktrees, guarded source removal and build-cache evidence, follow
 [local tooling](docs/engineering/LOCAL_TOOLING.md). Use normal `./bin/build` for fresh planning and qualified
-application reuse; use `--force` for deliberate fresh application execution.
+application reuse; use `--force` for deliberate fresh application execution. Verify the linked guide's Agent OS tooling capabilities before using host wrappers;
+never substitute system PHP or a sibling checkout for managed host tooling.
 
 - [Engineering standards](docs/engineering/STANDARDS.md): ownership, interfaces, PHP, HTTP and meaningful tests.
   For PHP entry-point work and review, follow the [repeatable Symfony PHP checks](docs/engineering/PHP_STANDARDS_CHECKS.md).
