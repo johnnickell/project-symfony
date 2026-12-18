@@ -5,4 +5,4 @@ set -euo pipefail
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$DIR/.."
 
-exec ./bin/exec php scripts/check-coverage.php
+exec ./bin/exec --portable-php scripts/check-coverage.php

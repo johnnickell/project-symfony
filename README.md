@@ -37,10 +37,12 @@ implemented. Read [Architecture](ARCHITECTURE.md), [Foundation](planning/FOUNDAT
 [engineering guidance](docs/engineering/STANDARDS.md). Shared Pi skills use the local
 [project context](docs/engineering/PROJECT_CONTEXT.md), with no copied suite or required Jev enrollment.
 
-Prerequisites: Docker with Compose `up --wait` support, Bash, Git, OpenSSL and curl. The runtime wrappers bootstrap
-an exact, checksum-verified PHP CLI on macOS or Linux (arm64 or x86_64). No system PHP or Python is needed for
-startup, inspection or shutdown. The first invocation downloads the CLI; Composer, Node and application PHP
-still run in containers. Build, planning and the separate `bin/ingress` command still require Python 3.9+. On native Linux, select your non-root `APP_UID` and `APP_GID` as described in
+Prerequisites: Docker with Compose `up --wait` support, Bash, Git, OpenSSL, curl and the verified
+[Agent OS host tooling](docs/engineering/LOCAL_TOOLING.md#agent-os-host-tooling). Install the verified tooling before
+running preparation, build, planning, archive or ingress. These commands need neither system PHP nor Python.
+Planning and archive use local files and Git; they do not need Docker. Application commands still use their
+Symfony runtime. Portable read-only PHP commands can use a compatible system CLI.
+On native Linux, select your non-root `APP_UID` and `APP_GID` as described in
 [Build guidance](docs/engineering/BUILD.md#preparation-and-isolation). `./bin/prepare` starts its own checkout
 and runs `./bin/doctor`; `./bin/prepare --gate-only` prepares PHP and locked Composer dependencies without
 starting the local browser stack. Bare `./bin/up` works only from main; bare `./bin/down` still targets main.
@@ -118,7 +120,7 @@ inspect `./bin/runtime docker compose images` for the running image identity. A 
 image. Do not serve requests using an old container while preparing its replacement. Unavailable pinned bases
 must fail preparation: restore registry access rather than removing the digest, skipping the rebuild or falling
 back to cached floating tags. Composer requires PHP >=8.5.14 and simulates 8.5.14 for dependency resolution;
-that metadata alone is not runtime proof. The [host CLI bootstrap](docs/engineering/LOCAL_TOOLING.md) has its own
+that metadata alone is not runtime proof. The [Agent OS host CLI](docs/engineering/LOCAL_TOOLING.md#agent-os-host-tooling) has its own
 version and checksum pins and does not serve application requests.
 
 `./bin/build` uses the already-running, checkout-owned `api` service; it never builds/pulls images or installs

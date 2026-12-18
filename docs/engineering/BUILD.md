@@ -16,10 +16,10 @@ if [ ! -e .env ]; then cp -n .env.example .env; fi
 ./bin/build                        # Canonical run; no need for the focused pass first
 ```
 
-Prerequisites: Docker Compose supporting `up --wait`, Bash, Python 3.9+ for the host build and planning steps,
-and Git. The runtime wrapper bootstraps [pinned host PHP](LOCAL_TOOLING.md); no system PHP or Composer is required. `./bin/prepare --gate-only` starts only the checkout-owned `api`, waits for its FastCGI ping,
-and installs the Composer lock with dev tools and allowed plugins. Hosted CI uses this preparation before the
-full gate. `./bin/prepare` without the flag starts the [local HTTPS stack](LOCAL_ACCOUNT.md#prepare-the-account-services)
+Prerequisites: Docker Compose supporting `up --wait`, Bash, Git and the verified [Agent OS host tooling](LOCAL_TOOLING.md#agent-os-host-tooling).
+The host steps need neither system PHP, Composer nor Python. `./bin/prepare --gate-only` starts only the
+checkout-owned `api`, waits for its FastCGI ping, and installs the Composer lock with dev tools and allowed plugins.
+Hosted CI must verify its exact installed tooling pair before using the same preparation and gate. `./bin/prepare` without the flag starts the [local HTTPS stack](LOCAL_ACCOUNT.md#prepare-the-account-services)
 and requires the retained UI archive. Neither path runs `composer update` or shares vendor files.
 
 Both run `./bin/doctor`: actual container CLI/FPM PHP 8.5.14, session upload progress Off in both, required extensions,
@@ -80,9 +80,10 @@ worker or browser-facing listener.
 
 ## Canonical phases
 
-The thin `bin/build` resolves the checkout, runs read-only Python planning validation on the host, and checks its local original gate receipt. A qualifying hit reuses application evidence under [local tooling](LOCAL_TOOLING.md); `--force` executes freshly. On a miss it invokes
-`scripts/build.php` through guarded `./bin/exec` in the already-running `api` service. PHP runs these named,
-fail-fast phases with inherited tool output:
+`bin/build` checks the checkout-local lock and runs offline, read-only planning once on the managed host CLI.
+A qualifying original receipt reuses application evidence under [local tooling](LOCAL_TOOLING.md); `--force`
+invalidates it. On a miss the gate invokes `scripts/build.php` through guarded `./bin/exec` in the already-running
+`api` service. PHP runs these named, fail-fast phases with streamed tool output:
 
 1. Prepared runtime and locked dependencies (the same capability inspection used by doctor).
 2. Strict, noninteractive Composer validation, then actual platform requirements.

@@ -23,23 +23,23 @@ passing phases just to report them again.
 ### Read-only formatter probe
 
 From the prepared checkout root, send a copy of the Responder with only the `respond()` opening brace moved
-onto its signature line, then send the original as a control. Python changes only the bytes sent to stdin;
-`--stdin-path` tells PHPCS which file the input represents. Neither command modifies source or creates a fixture.
+onto its signature line, then send the original as a control. The first PHP command changes only the bytes sent
+to stdin; `--stdin-path` tells PHPCS which file they represent. Neither command modifies source.
 
 ```bash
 file=src/Adapter/Http/Response/SessionPageResponse.php
 (
     set -o pipefail
-    python3 - "$file" <<'PY' | ./bin/exec php vendor/bin/phpcs --stdin-path="$file" -
-from pathlib import Path
-import sys
-
-source = Path(sys.argv[1]).read_bytes()
-original = b"public function respond(ResultSet $sessions): JsonResponse\n    {"
-if source.count(original) != 1:
-    sys.exit("Expected one respond() signature and brace; inspect the current source before probing.")
-sys.stdout.buffer.write(source.replace(original, original.split(b"\n")[0] + b" {", 1))
-PY
+    ./bin/exec --portable-php -r '
+        $source = file_get_contents($argv[1]);
+        $signature = "public function respond(ResultSet \$sessions): JsonResponse";
+        $original = $signature."\n    {";
+        if ($source === false || substr_count($source, $original) !== 1) {
+            fwrite(STDERR, "Expected one respond() signature and brace; inspect the source before probing.\n");
+            exit(1);
+        }
+        echo str_replace($original, $signature." {", $source);
+    ' -- "$file" | ./bin/exec php vendor/bin/phpcs --stdin-path="$file" -
 )
 ```
 
