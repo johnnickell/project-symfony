@@ -134,6 +134,7 @@ approved scope.
 | Order | Record | Parent | Status | Blockers / gates | PR |
 | --- | --- | --- | --- | --- | --- |
 | — | [TASK-00036 — Retire the Symfony file backlog at hosted activation](../tasks/00036-TASK.md) | — | needs-info | [TASK-00032 — Allow guarded Symfony finish outside the shared API mount](../tasks/00032-TASK.md); execution authorization missing | — |
+| — | [TASK-00042 — Replace Symfony ingress inventory reads and guard enrolled finish](../tasks/00042-TASK.md) | — | needs-info | [TASK-00040 — Adopt shared PHP tools and verified Docker retirement in Symfony](../tasks/00040-TASK.md); execution authorization missing; unfinished TASK-00040 | — |
 <!-- /planning:info -->
 
 ## Needs Triage

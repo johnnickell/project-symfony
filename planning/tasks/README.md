@@ -48,6 +48,7 @@ Read [CONVENTIONS.md](../CONVENTIONS.md) and the actual TASK before execution.
 | — | [TASK-00034 — Restore a durable Docker Compose name for the main Symfony checkout](00034-TASK.md) | — | done | — | https://github.com/johnnickell/project-symfony/pull/73 |
 | — | [TASK-00036 — Retire the Symfony file backlog at hosted activation](00036-TASK.md) | — | needs-info | [TASK-00032 — Allow guarded Symfony finish outside the shared API mount](00032-TASK.md); execution authorization missing | — |
 | — | [TASK-00037 — Reconcile historical Symfony run evidence](00037-TASK.md) | — | ready-for-agent | [TASK-00035 — Keep Symfony run evidence in its owning workspace](00035-TASK.md); execution authorization missing; unfinished TASK-00035 | — |
+| — | [TASK-00042 — Replace Symfony ingress inventory reads and guard enrolled finish](00042-TASK.md) | — | needs-info | [TASK-00040 — Adopt shared PHP tools and verified Docker retirement in Symfony](00040-TASK.md); execution authorization missing; unfinished TASK-00040 | — |
 | — | [TASK-00043 — Qualify and adopt atomic Super Admin bootstrap in Symfony](00043-TASK.md) | [TICKET-00017 — Preserve account data and first-admin setup with Doctrine ORM](../tickets/00017-TICKET.md) | ready-for-agent | —; execution authorization missing | — |
 <!-- /planning:records -->
 
