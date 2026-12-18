@@ -32,6 +32,12 @@ For Docker preparation/teardown, isolated worktrees, guarded source removal and 
 application reuse; use `--force` for deliberate fresh application execution. Verify the linked guide's Agent OS tooling capabilities before using host wrappers;
 never substitute system PHP or a sibling checkout for managed host tooling.
 
+For ingress changes, follow [TASK-00042](planning/tasks/00042-TASK.md). Fight owns the registry and binding
+selection; Symfony owns checkout identity, runtime, gateway and teardown safeguards. Do not add registry
+parsers or version checks, enroll as a side effect of startup, or switch origins when a required supplier or
+binding cannot be verified. Keep intentional unenrollment and independently safe shutdown working. Qualify
+adoption on disposable v3 infrastructure, not the live registry or shared services.
+
 - [Engineering standards](docs/engineering/STANDARDS.md): ownership, interfaces, PHP, HTTP and meaningful tests.
   For PHP entry-point work and review, follow the [repeatable Symfony PHP checks](docs/engineering/PHP_STANDARDS_CHECKS.md).
 - [Execution](docs/engineering/EXECUTION.md): implementation, repair, verification and committed handoff.
