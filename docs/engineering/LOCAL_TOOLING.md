@@ -8,8 +8,10 @@ guarded source removal. Finish uses `wt hook show --format=json` to qualify effe
 ## Agent OS host tooling
 
 Runtime, ingress, planning, archive and the host part of the build use Agent OS's private PHP, separate from
-system PHP and the `api` service. Use the [Agent OS managed setup](https://github.com/johnnickell/fight-agent-os/blob/develop/docs/engineering/LOCAL_TOOLING.md#shared-php-tooling-api-1)
-with the supplier's verified install kit for your platform. Check the active pair and capabilities with:
+system PHP and the `api` service. To install the workstation launcher, follow the
+[Agent OS managed setup](https://github.com/johnnickell/fight-agent-os/blob/8ef3cbda3ba4a5e2d529721d8dc9594ab10c9957/docs/engineering/LOCAL_TOOLING.md#install-and-select-an-exact-provider)
+using `install-tooling --managed` and the supplier's verified kit for your platform. This guide shows the
+procedure; select the release through Agent OS. Check the active pair and capabilities with:
 
 ```sh
 "$HOME/.fight-php-tooling/fight-tooling" discover active 1 runtime,ingress,retirement,consumer-recheck,configured-mounts,planning,archive,build,build-workflow
