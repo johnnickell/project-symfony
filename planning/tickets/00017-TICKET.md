@@ -31,7 +31,7 @@ Keep package source untouched and the existing account HTTP contract intact. No 
 
 ## Dependencies and verification
 
-Keep the checkout isolation and foundation requirement from [TICKET-00016](00016-TICKET.md). Disposable PostgreSQL qualification can start before the account-store transition. Cutover requires the starter's real account store to use PostgreSQL and the approved transition plan and evidence in [TASK-00043](../tasks/00043-TASK.md). Keep the current operator procedure until both gates pass. Normal build, independent Review and applicable QA remain required.
+Keep the checkout isolation and foundation requirement from [TICKET-00016](00016-TICKET.md). [TASK-00044](../tasks/00044-TASK.md) owns the account-store transition for fresh PostgreSQL installs only. Existing MySQL installations and data remain untouched. [TASK-00043](../tasks/00043-TASK.md) can qualify atomic bootstrap on disposable PostgreSQL before that transition, but the operator procedure stays unchanged until both qualification and transition verification pass. Normal build, independent Review and applicable QA remain required.
 
 ## Implementation TASKs
 
@@ -41,6 +41,7 @@ Keep the checkout isolation and foundation requirement from [TICKET-00016](00016
 | 16 | [TASK-00016 — Move account persistence to Doctrine ORM without weakening writes](../tasks/00016-TASK.md) | [TICKET-00017 — Preserve account data and first-admin setup with Doctrine ORM](00017-TICKET.md) | done | — | https://github.com/johnnickell/project-symfony/pull/58 |
 | 17 | [TASK-00017 — Prove first-admin setup resumes safely after interruption](../tasks/00017-TASK.md) | [TICKET-00017 — Preserve account data and first-admin setup with Doctrine ORM](00017-TICKET.md) | wontfix | [TASK-00016 — Move account persistence to Doctrine ORM without weakening writes](../tasks/00016-TASK.md) | — |
 | — | [TASK-00043 — Qualify and adopt atomic Super Admin bootstrap in Symfony](../tasks/00043-TASK.md) | [TICKET-00017 — Preserve account data and first-admin setup with Doctrine ORM](00017-TICKET.md) | ready-for-agent | —; execution authorization missing | — |
+| — | [TASK-00044 — Move fresh Symfony account installs to PostgreSQL](../tasks/00044-TASK.md) | [TICKET-00017 — Preserve account data and first-admin setup with Doctrine ORM](00017-TICKET.md) | ready-for-agent | [TASK-00016 — Move account persistence to Doctrine ORM without weakening writes](../tasks/00016-TASK.md); execution authorization missing | — |
 <!-- /planning:children -->
 
 ## Progress and closeout
