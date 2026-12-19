@@ -4,7 +4,7 @@ set -Eeuo pipefail
 shopt -s inherit_errexit
 umask 077
 
-base=370e9393a214b7e514ab9db5f77f4587c2ddcffb
+base=21d17b1eb665d076f59c8d6ed4e7c7fdadf1154b
 supplier_oid=10ede6027cb8bc6f8816d93cf6d2260b0e846b46
 kit_pair=372fa65551101730e98f1c11ec1f09d3b1d80a628029cffe8363cb62e3df3169
 provider_sha=2fc1af216a2a715b5c6152ff02faf74a0835630d456fdd970194269ad124b65a
@@ -33,7 +33,7 @@ jq -e --arg oid "$SUBJECT" '.action == "synchronize" and .number == 95 and .pull
   and .pull_request.head.repo.full_name == "johnnickell/project-symfony"
   and .pull_request.head.ref == "feature/task-00040-shared-php-tooling" and .pull_request.head.sha == $oid' "$GITHUB_EVENT_PATH" >/dev/null
 [[ $(git rev-parse HEAD) == "$SUBJECT" && $(git show -s --format=%P HEAD) == "$base" && -z $(git status --porcelain) ]] || hold 'expected clean literal head with the single authorized parent'
-[[ $(git diff --name-only "$base" "$SUBJECT") == $'.github/fixtures/task-00040-hosted-ingress.sh\n.github/workflows/task-00040-hosted-ingress.yml' ]] || hold 'qualification commit contains unrelated paths'
+[[ $(git diff --name-status --no-renames "$base" "$SUBJECT") == $'M\t.github/fixtures/task-00040-hosted-ingress.sh' ]] || hold 'expected only the approved fixture script modification'
 
 if [[ $1 == preflight ]]; then
     require_kit <<< "${KIT:-}" || hold 'FIGHT_TOOLING_KIT must be the verified exact pilot override'
@@ -374,15 +374,26 @@ start() {
     grep -Fx "Compose ready: ${compose[$n]} at https://${host[$n]}" "$log"
     [[ $(< "$tree/var/account/verified-origin") == "https://${host[$n]}" ]]
 }
-seed() {
+redis_key() { printf 'symfony-pr95:%s:%s' "$SUBJECT" "${host[$1]}"; }
+redis_fixture() {
     local n=$1 tree=${path[$1]}
+    shift
+    app "$tree" ./bin/runtime docker compose exec -T redis sh -ec '
+        REDISCLI_AUTH=$(cat /run/secrets/redis_password)
+        export REDISCLI_AUTH
+        exec redis-cli --raw -e "$@"
+    ' sh "$@" 2> "$p/$n-redis-error"
+}
+seed() {
+    local n=$1 tree=${path[$1]} result
     # A synthetic static payload in the existing served output directory, not a source change.
     printf 'symfony-pr95-%s-%s\n' "$n" "$SUBJECT" > "$p/$n-witness"
     install -m 644 "$p/$n-witness" "$tree/public/dist/hosted-fixture.txt"
-    (umask 077; printf 'pr95-%s@example.invalid\n' "$n" > "$tree/var/account/first-admin")
-    app "$tree" ./bin/console --env=local app:account:bootstrap --confirm --no-interaction > "$p/$n-bootstrap" 2>&1 || hold 'synthetic first-admin reservation failed; no delivery or retry'
-    [[ $(< "$tree/var/account/first-admin") == "pr95-$n@example.invalid" ]]
-    rm -- "$tree/var/account/first-admin"
+    # On the same connection, require the new write to be fsynced to the local AOF.
+    result=$(printf 'SET %s %s NX\nWAITAOF 1 0 5000\n' "$(redis_key "$n")" "$(< "$p/$n-witness")" | redis_fixture "$n") ||
+        hold "$n Redis seed or AOF sync command failed; private output withheld"
+    [[ $result == $'OK\n1\n0' ]] || hold "$n Redis did not confirm a fresh key and local AOF sync"
+    printf '%s synthetic Redis write acknowledged by local AOF\n' "$n"
 }
 probe() {
     local n=$1 h=${host[$1]} origin=https://${host[$1]}
@@ -400,18 +411,16 @@ snapshot() {
     ids=$(docker ps -aq --filter "label=com.docker.compose.project=$project_id")
     [[ -n $ids ]]
     # Docker-generated hexadecimal identifiers only; do not log inspect bodies.
-    xargs docker inspect <<< "$ids" | jq -ceS --arg t "$tree" '
+    xargs docker inspect <<< "$ids" | jq -ceS --arg t "$tree" --arg v "${project_id}_redis-data" '
       select(all(.[]; .Config.Labels["io.fight.checkout"] == $t and .State.Running and
         (if .Config.Labels["com.docker.compose.service"] == "server" then .State.Health == null else .State.Health.Status == "healthy" end)))
+      | select([.[] | select(.Config.Labels["com.docker.compose.service"] == "redis")
+        | .Mounts[] | select(.Type == "volume" and .Destination == "/data") | .Name] == [$v])
       | map({id:.Id, service:.Config.Labels["com.docker.compose.service"], image:.Image, since:.State.StartedAt,
              volume:[.Mounts[] | select(.Type == "volume") | .Name]}) | sort_by(.service)
       | select(map(.service) == ["api","database","https","mercure","redis","server"])' > "$dest.services"
-    app "$tree" ./bin/runtime docker compose exec -T database sh -ec '
-        MYSQL_PWD=$(cat "$MYSQL_PASSWORD_FILE") mysql --protocol=TCP --host=127.0.0.1 \
-            --user="$MYSQL_USER" --database="$MYSQL_DATABASE" --batch --skip-column-names \
-            --execute="SELECT @@server_uuid, email, user_id, completed FROM account_first_admin WHERE id=1"
-    ' > "$dest.db" 2> "$p/db-error"
-    grep -Eq "^[a-f0-9-]{36}[[:space:]]pr95-$n@example\.invalid[[:space:]][a-f0-9-]{36}[[:space:]]1$" "$dest.db"
+    redis_fixture "$n" GET "$(redis_key "$n")" > "$dest.redis" || hold "$n Redis witness read failed; private output withheld"
+    cmp -s "$dest.redis" "$p/$n-witness" || hold "$n Redis witness is missing or changed"
 }
 reject_tls() {
     local who=$1 status=0 code
@@ -446,6 +455,9 @@ for n in selected peer; do
     probe "$n"
     snapshot "$n" "$p/$n-before"
 done
+[[ $(redis_fixture selected EXISTS "$(redis_key peer)") == 0 ]] || hold 'selected Redis did not confirm the peer key is absent'
+[[ $(redis_fixture peer EXISTS "$(redis_key selected)") == 0 ]] || hold 'peer Redis did not confirm the selected key is absent'
+printf 'Each checkout-owned Redis held only its own synthetic witness\n'
 [[ $(sha256sum < "$stats") == "$registry_sha" ]]
 
 phase='TLS and mismatched binding refusals without fallback'
@@ -472,20 +484,24 @@ lookup "$selected" | cmp -s - "$p/selected-binding"
 probe peer
 snapshot peer "$p/peer-after-down"
 cmp -s "$p/peer-before.services" "$p/peer-after-down.services"
-cmp -s "$p/peer-before.db" "$p/peer-after-down.db"
+cmp -s "$p/peer-before.redis" "$p/peer-after-down.redis"
 [[ $(sha256sum < "$stats") == "$registry_sha" && $(sha256sum < "$leaf") == "$leaf_digest" ]]
 
-phase='stock restart with same binding, pair and durable database'
+phase='stock restart with same binding, pair and durable Redis witness'
 start selected
 # Startup rebuilds dist. Reinstall the same synthetic probe output if it was cleared.
 install -m 644 "$p/selected-witness" "$selected/public/dist/hosted-fixture.txt"
 probe selected
 snapshot selected "$p/selected-restarted"
-cmp -s "$p/selected-before.db" "$p/selected-restarted.db"
+cmp -s "$p/selected-before.redis" "$p/selected-restarted.redis"
 cmp -s <(jq -c 'map({service,volume})' "$p/selected-before.services") \
     <(jq -c 'map({service,volume})' "$p/selected-restarted.services")
+probe peer
+snapshot peer "$p/peer-after-restart"
+cmp -s "$p/peer-before.services" "$p/peer-after-restart.services"
+cmp -s "$p/peer-before.redis" "$p/peer-after-restart.redis"
 [[ $(sha256sum < "$stats") == "$registry_sha" ]]
-printf 'Exact stock restart recovered serving and original database UUID, synthetic admin row and binding; not an interrupted retirement test\n'
+printf 'Exact stock restart recovered HTTPS and synthetic Redis data on the original volume and binding; peer unchanged; not an interrupted retirement test\n'
 
 retire_binding() {
     local n=$1 tree=${path[$1]} plan saved
@@ -530,7 +546,7 @@ printf 'Selected checkout finished: source, registration, runtime, config and ow
 probe peer
 snapshot peer "$p/peer-after-finish"
 cmp -s "$p/peer-before.services" "$p/peer-after-finish.services"
-cmp -s "$p/peer-before.db" "$p/peer-after-finish.db"
+cmp -s "$p/peer-before.redis" "$p/peer-after-finish.redis"
 [[ $(sha256sum < "$leaf") == "$leaf_digest" ]]
 printf 'Peer binding, healthy container IDs/start times, volume identities and durable synthetic data unchanged\n'
 
