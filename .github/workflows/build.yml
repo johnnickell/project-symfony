@@ -24,16 +24,26 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - name: Install and verify Agent OS host tooling
-        shell: bash
-        env:
-          FIGHT_TOOLING_KIT: ${{ vars.FIGHT_TOOLING_KIT }}
-          STARTER_REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
-        run: bash scripts/setup-ci-tooling
+        id: tooling
+        uses: johnnickell/fight-agent-os/.github/actions/setup-fight-tooling@1ac1171a617b5685f516752f91184d9f4c890813
+        with:
+          github-token: ${{ github.token }}
+          subject: ${{ github.event.pull_request.head.sha || github.sha }}
+          kit: ${{ vars.FIGHT_TOOLING_KIT }}
+          api: '1'
+          capabilities: planning,archive,build,build-workflow,runtime,runtime-workflow,ingress,ingress-workflow,retirement,consumer-recheck,configured-mounts,protected-files
       - name: Prepare checkout
+        env:
+          TOOLING_LAUNCHER: ${{ steps.tooling.outputs.launcher }}
+          TOOLING_PAIR: ${{ steps.tooling.outputs.pair }}
         run: |
-          : "${FIGHT_TOOLING_LAUNCHER:?Verified launcher missing}" "${FIGHT_TOOLING_PAIR:?Verified pair missing}"
-          test -x "$FIGHT_TOOLING_LAUNCHER"
-          export FIGHT_TOOLING_STORE="${FIGHT_TOOLING_LAUNCHER%/fight-tooling}"
+          : "${TOOLING_LAUNCHER:?Verified launcher missing}" "${TOOLING_PAIR:?Verified pair missing}"
+          test "$TOOLING_LAUNCHER:$TOOLING_PAIR" = "$FIGHT_TOOLING_LAUNCHER:$FIGHT_TOOLING_PAIR"
+          test -x "$TOOLING_LAUNCHER"
+          test "$RUNNER_ENVIRONMENT:$RUNNER_ARCH:$(uname -s):$(uname -m)" = github-hosted:X64:Linux:x86_64
+          export FIGHT_TOOLING_STORE="${TOOLING_LAUNCHER%/fight-tooling}"
+          echo 'Native Symfony checkout selection smoke:'
+          ./bin/runtime selection
           export APP_UID="$(id -u)" APP_GID="$(id -g)"
           printf 'APP_UID=%s\nAPP_GID=%s\nFIGHT_TOOLING_STORE=%s\n' "$APP_UID" "$APP_GID" "$FIGHT_TOOLING_STORE" >> "$GITHUB_ENV"
           id
@@ -43,6 +53,7 @@ jobs:
       - name: Canonical gate
         run: |
           : "${FIGHT_TOOLING_STORE:?Verified store missing}" "${FIGHT_TOOLING_PAIR:?Verified pair missing}"
+          echo 'Verification lane: full (planning and application checks; no planning-only selection)'
           ./bin/build
       - uses: actions/upload-artifact@v4
         if: success()
