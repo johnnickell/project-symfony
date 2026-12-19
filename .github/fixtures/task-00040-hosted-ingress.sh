@@ -4,7 +4,7 @@ set -Eeuo pipefail
 shopt -s inherit_errexit
 umask 077
 
-base=21d17b1eb665d076f59c8d6ed4e7c7fdadf1154b
+base=d9ea936bd1d6d6835ec8651741142309945bcf54
 supplier_oid=10ede6027cb8bc6f8816d93cf6d2260b0e846b46
 kit_pair=372fa65551101730e98f1c11ec1f09d3b1d80a628029cffe8363cb62e3df3169
 provider_sha=2fc1af216a2a715b5c6152ff02faf74a0835630d456fdd970194269ad124b65a
@@ -375,25 +375,75 @@ start() {
     [[ $(< "$tree/var/account/verified-origin") == "https://${host[$n]}" ]]
 }
 redis_key() { printf 'symfony-pr95:%s:%s' "$SUBJECT" "${host[$1]}"; }
+redis_id() {
+    local n=$1 tree=${path[$1]} project_id=${compose[$1]} volume=${compose[$1]}_redis-data id
+    [[ $(docker info --format '{{.ID}}' 2> "$p/$n-redis-admission-error") == "$engine" ]] || hold 'fixture Docker server changed'
+    lookup "$tree" 2> "$p/$n-redis-admission-error" | cmp -s - "$p/$n-binding" || hold "$n Redis binding changed or is unreadable"
+    id=$(docker ps -aq --no-trunc --filter "label=com.docker.compose.project=$project_id" \
+        --filter 'label=com.docker.compose.service=redis' 2> "$p/$n-redis-admission-error") || hold "$n Redis inventory failed"
+    [[ $id =~ ^[a-f0-9]{64}$ ]] || hold "$n expected exactly one Redis container, including stopped containers"
+    docker inspect --type container "$id" 2> "$p/$n-redis-admission-error" | jq -e \
+        --arg id "$id" --arg t "$tree" --arg c "$project_id" --arg v "$volume" '
+        length == 1 and (.[0] | .Id == $id and .State.Running and .State.Health.Status == "healthy"
+          and .Config.Labels["io.fight.checkout"] == $t and .Config.Labels["com.docker.compose.project"] == $c
+          and .Config.Labels["com.docker.compose.service"] == "redis"
+          and ([.Mounts[] | select(.Destination == "/data") | [.Type,.Name,.RW]] == [["volume",$v,true]]))
+    ' >/dev/null || hold "$n Redis container failed ID, ownership, health or data mount admission"
+    docker volume inspect "$volume" 2> "$p/$n-redis-admission-error" | jq -ceS \
+        --arg t "$tree" --arg c "$project_id" --arg v "$volume" '
+        select(length == 1) | .[0] | select(.Name == $v and .Driver == "local" and .Scope == "local"
+          and (.Options // {}) == {} and .Labels["io.fight.checkout"] == $t
+          and .Labels["com.docker.compose.project"] == $c and .Labels["com.docker.compose.volume"] == "redis-data"
+          and (.CreatedAt | type == "string" and length > 0)) | {Name,CreatedAt,Mountpoint}
+    ' > "$p/$n-volume-current" || hold "$n Redis volume failed local ownership admission"
+    if [[ -e $p/$n-volume-original ]]; then
+        cmp -s "$p/$n-volume-original" "$p/$n-volume-current" || hold "$n original Redis volume identity changed"
+    else
+        cp "$p/$n-volume-current" "$p/$n-volume-original" || hold "$n could not retain original Redis volume identity"
+    fi
+    printf '%s\n' "$id"
+}
 redis_fixture() {
-    local n=$1 tree=${path[$1]}
-    shift
-    app "$tree" ./bin/runtime docker compose exec -T redis sh -ec '
-        REDISCLI_AUTH=$(cat /run/secrets/redis_password)
+    local n=$1 verb=$2 id status=0
+    shift 2
+    id=$(redis_id "$n") || exit 1
+    docker exec "$id" sh -ec '
+        REDISCLI_AUTH=$(cat /run/secrets/redis_password) && test -n "$REDISCLI_AUTH" || exit 40
         export REDISCLI_AUTH
-        exec redis-cli --raw -e "$@"
-    ' sh "$@" 2> "$p/$n-redis-error"
+        exec redis-cli --raw "$@"
+    ' sh "$verb" "$@" 2> "$p/$n-redis-error" || status=$?
+    case $status in
+        0) ;;
+        40) hold "$n Redis $verb could not load its mounted secret";;
+        *) hold "$n Redis $verb command failed (exit $status); private output withheld";;
+    esac
+}
+read_witness() {
+    local n=$1 dest=$2
+    redis_fixture "$n" GET "$(redis_key "$n")" > "$dest"
+    cmp -s "$dest" "$p/$n-witness" || hold "$n Redis GET did not return the exact witness"
 }
 seed() {
-    local n=$1 tree=${path[$1]} result
-    # A synthetic static payload in the existing served output directory, not a source change.
-    printf 'symfony-pr95-%s-%s\n' "$n" "$SUBJECT" > "$p/$n-witness"
-    install -m 644 "$p/$n-witness" "$tree/public/dist/hosted-fixture.txt"
-    # On the same connection, require the new write to be fsynced to the local AOF.
-    result=$(printf 'SET %s %s NX\nWAITAOF 1 0 5000\n' "$(redis_key "$n")" "$(< "$p/$n-witness")" | redis_fixture "$n") ||
-        hold "$n Redis seed or AOF sync command failed; private output withheld"
-    [[ $result == $'OK\n1\n0' ]] || hold "$n Redis did not confirm a fresh key and local AOF sync"
-    printf '%s synthetic Redis write acknowledged by local AOF\n' "$n"
+    local n=$1 id result status=0
+    result=$(redis_fixture "$n" SET "$(redis_key "$n")" "$(< "$p/$n-witness")" NX)
+    [[ $result == OK ]] || hold "$n Redis SET NX did not acknowledge a fresh key"
+    printf '%s Redis SET NX acknowledged\n' "$n"
+    read_witness "$n" "$p/$n-seed-readback"
+    printf '%s Redis GET matched the synthetic witness\n' "$n"
+    id=$(redis_id "$n")
+    docker exec "$id" sh -ec '
+        cd /data/appendonlydir || exit 41
+        set -- "$(printf "%s\r" "$1")" ./*.incr.aof
+        test -f "$2" || exit 42
+        grep -aFx -- "$@"
+    ' sh "$(< "$p/$n-witness")" > "$p/$n-aof-match" 2> "$p/$n-aof-error" || status=$?
+    case $status in
+        0) ;;
+        1) hold "$n Redis incremental AOF did not contain the exact synthetic bytes";;
+        41|42) hold "$n Redis incremental AOF directory or file is unavailable (exit $status)";;
+        *) hold "$n Redis incremental AOF probe failed (exit $status); private output withheld";;
+    esac
+    printf '%s Redis incremental AOF contains the exact synthetic witness\n' "$n"
 }
 probe() {
     local n=$1 h=${host[$1]} origin=https://${host[$1]}
@@ -406,21 +456,19 @@ probe() {
     printf '%s exact default-trust HTTPS, CSRF and payload OK\n' "$n"
 }
 snapshot() {
-    local n=$1 dest=$2 ids tree=${path[$1]} project_id=${compose[$1]}
-    lookup "$tree" | cmp -s - "$p/$n-binding"
-    ids=$(docker ps -aq --filter "label=com.docker.compose.project=$project_id")
+    local n=$1 dest=$2 ids redis tree=${path[$1]} project_id=${compose[$1]}
+    redis=$(redis_id "$n")
+    ids=$(docker ps -aq --no-trunc --filter "label=com.docker.compose.project=$project_id")
     [[ -n $ids ]]
     # Docker-generated hexadecimal identifiers only; do not log inspect bodies.
-    xargs docker inspect <<< "$ids" | jq -ceS --arg t "$tree" --arg v "${project_id}_redis-data" '
-      select(all(.[]; .Config.Labels["io.fight.checkout"] == $t and .State.Running and
+    xargs docker inspect --type container <<< "$ids" | jq -ceS --arg t "$tree" --arg c "$project_id" --arg redis "$redis" '
+      select(all(.[]; .Config.Labels["io.fight.checkout"] == $t and .Config.Labels["com.docker.compose.project"] == $c and .State.Running and
         (if .Config.Labels["com.docker.compose.service"] == "server" then .State.Health == null else .State.Health.Status == "healthy" end)))
-      | select([.[] | select(.Config.Labels["com.docker.compose.service"] == "redis")
-        | .Mounts[] | select(.Type == "volume" and .Destination == "/data") | .Name] == [$v])
+      | select([.[] | select(.Config.Labels["com.docker.compose.service"] == "redis") | .Id] == [$redis])
       | map({id:.Id, service:.Config.Labels["com.docker.compose.service"], image:.Image, since:.State.StartedAt,
              volume:[.Mounts[] | select(.Type == "volume") | .Name]}) | sort_by(.service)
       | select(map(.service) == ["api","database","https","mercure","redis","server"])' > "$dest.services"
-    redis_fixture "$n" GET "$(redis_key "$n")" > "$dest.redis" || hold "$n Redis witness read failed; private output withheld"
-    cmp -s "$dest.redis" "$p/$n-witness" || hold "$n Redis witness is missing or changed"
+    read_witness "$n" "$dest.redis"
 }
 reject_tls() {
     local who=$1 status=0 code
@@ -451,13 +499,11 @@ registry_sha=$(sha256sum < "$stats")
 for n in selected peer; do
     lookup "${path[$n]}" | cmp -s - "$p/$n-binding"
     start "$n"
-    seed "$n"
+    # Exercise live HTTPS before the independent Redis witness.
+    printf 'symfony-pr95-%s-%s\n' "$n" "$SUBJECT" > "$p/$n-witness"
+    install -m 644 "$p/$n-witness" "${path[$n]}/public/dist/hosted-fixture.txt"
     probe "$n"
-    snapshot "$n" "$p/$n-before"
 done
-[[ $(redis_fixture selected EXISTS "$(redis_key peer)") == 0 ]] || hold 'selected Redis did not confirm the peer key is absent'
-[[ $(redis_fixture peer EXISTS "$(redis_key selected)") == 0 ]] || hold 'peer Redis did not confirm the selected key is absent'
-printf 'Each checkout-owned Redis held only its own synthetic witness\n'
 [[ $(sha256sum < "$stats") == "$registry_sha" ]]
 
 phase='TLS and mismatched binding refusals without fallback'
@@ -475,6 +521,19 @@ if "$ld" lookup --project-root "$project" --worktree "$selected" --expect-regist
 fi
 [[ $(sha256sum < "$stats") == "$registry_sha" ]]
 printf 'Verified TLS with mismatched HTTP authority: HTTP 421; wrong TASK and wrong registry refused without changing enrollment\n'
+
+for n in selected peer; do
+    phase="$n checkout-owned Redis witness"
+    seed "$n"
+    snapshot "$n" "$p/$n-before"
+done
+phase='separate Redis data and unchanged enrollment'
+result=$(redis_fixture selected EXISTS "$(redis_key peer)")
+[[ $result == 0 ]] || hold 'selected Redis did not confirm the peer key is absent'
+result=$(redis_fixture peer EXISTS "$(redis_key selected)")
+[[ $result == 0 ]] || hold 'peer Redis did not confirm the selected key is absent'
+printf 'Each checkout-owned Redis held only its own synthetic witness\n'
+[[ $(sha256sum < "$stats") == "$registry_sha" ]]
 
 phase='stock scoped down, route withdrawal and peer preservation'
 app "$selected" ./bin/down --worktree "$selected" > "$p/selected-down" 2>&1 || hold 'selected stock down refused'
