@@ -17,7 +17,10 @@ procedure; select the release through Agent OS. Check the active pair and capabi
 "$HOME/.fight-php-tooling/fight-tooling" discover active 1 runtime,ingress,retirement,consumer-recheck,configured-mounts,planning,archive,build,build-workflow
 ```
 
-This check neither starts Docker nor sets up an ingress route. Update or roll back the workstation default through
+This check neither starts Docker nor sets up an ingress route. For automatic build selection also check
+`fight-tooling discover active 1 verification-selection` using that same launcher. If the installed pair lacks it,
+`./bin/build` reports the missing capability and selects full checks. Use a verified capable Agent OS pair to
+restore shared selection; other operations keep their own requirements. Update or roll back the workstation default through
 Agent OS. A local invocation selects one pair before dispatch; do not substitute a different pair after a selection
 failure. For a qualified separate store, set `FIGHT_TOOLING_STORE` to its absolute path. `FIGHT_TOOLING_PAIR` selects
 an installed exact pair, for example when restoring a known installation without changing the workstation default.
@@ -43,7 +46,9 @@ The action verifies that the checkout matches the literal source commit, authent
 and verifies the manifest bytes and required assets. It derives the exact Linux pair from the kit, installs it
 without setting an active default and compares live discovery with the release identity. Symfony uses the
 verified launcher's directory as `FIGHT_TOOLING_STORE` and runs `./bin/runtime selection` as a native smoke
-check before starting the app service. The built-in contents-read token is used only for supplier API lookups.
+check before the [canonical gate selects a lane](BUILD.md#choose-the-verification-lane). Do not request the optional
+selector from the installer as a prerequisite for all operations: the older pilot still supports full verification.
+The built-in contents-read token is used only for supplier API lookups.
 
 For the pilot, verify the logged source revision, runner image/version/architecture, run URL, release, pair,
 provider and PHP CLI identities, native smoke, canonical gate and Unit artifact on the exact authorized PR head
@@ -85,7 +90,8 @@ after a binding is removed. Set `HTTPS_PORT` explicitly for simultaneous unenrol
 loopback port with `./bin/runtime docker compose ps`. See [local account setup](LOCAL_ACCOUNT.md) for pinned
 dependencies, migration, private services and explicit trust. Startup never imports data, DNS or trust from main.
 
-From the selected isolated checkout prepare dependencies/runtime with:
+For planning-only work start with `./bin/build` before any application setup. When full application
+verification is needed, use the selected isolated checkout to prepare its dependencies and runtime:
 
 ```sh
 ./bin/prepare --gate-only
@@ -179,15 +185,16 @@ retry `down` or the original command. Gate-only preparation builds only `api`, s
 upgrade for both tags. An unlabeled tag without a matching container, including a legacy build-only tag, is
 still unresolved: retain it and inspect its provenance. A matching project name or locator is not proof.
 
-A normal `bin/build` first runs offline planning validation freshly. The checkout-local `var/build.json` points
+A normal `bin/build` runs offline planning validation freshly. A proved planning-only result checks whitespace
+without creating an application lock, writing a receipt or changing the application cache. In the full lane,
+the checkout-local `var/build.json` points
 to the original successful full-gate receipt and log under ignored `.runs/build/`. Reuse requires identical
 source, installed dependencies/lockfile, governing instructions and generated artifacts, plus unchanged
 original evidence. Database contents/schema/identity, containers, runtime tools and inherited environment
 values are not fingerprinted or queried for cache reuse. Docker inspect mount entries are
 ordered by their unique container destination before hashing; their full contents remain covered, as do
-container IDs, start times, images and configuration. Equivalent map enumeration order is not runtime drift. Ordinary planning record Markdown is
-excluded from application inputs; planning conventions, agent instructions, ADRs, templates and executable
-planning inputs remain covered. Symlink targets and bytes/modes are covered. Missing, changed or unreadable
+container IDs, start times, images and configuration. Equivalent map enumeration order is not runtime drift. Known planning records and generated Markdown views are excluded from application inputs; planning conventions,
+agent instructions, ADRs, templates and executable planning inputs remain covered. Symlink targets and bytes/modes are covered. Missing, changed or unreadable
 evidence cannot qualify a hit. Concurrent builds refuse the same checkout's lock.
 
 A cache hit skips build preparation, including dependency installation/update and image builds.

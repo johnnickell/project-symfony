@@ -23,6 +23,7 @@ jobs:
           # Verify the literal source head, not only GitHub's synthetic PR merge.
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
+          fetch-depth: 0
       - name: Install and verify Agent OS host tooling
         id: tooling
         uses: johnnickell/fight-agent-os/.github/actions/setup-fight-tooling@1ac1171a617b5685f516752f91184d9f4c890813
@@ -32,7 +33,7 @@ jobs:
           kit: ${{ vars.FIGHT_TOOLING_KIT }}
           api: '1'
           capabilities: planning,archive,build,build-workflow,runtime,runtime-workflow,ingress,ingress-workflow,retirement,consumer-recheck,configured-mounts,protected-files
-      - name: Prepare checkout
+      - name: Verify host tooling and checkout
         env:
           TOOLING_LAUNCHER: ${{ steps.tooling.outputs.launcher }}
           TOOLING_PAIR: ${{ steps.tooling.outputs.pair }}
@@ -48,15 +49,13 @@ jobs:
           printf 'APP_UID=%s\nAPP_GID=%s\nFIGHT_TOOLING_STORE=%s\n' "$APP_UID" "$APP_GID" "$FIGHT_TOOLING_STORE" >> "$GITHUB_ENV"
           id
           stat -c '%u:%g %a %n' .
-          cp -n .env.example .env
-          ./bin/prepare --gate-only
       - name: Canonical gate
+        id: gate
         run: |
           : "${FIGHT_TOOLING_STORE:?Verified store missing}" "${FIGHT_TOOLING_PAIR:?Verified pair missing}"
-          echo 'Verification lane: full (planning and application checks; no planning-only selection)'
-          ./bin/build
+          ./bin/build --ci
       - uses: actions/upload-artifact@v4
-        if: success()
+        if: success() && steps.gate.outputs.lane != 'planning'
         with:
           name: unit-coverage
           path: var/reports/coverage/unit/clover.xml

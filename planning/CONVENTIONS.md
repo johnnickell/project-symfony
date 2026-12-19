@@ -228,7 +228,9 @@ Historical generated tables inside archived records are frozen evidence; archive
 ```
 
 Write mode validates records and local Markdown links before refreshing marked sections. Read-only mode rejects
-stale views and must not rewrite files. `./bin/build` continues to use read-only validation. Repeated generation
+stale views and must not rewrite files. The [build gate](../docs/engineering/BUILD.md#choose-the-verification-lane)
+uses read-only validation. A proved planning-only comparison adds whitespace checks but needs no Docker or
+application preparation. Mixed or unverified comparisons select the full lane. Repeated generation
 must be unchanged. Missing/duplicate markers fail rather than replacing authored sections. Verify tooling directly
 on the real portfolio; do not add tooling tests, invalid fixtures, or PHPUnit tests of planning documents.
 
@@ -277,4 +279,5 @@ Before a commit or PR:
 3. Recalculate the human decision, active work, and eligible frontier. Retain completed dependency edges.
 4. Refresh generated views; update affected authored Wayfinder continuity without inventing new decisions.
 5. Run `./bin/planning-check --write`, `./bin/planning-check`, `git diff --check`, and the canonical `./bin/build`.
+   Prepare the application only if full verification requires it; record the actual lane and checks.
 6. Inspect and commit only owned changes; publication and merge require separate authority.

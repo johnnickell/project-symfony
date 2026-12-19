@@ -1,4 +1,5 @@
 #!/usr/bin/env sh
 set -eu
 cd "$(dirname "$0")/.."
+# The gate checks optional verification-selection on this same pair before application work.
 exec sh scripts/host-tooling planning,build,build-workflow scripts/build-gate.php "$@"

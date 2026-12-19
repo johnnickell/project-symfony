@@ -28,8 +28,8 @@ references; the invocation checkout remains the target. Keep installed skills wi
 symlinks, global setup or runtime enrollment. Use the installed writing-for-agents skill for instruction changes.
 
 For Docker preparation/teardown, isolated worktrees, guarded source removal and build-cache evidence, follow
-[local tooling](docs/engineering/LOCAL_TOOLING.md). Use normal `./bin/build` for fresh planning and qualified
-application reuse; use `--force` for deliberate fresh application execution. Verify the linked guide's Agent OS tooling capabilities before using host wrappers;
+[local tooling](docs/engineering/LOCAL_TOOLING.md). Use [canonical build selection](docs/engineering/BUILD.md#choose-the-verification-lane)
+to prepare only the applicable checks. `./bin/build --force` deliberately runs fresh application verification. Verify the linked guide's Agent OS tooling capabilities before using host wrappers;
 never substitute system PHP or a sibling checkout for managed host tooling.
 
 - [Engineering standards](docs/engineering/STANDARDS.md): ownership, interfaces, PHP, HTTP and meaningful tests.
@@ -82,6 +82,8 @@ and validators remain authoritative until a separately approved and verified sto
 Use repository-owned `./bin/build`, `./bin/phpunit`, `./bin/up`, `./bin/down`, `./bin/composer`, `./bin/console`,
 `./bin/planning-check`, and `./bin/exec`. `./bin/build` is the single noninteractive local/hosted gate; it is not the
 shared `/skill:build` coordinator, whose explicit invocation has broader work/review/QA/publication authority.
+A proved planning-only comparison needs no application setup. Mixed or unverified inputs select the full lane;
+report the actual lane and distinguish skipped or reused checks from checks that ran.
 
 For a long noninteractive build, use fresh task/run-specific names and paths:
 

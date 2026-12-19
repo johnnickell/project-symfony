@@ -29,7 +29,9 @@ worktree, replace `./bin/prepare` above with `./bin/up --worktree "$PWD" --task 
 TASK ID), then run `./bin/doctor`. Start the enrolled runtime before gate-only preparation in a fresh worktree;
 startup will not rename or migrate an older project. The default loopback port is `18083`; choose a different
 `HTTPS_PORT` for each concurrent unenrolled checkout. [Local account setup](docs/engineering/LOCAL_ACCOUNT.md) covers trust, readiness and safe restart.
-`./bin/build` is the noninteractive completion gate used by GitHub Actions. `planning/CONVENTIONS.md` defines the planning structure,
+`./bin/build` is the noninteractive completion gate used by GitHub Actions. For planning-only changes, run it
+before preparing the application; [verified comparisons](docs/engineering/BUILD.md#choose-the-verification-lane)
+run planning and whitespace checks offline. `planning/CONVENTIONS.md` defines the planning structure,
 `planning/README.md` names the local planning authority, while `planning/tickets/BOARD.md` gives the current
 human decision and TASK execution order. New work follows EPIC → TICKET → TASK; preserved legacy records retain
 their original authority. The planning lifecycle is active; a future replacement for tracked planning is not
@@ -123,8 +125,8 @@ back to cached floating tags. Composer requires PHP >=8.5.14 and simulates 8.5.1
 that metadata alone is not runtime proof. The [Agent OS host CLI](docs/engineering/LOCAL_TOOLING.md#agent-os-host-tooling) has its own
 version and checksum pins and does not serve application requests.
 
-`./bin/build` uses the already-running, checkout-owned `api` service; it never builds/pulls images or installs
-packages. Use explicit preparation to adopt the pinned image and locked dependencies. A failed base resolution
+When running application checks locally, `./bin/build` uses the already-running, checkout-owned `api` service;
+it does not build/pull images or install packages. Use explicit preparation to adopt the pinned image and locked dependencies. A failed base resolution
 is fatal, not permission to use an older image. Later PHP security updates require a deliberate tag/digest change and review of the Composer floor, not an
 update-on-start mechanism.
 
@@ -259,7 +261,7 @@ Ordinary `./bin/down` preserves the account volume; deleting a volume is a separ
 
 Fight Common and Fight AccessControl use released `^1.4` and `^0.11` Composer constraints, respectively.
 Installing AccessControl does not itself expose its capabilities as application endpoints. After explicit preparation,
-`./bin/build` validates planning on the host, then runs named, fail-fast PHP phases in Compose `api`: runtime/locked
+`./bin/build` validates planning on the host. Fresh application verification runs named, fail-fast PHP phases in Compose `api`: runtime/locked
 dependency readiness, strict Composer validation and platform requirements, PHP syntax, a bare Symfony test-kernel
 boot diagnostic, the installed `FightCommon` PHPCS standard, PHPStan, both Deptrac checks, Rector dry-run, exact
 Unit coverage, and Integration and Functional journeys. Each suite runs once; Unit evidence remains at `var/reports/coverage/unit/clover.xml` after the gate.

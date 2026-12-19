@@ -31,8 +31,11 @@ reconciliation. Land reports hosted merge checks and completes eligible cleanup 
 ## Verification and handoff
 
 Run focused checks, planning validation when affected, `git diff --check`, and the canonical [build](BUILD.md).
-Refresh generated views only when their source edits are authorized. Inspect final/staged diffs and source state.
-Report exact commands, exit status, counts, Unit coverage denominator/driver, warnings, omitted checks and risks.
+Use [lane selection](BUILD.md#choose-the-verification-lane) before preparing application dependencies or runtime
+for planning-only work. Refresh generated views only when their source edits are authorized. Inspect final/staged
+diffs and source state. Report the actual lane, commands, exits, warnings, omissions and risks. For fresh
+application execution include suite counts and the Unit coverage denominator/driver; identify original receipts
+separately when reusing them.
 A timeout or inherited receipt is not a fresh pass. Keep secrets out of commands, logs and commits.
 
 Put implementation and verification detail in `.runs/tasks/<TASK-ID>/runs/<run-id>/`; link the exact handoff in
