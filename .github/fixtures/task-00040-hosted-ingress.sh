@@ -4,7 +4,7 @@ set -Eeuo pipefail
 shopt -s inherit_errexit
 umask 077
 
-base=d9ea936bd1d6d6835ec8651741142309945bcf54
+base=92f6dbc55112c71721036f73755354c22e53515c
 supplier_oid=10ede6027cb8bc6f8816d93cf6d2260b0e846b46
 kit_pair=372fa65551101730e98f1c11ec1f09d3b1d80a628029cffe8363cb62e3df3169
 provider_sha=2fc1af216a2a715b5c6152ff02faf74a0835630d456fdd970194269ad124b65a
@@ -456,10 +456,15 @@ probe() {
     printf '%s exact default-trust HTTPS, CSRF and payload OK\n' "$n"
 }
 snapshot() {
-    local n=$1 dest=$2 ids redis tree=${path[$1]} project_id=${compose[$1]}
+    local n=$1 dest=$2 redis
     redis=$(redis_id "$n")
+    snapshot_services "$n" "$dest.services" "$redis"
+    read_witness "$n" "$dest.redis"
+}
+snapshot_services() {
+    local n=$1 dest=$2 redis=$3 ids tree=${path[$1]} project_id=${compose[$1]}
     ids=$(docker ps -aq --no-trunc --filter "label=com.docker.compose.project=$project_id")
-    [[ -n $ids ]]
+    [[ -n $ids ]] || return 1
     # Docker-generated hexadecimal identifiers only; do not log inspect bodies.
     xargs docker inspect --type container <<< "$ids" | jq -ceS --arg t "$tree" --arg c "$project_id" --arg redis "$redis" '
       select(all(.[]; .Config.Labels["io.fight.checkout"] == $t and .Config.Labels["com.docker.compose.project"] == $c and .State.Running and
@@ -467,8 +472,7 @@ snapshot() {
       | select([.[] | select(.Config.Labels["com.docker.compose.service"] == "redis") | .Id] == [$redis])
       | map({id:.Id, service:.Config.Labels["com.docker.compose.service"], image:.Image, since:.State.StartedAt,
              volume:[.Mounts[] | select(.Type == "volume") | .Name]}) | sort_by(.service)
-      | select(map(.service) == ["api","database","https","mercure","redis","server"])' > "$dest.services"
-    read_witness "$n" "$dest.redis"
+      | select(map(.service) == ["api","database","https","mercure","redis","server"])' > "$dest"
 }
 reject_tls() {
     local who=$1 status=0 code
@@ -535,8 +539,132 @@ result=$(redis_fixture peer EXISTS "$(redis_key selected)")
 printf 'Each checkout-owned Redis held only its own synthetic witness\n'
 [[ $(sha256sum < "$stats") == "$registry_sha" ]]
 
+# Only whole allowlisted messages may leave the private VM proof directory.
+report_native() {
+    local log=$1 project_id=${compose[$2]} tree=${path[$2]} line body matched=0 unknown=0
+    local resource="$project_id[-_][a-zA-Z0-9][a-zA-Z0-9_.-]*"
+    local compose_log='^time="[0-9T:+Z.-]+" level=(error|warning) msg="(.*)"$'
+    local upgrade=". Before removing or replacing containers, run: COMPOSE_PROJECT_NAME=$project_id '$tree/bin/up' '--worktree' '$tree' '--build-only'"
+    while IFS= read -r line || [[ -n $line ]]; do
+        [[ -n $line ]] || continue
+        body=$line
+        if [[ $line == "Runtime incomplete: QA retirement incomplete at $tree: "* ]]; then
+            body="Runtime incomplete: ${line#"Runtime incomplete: QA retirement incomplete at $tree: "}"
+        elif [[ $line =~ $compose_log ]]; then
+            body=${BASH_REMATCH[2]}
+        fi
+        case "$body" in
+            'Runtime incomplete: Unknown/foreign project container; retain it'|\
+            'Runtime incomplete: Project container mounts another checkout'|\
+            'Runtime incomplete: Unknown/foreign project volumes; retain it'|\
+            'Runtime incomplete: Unknown/foreign project networks; retain it'|\
+            'Runtime incomplete: Volume has a foreign/stopped consumer'|\
+            'Runtime incomplete: Network has a foreign/stopped consumer'|\
+            'Runtime incomplete: Docker container inventory unavailable'|\
+            'Runtime incomplete: Docker container inventory changed repeatedly; retry after concurrent jobs finish'|\
+            'Runtime incomplete: Docker image tags changed during inspection; retain them'|\
+            'Runtime incomplete: Runtime resources remain; inspect and explicitly retire the named worktree before finish'|\
+            'Runtime incomplete: Runtime storage remains; inspect and explicitly retire the named worktree before finish'|\
+            'Runtime incomplete: Docker endpoint or selected resources changed; original teardown intent cannot authorize them'|\
+            'no services defined'|'no service selected'|'empty compose file'|'project name must not be empty'|\
+            'no project name specified'|'services must be a mapping'|'no configuration file provided: not found'|\
+            "No resource found to remove for project \"$project_id\"."|"Warning: No resource found to remove for project \"$project_id\"."|\
+            "Runtime incomplete: Legacy project image needs its existing container for ownership: ${project_id}-api:latest$upgrade"|\
+            "Runtime incomplete: Legacy project image needs its existing container for ownership: ${project_id}-server:latest$upgrade") ;;
+            *)
+                local native='^Runtime incomplete: (Remaining project resources: (containers|networks|volumes)|Command failed \(exit [0-9]+\): docker (compose --project-directory|(container|network|volume|image) (inspect|ls|stop|rm)|inspect [a-f0-9]{12,64}|ps -aq)|Native command timed out: docker compose --project-directory)$'
+                local owned="^Runtime incomplete: (Unknown/foreign project (volume|network|image); retain it: $resource(:latest)?|Persistent project storage remains; retain it and ask the runtime owner: $resource(, $resource)*)$"
+                local compose_error="^(validating (stdin|<stdin>|/dev/stdin|-): (services must be a mapping|services is required|additional properties 'name' not allowed)|[[:blank:]]*(Container|Network|Volume) $resource[[:blank:]]+(Stopping|Stopped|Removing|Removed|Error|Resource is still in use)|Error response from daemon: (No such (container|network|volume): $resource|error while removing network: network $resource (id [a-f0-9]{12,64} )?has active endpoints))$"
+                if [[ ! $body =~ $native && ! $body =~ $owned && ! $body =~ $compose_error ]]; then
+                    ((unknown+=1))
+                    continue
+                fi
+                ;;
+        esac
+        printf '  %s\n' "$line"
+        ((matched+=1))
+    done < "$log"
+    printf '  allowlisted lines=%s; unknown lines withheld=%s\n' "$matched" "$unknown"
+    if (( matched == 0 )); then printf '  Exact reason not established by allowlisted output\n'; fi
+}
+
+selected_inventory() {
+    local when=$1 kind rows filter="label=com.docker.compose.project=${compose[selected]}"
+    for kind in containers running networks volumes; do
+        case $kind in
+            containers) rows=$(docker ps -aq --no-trunc --filter "$filter") ;;
+            running) rows=$(docker ps -q --no-trunc --filter "$filter") ;;
+            networks) rows=$(docker network ls -q --no-trunc --filter "$filter") ;;
+            volumes) rows=$(docker volume ls -q --filter "$filter") ;;
+        esac 2> "$p/selected-inventory-error" || {
+            printf 'Selected %s %s: unavailable\n' "$when" "$kind"
+            continue
+        }
+        printf '%s' "$rows" | sort > "$p/selected-$when.$kind"
+        printf 'Selected %s %s=%s\n' "$when" "$kind" "$(grep -c . "$p/selected-$when.$kind" || :)"
+        if [[ $when == after && -f $p/selected-before.$kind ]]; then
+            compare_evidence "Selected $kind identities" "$p/selected-before.$kind" "$p/selected-after.$kind"
+        fi
+    done
+}
+compare_evidence() {
+    local label=$1 status=0
+    cmp -s "$2" "$3" || status=$?
+    case $status in
+        0) printf '%s: equal\n' "$label" ;;
+        1) printf '%s: changed\n' "$label" ;;
+        *) printf '%s: unavailable\n' "$label" ;;
+    esac
+}
+read_failed_down() {
+    local n curl_status=0 code
+    for n in selected peer; do
+        if lookup "${path[$n]}" > "$p/$n-failed-down.binding" 2> "$p/$n-failed-down-error"; then
+            compare_evidence "$n binding" "$p/$n-binding" "$p/$n-failed-down.binding"
+        else
+            printf '%s binding: unavailable\n' "$n"
+        fi
+    done
+    if (snapshot_services peer "$p/peer-failed-down.services" "$(jq -er '.[] | select(.service == "redis") | .id' "$p/peer-before.services")") > "$p/peer-services-error" 2>&1; then
+        compare_evidence 'Peer healthy services and identities' "$p/peer-before.services" "$p/peer-failed-down.services"
+    else
+        printf 'Peer healthy services and identities: no qualified readback\n'
+    fi
+    if (redis_fixture peer GET "$(redis_key peer)") > "$p/peer-failed-down.redis" 2> "$p/peer-data-error"; then
+        compare_evidence 'Peer original volume and Redis witness bytes' "$p/peer-before.redis" "$p/peer-failed-down.redis"
+    else
+        printf 'Peer original volume and Redis witness bytes: no qualified readback\n'
+    fi
+    code=$(curl_local --output /dev/null --write-out '%{http_code}' "https://${host[selected]}/dist/hosted-fixture.txt" 2> "$p/failed-down-tls-error") || curl_status=$?
+    if [[ $code =~ ^[0-9]{3}$ ]]; then
+        printf 'Selected route immediately after refusal (no wait): curl=%s HTTP=%s\n' "$curl_status" "$code"
+    else
+        printf 'Selected route immediately after refusal: unavailable\n'
+    fi
+}
+
 phase='stock scoped down, route withdrawal and peer preservation'
-app "$selected" ./bin/down --worktree "$selected" > "$p/selected-down" 2>&1 || hold 'selected stock down refused'
+compose_version=$(docker compose version --short 2> "$p/compose-version-error") || hold 'Docker Compose version unavailable'
+[[ $compose_version =~ ^v?[0-9]+\.[0-9]+\.[0-9]+([+.-][a-zA-Z0-9.-]+)?$ ]] || hold 'unexpected Docker Compose version format'
+[[ $(git -C "$selected" rev-parse HEAD) == "$SUBJECT" && $(realpath -e "$selected") == "$selected" &&
+   $(docker info --format '{{.ID}}') == "$engine" ]] || hold 'selected checkout, revision or Docker server changed before down'
+printf 'Stock bin/down checkout=%s revision=%s project=%s Compose=%s\n' "$selected" "$SUBJECT" "${compose[selected]}" "$compose_version"
+selected_inventory before
+[[ -s $p/selected-before.containers && -s $p/selected-before.running && -s $p/selected-before.networks &&
+   -s $p/selected-before.volumes ]] || hold 'selected pre-down inventory unavailable'
+status=0
+app "$selected" ./bin/down --worktree "$selected" > "$p/selected-down" 2>&1 || status=$?
+printf 'Stock selected bin/down exit=%s\n' "$status"
+if [[ $(docker info --format '{{.ID}}' 2> "$p/post-down-daemon-error") != "$engine" ]]; then
+    report_native "$p/selected-down" selected
+    hold 'cannot qualify post-down Docker state: daemon identity changed or unreadable; no replay'
+fi
+selected_inventory after
+if (( status != 0 )); then
+    report_native "$p/selected-down" selected
+    read_failed_down
+    hold "selected stock down exited $status; only readback attempted; no replay or cleanup"
+fi
 no_containers selected
 wait_withdrawal selected
 lookup "$selected" | cmp -s - "$p/selected-binding"
@@ -581,12 +709,21 @@ retire_binding() {
 }
 
 phase='selected binding retirement and independent stock finish-qa'
-app "$selected" ./bin/down --worktree "$selected" > "$p/selected-final-down" 2>&1 || hold 'selected stock down refused after recovery'
+app "$selected" ./bin/down --worktree "$selected" > "$p/selected-final-down" 2>&1 || {
+    status=$?
+    report_native "$p/selected-final-down" selected
+    selected_inventory after-restart-down
+    hold "selected stock down after restart exited $status; no replay"
+}
 no_containers selected
 wait_withdrawal selected
 retire_binding selected
 # No supplier with-retirement injection: Symfony owns its finish guards and verifies absence itself.
-app "$project" ./bin/runtime finish-qa --worktree "$selected" --oid "$SUBJECT" > "$p/selected-finish" 2>&1 || hold 'stock finish-qa held; preserve original locator and journal, do not force cleanup'
+app "$project" ./bin/runtime finish-qa --worktree "$selected" --oid "$SUBJECT" > "$p/selected-finish" 2>&1 || {
+    status=$?
+    report_native "$p/selected-finish" selected
+    hold "stock finish-qa exited $status; preserve original locator and journal, do not force cleanup"
+}
 [[ ! -e $selected && ! -L $selected && ! -e $root/.worktrees/consumer/runtime/${compose[selected]} ]]
 registrations=$(git -C "$project" worktree list --porcelain)
 [[ $registrations != *"worktree $selected"* && $(git -C "$project" rev-parse "refs/heads/$ref") == "$SUBJECT" ]]
@@ -610,7 +747,11 @@ cmp -s "$p/peer-before.redis" "$p/peer-after-finish.redis"
 printf 'Peer binding, healthy container IDs/start times, volume identities and durable synthetic data unchanged\n'
 
 phase='peer withdrawal and fixture-only supplier teardown'
-app "$peer" ./bin/down --worktree "$peer" > "$p/peer-down" 2>&1 || hold 'peer stock down refused'
+app "$peer" ./bin/down --worktree "$peer" > "$p/peer-down" 2>&1 || {
+    status=$?
+    report_native "$p/peer-down" peer
+    hold "peer stock down exited $status; no replay"
+}
 no_containers peer
 wait_withdrawal peer
 retire_binding peer
