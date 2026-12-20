@@ -39,11 +39,9 @@ Use the isolated runtime and hub foundation in [TICKET-00016](00016-TICKET.md). 
 | Order | Record | Parent | Status | Blockers / gates | PR |
 | --- | --- | --- | --- | --- | --- |
 | 20 | [TASK-00020 — Qualify private Mercure subscriptions before publishing account data](../tasks/00020-TASK.md) | [TICKET-00020 — Refresh account views through private Mercure events](00020-TICKET.md) | ready-for-agent | —; execution authorization missing | — |
-| 21 | [TASK-00021 — Publish approved account events and refresh authorized views](../tasks/00021-TASK.md) | [TICKET-00020 — Refresh account views through private Mercure events](00020-TICKET.md) | ready-for-agent | [TASK-00020 — Qualify private Mercure subscriptions before publishing account data](../tasks/00020-TASK.md); execution authorization missing; unfinished TASK-00020 | — |
+| 21 | [TASK-00021 — Publish approved account events and refresh authorized views](../tasks/00021-TASK.md) | [TICKET-00020 — Refresh account views through private Mercure events](00020-TICKET.md) | needs-info | [TASK-00020 — Qualify private Mercure subscriptions before publishing account data](../tasks/00020-TASK.md); execution authorization missing; unfinished TASK-00020 | — |
 <!-- /planning:children -->
 
 ## Progress and closeout
 
-John approved the complete two-TASK split: [TASK-00020](../tasks/00020-TASK.md) qualifies private subscriptions
-with account publication disabled; [TASK-00021](../tasks/00021-TASK.md) publishes approved events only after
-verified hub expiry. Both await execution authorization and checkout selection.
+John approved the two-TASK split. [TASK-00020](../tasks/00020-TASK.md) can still qualify private subscriptions with account publication disabled once authorized. [TASK-00021](../tasks/00021-TASK.md) remains on hold for bootstrap cutover and supplier evidence for real account publication, in addition to verified hub expiry. Neither TASK is authorized for execution here.
