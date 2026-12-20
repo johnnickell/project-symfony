@@ -113,7 +113,6 @@ approved scope.
 | 5 | [TASK-00035 — Keep Symfony run evidence in its owning workspace](../tasks/00035-TASK.md) | — | ready-for-agent | [TASK-00032 — Allow guarded Symfony finish outside the shared API mount](../tasks/00032-TASK.md); execution authorization missing | — |
 | 10 | [TASK-00043 — Qualify and adopt atomic Super Admin bootstrap in Symfony](../tasks/00043-TASK.md) | [TICKET-00017 — Preserve account data and first-admin setup with Doctrine ORM](00017-TICKET.md) | ready-for-agent | —; execution authorization missing | — |
 | 20 | [TASK-00020 — Qualify private Mercure subscriptions before publishing account data](../tasks/00020-TASK.md) | [TICKET-00020 — Refresh account views through private Mercure events](00020-TICKET.md) | ready-for-agent | —; execution authorization missing | — |
-| 21 | [TASK-00021 — Publish approved account events and refresh authorized views](../tasks/00021-TASK.md) | [TICKET-00020 — Refresh account views through private Mercure events](00020-TICKET.md) | ready-for-agent | [TASK-00020 — Qualify private Mercure subscriptions before publishing account data](../tasks/00020-TASK.md); execution authorization missing; unfinished TASK-00020 | — |
 | — | [TASK-00022 — Open checkout-local mail from the sidebar over Fight ingress](../tasks/00022-TASK.md) | — | ready-for-agent | —; execution authorization missing | — |
 | — | [TASK-00025 — Keep Symfony account navigation in one React document](../tasks/00025-TASK.md) | — | ready-for-agent | [TASK-00029 — Refactor Symfony HTTP, console, mail and persistence adapters](../tasks/00029-TASK.md); execution authorization missing | — |
 | — | [TASK-00033 — Verify enrolled Symfony primary startup with disposable state](../tasks/00033-TASK.md) | — | ready-for-agent | [TASK-00027 — Use Fight's enrolled hostname for Symfony startup](../tasks/00027-TASK.md), [TASK-00032 — Allow guarded Symfony finish outside the shared API mount](../tasks/00032-TASK.md); execution authorization missing | — |
@@ -134,6 +133,7 @@ approved scope.
 <!-- planning:info -->
 | Order | Record | Parent | Status | Blockers / gates | PR |
 | --- | --- | --- | --- | --- | --- |
+| 21 | [TASK-00021 — Publish approved account events and refresh authorized views](../tasks/00021-TASK.md) | [TICKET-00020 — Refresh account views through private Mercure events](00020-TICKET.md) | needs-info | [TASK-00020 — Qualify private Mercure subscriptions before publishing account data](../tasks/00020-TASK.md); execution authorization missing; unfinished TASK-00020 | — |
 | — | [TASK-00036 — Retire the Symfony file backlog at hosted activation](../tasks/00036-TASK.md) | — | needs-info | [TASK-00032 — Allow guarded Symfony finish outside the shared API mount](../tasks/00032-TASK.md); execution authorization missing | — |
 | — | [TASK-00042 — Replace Symfony ingress inventory reads and guard enrolled finish](../tasks/00042-TASK.md) | — | needs-info | [TASK-00040 — Adopt shared PHP tools and verified Docker retirement in Symfony](../tasks/00040-TASK.md); execution authorization missing; unfinished TASK-00040 | — |
 <!-- /planning:info -->
