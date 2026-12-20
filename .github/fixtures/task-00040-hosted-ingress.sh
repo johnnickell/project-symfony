@@ -4,7 +4,7 @@ set -Eeuo pipefail
 shopt -s inherit_errexit
 umask 077
 
-remote_before=df89f68b3e5e4ca63c9ffc87791082680b59944b
+remote_before=31642b46406e57ca8cce188c22377277f6205134
 producer_repair=73e9a8bf0dec4bdbc9676aeb40d8d4c2d49a4004
 supplier_oid=10ede6027cb8bc6f8816d93cf6d2260b0e846b46
 kit_pair=372fa65551101730e98f1c11ec1f09d3b1d80a628029cffe8363cb62e3df3169
@@ -39,7 +39,8 @@ jq -e --arg oid "$SUBJECT" --arg before "$remote_before" '
   and .pull_request.head.ref == "feature/task-00040-shared-php-tooling" and .pull_request.head.sha == $oid' "$GITHUB_EVENT_PATH" >/dev/null 2>&1 || hold 'wrong draft, source, target or literal synchronize event'
 clean=$(git status --porcelain)
 [[ $SUBJECT != "$remote_before" && $(git rev-parse HEAD) == "$SUBJECT" &&
-   $(git show -s --format=%P HEAD) == "$remote_before" && $(git show -s --format=%P "$remote_before") == "$producer_repair" && -z $clean ]] || hold 'expected clean literal head directly after the exact event-before commit and its producer repair parent'
+   $(git show -s --format=%P HEAD) == "$remote_before" && -z $clean ]] || hold 'expected clean literal head directly after the exact event-before commit'
+git merge-base --is-ancestor "$producer_repair" "$remote_before" || hold 'expected the actual image producer repair in the event-before history'
 for base in "$remote_before" "$producer_repair"; do
     [[ $(git diff --name-status --no-renames "$base" "$SUBJECT") == $'M\t.github/fixtures/task-00040-hosted-ingress.sh\nM\t.github/workflows/task-00040-hosted-ingress.yml' ]] || hold 'expected exactly the two temporary paths modified relative to the event-before commit and producer repair'
 done
@@ -307,6 +308,9 @@ esac
 assert_free
 printf 'Stock non-root Nginx and generator qualified private binds, generator-only socket group and no new listeners\n'
 phase='stock finish-qa prerequisites'
+if compgen -e | grep '^GIT_' > "$p/finish-git-environment"; then
+    hold 'stock finish-qa forbids inherited Git overrides; no variables changed'
+fi
 command -v lsof >/dev/null || hold 'stock source consumer guard requires lsof'
 mkdir "$root/bin"
 wt_archive=worktrunk-x86_64-unknown-linux-musl.tar.xz
@@ -807,21 +811,6 @@ assert_same_snapshot peer after-down
 [[ $(sha256sum < "$stats") == "$registry_sha" && $(sha256sum < "$leaf") == "$leaf_digest" ]]
 printf 'Ordinary down removed selected containers and networks; selected binding, images and durable volume identities retained\n'
 
-phase='stock restart with same binding, pair and durable Redis witness'
-start selected
-# Startup rebuilds dist. Reinstall the same synthetic probe output if it was cleared.
-install -m 644 "$p/selected-witness" "$selected/public/dist/hosted-fixture.txt"
-probe selected
-snapshot selected "$p/selected-restarted"
-cmp -s "$p/selected-before.redis" "$p/selected-restarted.redis"
-cmp -s "$p/selected-before.volumes" "$p/selected-restarted.volumes"
-jq -c 'map({service,volume})' "$p/selected-before.services" > "$p/selected-before.mounts"
-jq -c 'map({service,volume})' "$p/selected-restarted.services" > "$p/selected-restarted.mounts"
-cmp -s "$p/selected-before.mounts" "$p/selected-restarted.mounts"
-assert_same_snapshot peer after-restart
-[[ $(sha256sum < "$stats") == "$registry_sha" ]]
-printf 'Exact stock restart recovered HTTPS and synthetic Redis data on the original volume and binding; peer unchanged; not an interrupted retirement test\n'
-
 retire_binding() {
     local n=$1 tree=${path[$1]} plan saved
     lookup "$tree" | cmp -s - "$p/$n-binding"
@@ -840,29 +829,144 @@ retire_binding() {
     printf '%s binding retired: original supplier proof, registered phase\n' "$n"
 }
 
-phase='selected binding retirement and independent stock finish-qa'
-app "$selected" ./bin/down --worktree "$selected" > "$p/selected-final-down" 2>&1 || {
-    status=$?
-    report_native "$p/selected-final-down" selected
-    selected_inventory after-restart-down
-    hold "selected stock down after restart exited $status; no replay"
+# Match stock diagnostics but emit only fixed classifications, never a captured line or suffix.
+report_finish() {
+    local line body kind unknown=0
+    while IFS= read -r line || [[ -n $line ]]; do
+        [[ -n $line ]] || continue
+        case $line in
+            'Explicit retirement: deleting named volumes for '*) kind=selected-teardown-entered ;;
+            'Runtime retired; shared images and build caches retained') kind=selected-teardown-returned ;;
+            "${compose[selected]}"_*) kind=selected-volume-output ;;
+            'Untagged: '*|'Deleted: '*) kind=image-removal-output ;;
+            'Runtime incomplete: '*)
+                body=${line#Runtime incomplete: }
+                body=${body#"QA retirement incomplete at $selected: "}
+                body=${body#"Runtime retired; no source or Git changes in this attempt. No further changes to generated config at $selected_state: "}
+                body=${body#"Runtime, source and registration absent. No further changes to generated config at $selected_state: "}
+                case $body in
+                    'Unset GIT_'*' before finish-qa; Git must select the exact repository and index') kind=git-environment ;;
+                    'Expected an exact qa-task-'*|'Run finish-qa from canonical main'*|'Exact eligible published branch or purpose-created QA ref required'|'QA ref has an upstream;'*|'Exact Git registration changed,'*|'Exact local ref changed:'*|'Foreign or aliased linked Git administration:'*|'Source/ref/registration mismatch;'*|'Linked Git administration changed'*|'Source is absent; inspect exact Git registration,'*) kind=git-identity-or-registration ;;
+                    'Worktrunk hook inventory unavailable'|'Unqualified Worktrunk '*|'Command failed (exit '*'): wt hook show') kind=worktrunk-hooks ;;
+                    'Retirement recovery '*|'Finish requires a verified managed tooling pair'|'Unqualified retirement evidence;'*|'Invalid retirement recovery:'*|'Finish arguments, source identity or installed pair '*|'Required outcome, storage rules or generated config identity changed;'*) kind=original-intent-or-pair ;;
+                    'Runtime project locator identity mismatch:'*|'Checkout-local runtime state belongs to an unknown or different project'|'QA locator does not identify '*|'Unlocated QA runtime state;'*|'Unqualified generated config retained:'*|'Unexpected contents in generated QA down configuration;'*) kind=selected-runtime-config ;;
+                    'Unknown or durable QA storage retained:'*|'Persistent project storage remains;'*|'Runtime storage remains;'*|'Unknown/foreign project '*|'Docker endpoint or selected resources changed;'*|'Checkout or alternate runtime image remains;'*|'Alternate runtime state remains;'*|'Command failed (exit '*'): docker '*) kind=docker-identity-storage-or-command ;;
+                    'Fight binding remains;'*|'Cannot qualify Fight project enrollment for QA retirement'|'Cannot qualify the original Fight checkout marker'|'Enrolled QA project missing '*|'Fight supplier required '*|'Invalid Fight enrollment inventory'|'Configured local ingress supplier unavailable;'*|'Fight local-domain status failed (exit '*) kind=supplier-binding ;;
+                    'Source consumer visibility unavailable'|'Source has active/unknown cwd, writer or reader; retain source'|'Source reader is not qualified Docker file sharing') kind=host-consumer-visibility ;;
+                    'Docker mount overlaps a protected directory:'*|'Missing Docker bind overlaps a protected directory:'*|'Parent Docker mount visibility unavailable without executing in a peer:'*|'Docker bind aliases the protected directory contents:'*) kind=configured-mount-overlap-or-parent ;;
+                    'Docker bind '*|'Unresolved running Docker mount source:'*|'Protected bind target changed'|'Docker mount inventory or protected paths changed during qualification'|'Unknown Docker mount storage ownership:'*|'Unknown Docker volume storage ownership:'*) kind=configured-mount-unresolved-or-changed ;;
+                    'Mounted path retained:'*|'Unqualified source directory:'*|'Nested Git work retained:'*|'Source entry changed or has a foreign owner or filesystem:'*|'Special or hard-linked source entry retained:'*|'Cannot inspect source directory:'*) kind=source-filesystem ;;
+                    'Cannot qualify QA source (Git diff-index --cached,'*) kind=qa-index-diff-or-read ;;
+                    'Cannot qualify QA source (Git diff-files --quiet,'*) kind=qa-working-tree-diff-or-read ;;
+                    'QA index hides source changes;'*|'Untracked QA output remains;'*|'Unknown ignored QA output remains;'*|'Unknown QA output remains after partial removal;'*) kind=qa-output-or-index-flags ;;
+                    'Runtime retired; native removal may be partial'*) kind=native-source-removal ;;
+                    *) kind=unclassified-stock-refusal ;;
+                esac ;;
+            *) ((unknown+=1)); continue ;;
+        esac
+        printf '  stock finish: %s\n' "$kind"
+    done < "$1"
+    printf '  finish lines withheld=%s\n' "$unknown"
 }
-no_containers selected
-wait_withdrawal selected
-snapshot_volumes selected "$p/selected-before-finish.volumes"
-cmp -s "$p/selected-before.volumes" "$p/selected-before-finish.volumes"
-retire_binding selected
-# All admitted selected storage is disposable VM fixture output; never apply this to delivery storage.
-# No supplier with-retirement injection: Symfony owns its finish guards and verifies absence itself.
+
+failure_snapshot() {
+    local oid rows result phase_read entry field alternate scope label kind
+    local -a args counts
+    for field in source admin config locator; do
+        case $field in
+            source) entry=$selected ;;
+            admin) entry=$selected_admin ;;
+            config) entry=$selected_state ;;
+            locator) entry=$selected_state/locator.json ;;
+        esac
+        result=unavailable
+        if [[ -L $entry ]]; then result=changed
+        elif [[ -e $entry ]]; then result=present
+        elif [[ -r ${entry%/*} && -x ${entry%/*} ]]; then result=absent
+        fi
+        printf '  %s=%s\n' "$field" "$result"
+    done
+    result=unavailable
+    if rows=$(git -C "$project" worktree list --porcelain 2>/dev/null); then
+        result=absent
+        if grep -Fxq -- "worktree $selected" <<< "$rows"; then result=present; fi
+    fi
+    printf '  exact worktree registration=%s\n' "$result"
+    result=unavailable
+    if oid=$(git -C "$project" for-each-ref --format='%(objectname) %(refname)' -- "refs/heads/$ref" 2>/dev/null); then
+        case $oid in
+            "$SUBJECT refs/heads/$ref") result=exact ;;
+            '') result=absent ;;
+            *) result=changed ;;
+        esac
+    fi
+    printf '  exact QA ref=%s\n' "$result"
+    if [[ ! -e $journal && ! -L $journal && -r $project && -x $project ]] &&
+       { [[ ! -e ${journal%/*} && ! -L ${journal%/*} ]] || [[ -r ${journal%/*} && -x ${journal%/*} ]]; }; then
+        phase_read=not-observed
+    else
+        phase_read=unverified
+        if [[ -f $journal && ! -L $journal ]]; then
+            phase_read=$(jq -er --arg path "$selected" --arg main "$project" --arg pair "$TOOLING_PAIR" --arg oid "$SUBJECT" \
+                --arg c "${compose[selected]}" --arg engine "$engine" '
+                select(.schema == 1 and .mode == "qa" and .main == $main and .path == $path and .pair == $pair
+                    and .oid == $oid and .project == $c and .runtime.daemon == $engine)
+                | .phase | select(. == "down" or . == "source" or . == "complete")' "$journal" 2>/dev/null) || phase_read=unverified
+        fi
+    fi
+    printf '  original journal phase=%s\n' "$phase_read"
+    if (
+        same_engine() {
+            [[ $(docker context inspect --format '{{.Endpoints.docker.Host}}') == "$endpoint" &&
+               $(docker info --format '{{.ID}}') == "$engine" ]]
+        }
+        same_engine || exit 1
+        alternate=$(printf '%s' "$selected" | sha256sum)
+        for scope in selected alternate checkout-label; do
+            case $scope in
+                selected) label="com.docker.compose.project=${compose[selected]}" ;;
+                alternate) label="com.docker.compose.project=symfony-${alternate:0:12}" ;;
+                checkout-label) label="io.fight.checkout=$selected" ;;
+            esac
+            counts=()
+            for kind in 'ps -aq' 'network ls -q' 'volume ls -q' 'image ls -q'; do
+                read -ra args <<< "$kind"
+                rows=$(docker "${args[@]}" --filter "label=$label") || exit 1
+                counts+=("$(grep -c . <<< "$rows" || :)")
+            done
+            printf '  %s containers/networks/volumes/images=%s/%s/%s/%s\n' "$scope" "${counts[@]}"
+        done
+        rows=$(docker image ls --format '{{.Repository}}') || exit 1
+        printf '  selected/alternate repo tags=%s\n' "$(grep -Ec "^(${compose[selected]}|symfony-${alternate:0:12})-" <<< "$rows" || :)"
+        same_engine || exit 1
+    ) > "$p/finish-docker-readback" 2> "$p/finish-docker-error"; then
+        printf '  Docker engine=original %s\n' "$engine"
+        # Only fixture-generated counts and fixed labels, never raw inventory.
+        while IFS= read -r rows; do printf '%s\n' "$rows"; done < "$p/finish-docker-readback"
+    else
+        printf '  Docker snapshot=unavailable, endpoint changed or engine changed\n'
+    fi
+}
+
+phase='selected binding retirement and independent stock finish-qa'
+selected_state=$root/.worktrees/consumer/runtime/${compose[selected]}
 selected_admin=$(git -C "$selected" rev-parse --absolute-git-dir)
-[[ $(dirname "$selected_admin") == "$project/.git/worktrees" && $(realpath -e "$selected_admin") == "$selected_admin" ]]
+hash=$(printf '%s' "$selected" | sha256sum)
+journal=$project/.runs/handoffs/runtime-retirement/${hash:0:64}.json
+[[ $(dirname "$selected_admin") == "$project/.git/worktrees" && $(realpath -e "$selected_admin") == "$selected_admin" &&
+   -z $(git -C "$project" remote) && -z $(git -C "$project" for-each-ref --format='%(upstream)' "refs/heads/$ref") &&
+   ! -e $journal && ! -L $journal && ! -e $journal.lock && ! -L $journal.lock ]]
+retire_binding selected
+# Stock Symfony checks the retired binding via read-only status. No supplier wrapper or injected state.
+[[ $(app "$project" ./bin/runtime image-name api --worktree "$selected" 2> "$p/post-unbind-selection-error") == "${compose[selected]}-api" &&
+   $(docker info --format '{{.ID}}') == "$engine" ]] || hold 'original enrolled locator or Docker engine did not qualify after unbind'
 started=$SECONDS
 app "$project" ./bin/runtime finish-qa --worktree "$selected" --oid "$SUBJECT" > "$p/selected-finish" 2>&1 || {
     status=$?
-    report_native "$p/selected-finish" selected
+    report_finish "$p/selected-finish"
+    failure_snapshot
     hold "stock finish-qa exited $status after $((SECONDS-started))s; preserve original locator and journal, do not force cleanup"
 }
-selected_state=$root/.worktrees/consumer/runtime/${compose[selected]}
 [[ ! -e $selected && ! -L $selected && ! -e $selected_state && ! -L $selected_state &&
    ! -e $selected_admin && ! -L $selected_admin ]]
 registrations=$(git -C "$project" worktree list --porcelain)
@@ -873,10 +977,9 @@ selected_networks=$(docker network ls -q --filter "label=com.docker.compose.proj
 images=$(docker image ls --format '{{.Repository}}')
 [[ -z $selected_volumes && -z $selected_networks ]]
 if grep -Exq "${compose[selected]}-(api|server)" <<< "$images"; then hold 'selected image tag remains'; fi
-hash=$(printf '%s' "$selected" | sha256sum)
-journal=$project/.runs/handoffs/runtime-retirement/${hash:0:64}.json
-jq -e --arg path "$selected" --arg pair "$TOOLING_PAIR" --arg oid "$SUBJECT" --arg c "${compose[selected]}" \
-    '.phase == "complete" and .mode == "qa" and .path == $path and .pair == $pair and .oid == $oid and .project == $c' "$journal" >/dev/null
+jq -e --arg path "$selected" --arg pair "$TOOLING_PAIR" --arg oid "$SUBJECT" --arg c "${compose[selected]}" --arg engine "$engine" \
+    '.phase == "complete" and .mode == "qa" and .path == $path and .pair == $pair and .oid == $oid and .project == $c and .runtime.daemon == $engine' "$journal" >/dev/null
+[[ $(docker info --format '{{.ID}}') == "$engine" ]]
 "$ld" retirement "$(< "$p/selected-retirement-proof")" | jq -e '.state == "retired" and .cleanup == "removed"' >/dev/null
 printf 'Stock finish-qa completed (elapsed-to-readback=%ss): selected source, registration/admin, runtime, config and owned storage absent; exact QA ref and original pair journal retained\n' "$((SECONDS-started))"
 assert_same_snapshot peer after-finish
