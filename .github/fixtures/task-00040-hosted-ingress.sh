@@ -4,8 +4,8 @@ set -Eeuo pipefail
 shopt -s inherit_errexit
 umask 077
 
-remote_before=555314ab2414ae223deb4b85f197a40af52b4b89
-repaired_parent=73e9a8bf0dec4bdbc9676aeb40d8d4c2d49a4004
+remote_before=df89f68b3e5e4ca63c9ffc87791082680b59944b
+producer_repair=73e9a8bf0dec4bdbc9676aeb40d8d4c2d49a4004
 supplier_oid=10ede6027cb8bc6f8816d93cf6d2260b0e846b46
 kit_pair=372fa65551101730e98f1c11ec1f09d3b1d80a628029cffe8363cb62e3df3169
 provider_sha=2fc1af216a2a715b5c6152ff02faf74a0835630d456fdd970194269ad124b65a
@@ -38,9 +38,11 @@ jq -e --arg oid "$SUBJECT" --arg before "$remote_before" '
   and .pull_request.head.repo.full_name == "johnnickell/project-symfony"
   and .pull_request.head.ref == "feature/task-00040-shared-php-tooling" and .pull_request.head.sha == $oid' "$GITHUB_EVENT_PATH" >/dev/null 2>&1 || hold 'wrong draft, source, target or literal synchronize event'
 clean=$(git status --porcelain)
-[[ $SUBJECT != "$repaired_parent" && $SUBJECT != "$remote_before" && $(git rev-parse HEAD) == "$SUBJECT" &&
-   $(git show -s --format=%P HEAD) == "$repaired_parent" && $(git show -s --format=%P "$repaired_parent") == "$remote_before" && -z $clean ]] || hold 'expected clean literal head directly after the exact repair and event-before commits'
-[[ $(git diff --name-status --no-renames "$repaired_parent" "$SUBJECT") == $'M\t.github/fixtures/task-00040-hosted-ingress.sh\nM\t.github/workflows/task-00040-hosted-ingress.yml' ]] || hold 'expected exactly the two temporary paths modified after the repair'
+[[ $SUBJECT != "$remote_before" && $(git rev-parse HEAD) == "$SUBJECT" &&
+   $(git show -s --format=%P HEAD) == "$remote_before" && $(git show -s --format=%P "$remote_before") == "$producer_repair" && -z $clean ]] || hold 'expected clean literal head directly after the exact event-before commit and its producer repair parent'
+for base in "$remote_before" "$producer_repair"; do
+    [[ $(git diff --name-status --no-renames "$base" "$SUBJECT") == $'M\t.github/fixtures/task-00040-hosted-ingress.sh\nM\t.github/workflows/task-00040-hosted-ingress.yml' ]] || hold 'expected exactly the two temporary paths modified relative to the event-before commit and producer repair'
+done
 
 if [[ $1 == preflight ]]; then
     require_kit 2>/dev/null <<< "${KIT:-}" || hold 'FIGHT_TOOLING_KIT must be the verified exact pilot override'
@@ -723,10 +725,11 @@ selected_inventory() {
             printf 'Selected %s %s: unavailable\n' "$when" "$kind"
             continue
         }
-        printf '%s' "$rows" | sort > "$p/selected-$when.$kind"
-        printf 'Selected %s %s=%s\n' "$when" "$kind" "$(grep -c . "$p/selected-$when.$kind" || :)"
-        if [[ $when == after && -f $p/selected-before.$kind ]]; then
-            compare_evidence "Selected $kind identities" "$p/selected-before.$kind" "$p/selected-after.$kind"
+        # Inventory rows are not the JSON inspect snapshots used for storage checks.
+        printf '%s' "$rows" | sort > "$p/selected-inventory-$when.$kind"
+        printf 'Selected %s %s=%s\n' "$when" "$kind" "$(grep -c . "$p/selected-inventory-$when.$kind" || :)"
+        if [[ $when == after && -f $p/selected-inventory-before.$kind ]]; then
+            compare_evidence "Selected $kind identities" "$p/selected-inventory-before.$kind" "$p/selected-inventory-after.$kind"
         fi
     done
 }
@@ -773,8 +776,8 @@ compose_version=$(docker compose version --short) || hold 'Docker Compose versio
    $(docker info --format '{{.ID}}') == "$engine" ]] || hold 'selected checkout, revision or Docker server changed before down'
 printf 'Stock bin/down checkout=%s revision=%s project=%s Compose=%s\n' "$selected" "$SUBJECT" "${compose[selected]}" "$compose_version"
 selected_inventory before
-[[ -s $p/selected-before.containers && -s $p/selected-before.running && -s $p/selected-before.networks &&
-   -s $p/selected-before.volumes ]] || hold 'selected pre-down inventory unavailable'
+[[ -s $p/selected-inventory-before.containers && -s $p/selected-inventory-before.running && -s $p/selected-inventory-before.networks &&
+   -s $p/selected-inventory-before.volumes ]] || hold 'selected pre-down inventory unavailable'
 status=0
 started=$SECONDS
 app "$selected" ./bin/down --worktree "$selected" > "$p/selected-down" 2>&1 || status=$?
