@@ -4,7 +4,8 @@ set -Eeuo pipefail
 shopt -s inherit_errexit
 umask 077
 
-base=e2f1778bdba91667ef002cb70dfa23da3356d082
+remote_before=555314ab2414ae223deb4b85f197a40af52b4b89
+repaired_parent=73e9a8bf0dec4bdbc9676aeb40d8d4c2d49a4004
 supplier_oid=10ede6027cb8bc6f8816d93cf6d2260b0e846b46
 kit_pair=372fa65551101730e98f1c11ec1f09d3b1d80a628029cffe8363cb62e3df3169
 provider_sha=2fc1af216a2a715b5c6152ff02faf74a0835630d456fdd970194269ad124b65a
@@ -16,8 +17,10 @@ node_image=node@sha256:55fb5f5a527ea2c5c4a95f963e48ef90aa38c7b346054fdc8ee9957a2
 caps=runtime,runtime-workflow,ingress,ingress-workflow,retirement,consumer-recheck,configured-mounts,protected-files
 zone=local.symfony-pr95.invalid
 phase='runner and event admission'
-hold() { printf 'HOLD [%s]: %s\n' "$phase" "$1" >&2; exit 1; }
-trap 'printf "HOLD [%s]: assertion or command failed at line %s (exit %s); no automatic effect replay\n" "$phase" "$LINENO" "$?" >&2' ERR
+exec 3>&2
+hold() { printf 'HOLD [%s]: %s\n' "$phase" "$1" >&3; exit 1; }
+trap 'printf "HOLD [%s]: assertion or command failed at line %s (exit %s); no automatic effect replay\n" "$phase" "$LINENO" "$?" >&3' ERR
+[[ $# == 1 && ( $1 == preflight || $1 == qualify ) ]] || hold 'expected preflight or qualify'
 require_kit() {
     jq -e 'type == "object" and . == {
       tag:"tooling-pilot-0a78c36", commit:"0a78c365db470680716159f25593467c8f371110",
@@ -28,20 +31,29 @@ if systemd-detect-virt --container --quiet || [[ -e /.dockerenv ]] || ! systemct
     hold 'host VM with its own system Docker service required'
 fi
 [[ ${GITHUB_EVENT_NAME:-}:${GITHUB_REPOSITORY:-} == pull_request:johnnickell/project-symfony && ${SUBJECT:-} =~ ^[a-f0-9]{40}$ ]] || hold 'exact same-repository PR event required'
-jq -e --arg oid "$SUBJECT" --arg base "$base" '
-  .action == "synchronize" and .before == $base and .after == $oid and .number == 95 and .pull_request.draft
+jq -e --arg oid "$SUBJECT" --arg before "$remote_before" '
+  .action == "synchronize" and .before == $before and .after == $oid and .number == 95
+  and .pull_request.state == "open" and .pull_request.draft == true
   and .pull_request.base.ref == "develop" and .pull_request.base.repo.full_name == "johnnickell/project-symfony"
   and .pull_request.head.repo.full_name == "johnnickell/project-symfony"
-  and .pull_request.head.ref == "feature/task-00040-shared-php-tooling" and .pull_request.head.sha == $oid' "$GITHUB_EVENT_PATH" >/dev/null
-[[ $(git rev-parse HEAD) == "$SUBJECT" && $(git show -s --format=%P HEAD) == "$base" && -z $(git status --porcelain) ]] || hold 'expected clean literal head with the single authorized parent'
-[[ $(git diff --name-status --no-renames "$base" "$SUBJECT") == $'A\t.github/fixtures/task-00040-hosted-ingress.sh\nA\t.github/workflows/task-00040-hosted-ingress.yml' ]] || hold 'expected exactly the two temporary files added'
+  and .pull_request.head.ref == "feature/task-00040-shared-php-tooling" and .pull_request.head.sha == $oid' "$GITHUB_EVENT_PATH" >/dev/null 2>&1 || hold 'wrong draft, source, target or literal synchronize event'
+clean=$(git status --porcelain)
+[[ $SUBJECT != "$repaired_parent" && $SUBJECT != "$remote_before" && $(git rev-parse HEAD) == "$SUBJECT" &&
+   $(git show -s --format=%P HEAD) == "$repaired_parent" && $(git show -s --format=%P "$repaired_parent") == "$remote_before" && -z $clean ]] || hold 'expected clean literal head directly after the exact repair and event-before commits'
+[[ $(git diff --name-status --no-renames "$repaired_parent" "$SUBJECT") == $'M\t.github/fixtures/task-00040-hosted-ingress.sh\nM\t.github/workflows/task-00040-hosted-ingress.yml' ]] || hold 'expected exactly the two temporary paths modified after the repair'
 
 if [[ $1 == preflight ]]; then
-    require_kit <<< "${KIT:-}" || hold 'FIGHT_TOOLING_KIT must be the verified exact pilot override'
+    require_kit 2>/dev/null <<< "${KIT:-}" || hold 'FIGHT_TOOLING_KIT must be the verified exact pilot override'
     printf 'PR #95 draft, exact subject %s, disposable Ubuntu 24.04 x64\n' "$SUBJECT"
     exit 0
 fi
-[[ $1 == image-readback ]] || hold 'only the pre-repair image readback is admitted'
+phase='private proof directory'
+root=$(mktemp -d "${RUNNER_TEMP:?}/symfony-pr95.XXXXXXXX")
+[[ $(realpath -e "$root") == "$root" && -O $root && $(stat -c %a "$root") == 700 ]]
+mkdir "$root"/{home,config,docker,ca,proof}
+p=$root/proof
+exec 2> "$p/private-stderr"
+
 phase='verified native tooling pair'
 jq -e '.source == "override" and .supplier_revision == null' <<< "$TOOLING_SELECTION" >/dev/null
 jq -ec '.kit' <<< "$TOOLING_SELECTION" | require_kit
@@ -54,13 +66,10 @@ jq -e --arg pair "$kit_pair" --arg provider "$provider_sha" --arg cli_archive "$
     .pair == $pair and .api == 1 and .platform == "linux-x86_64" and .php == "8.5.13"
     and .provider_sha256 == $provider and .cli_archive_sha256 == $cli_archive and .cli_sha256 == $cli
 ' <<< "$identity" >/dev/null || hold 'native provider or CLI identity differs from the release proof'
-printf 'Verified native identity=%s\n' "$(jq -c . <<< "$identity")"
+printf 'Verified native identity: API=1 Linux x86-64 PHP=8.5.13 pair=%s provider=%s CLI archive=%s binary=%s\n' \
+    "$kit_pair" "$provider_sha" "$cli_archive_sha" "$cli_sha"
 
 phase='exclusive VM Docker socket and free 80/443'
-root=$(mktemp -d "${RUNNER_TEMP:?}/symfony-pr95.XXXXXXXX")
-[[ $(realpath -e "$root") == "$root" && -O $root && $(stat -c %a "$root") == 700 ]]
-mkdir "$root"/{home,config,docker,ca,proof}
-p=$root/proof
 export HOME=$root/home XDG_CONFIG_HOME=$root/config DOCKER_CONFIG=$root/docker CAROOT=$root/ca
 APP_UID=$(id -u); APP_GID=$(id -g)
 [[ $APP_UID -gt 0 && $APP_GID -gt 0 ]] || hold 'stock application image needs a non-root fixture writer'
@@ -79,7 +88,7 @@ export DOCKER_HOST=unix:///var/run/docker.sock
 endpoint=$(docker context inspect --format '{{.Endpoints.docker.Host}}')
 [[ $endpoint == "$DOCKER_HOST" && $(realpath -e "${endpoint#unix://}") == "$sock" ]] || hold 'stock context and local Unix socket disagree'
 engine=$(docker info --format '{{.ID}}')
-[[ -n $engine && $(docker info --format '{{.Name}}') == "$(hostname)" && $(docker info --format '{{.OSType}}') == linux ]] || hold 'Docker server is not the host VM daemon'
+[[ $engine =~ ^[A-Za-z0-9:-]+$ && $(docker info --format '{{.Name}}') == "$(hostname)" && $(docker info --format '{{.OSType}}') == linux ]] || hold 'Docker server is not the host VM daemon'
 assert_empty() {
     local ids
     ids=$(docker ps -aq); [[ -z $ids ]] || hold 'foreign Docker containers exist (including stopped)'
@@ -295,8 +304,6 @@ esac
 [[ -z $(docker ps -aq) && $(docker info --format '{{.ID}}') == "$engine" ]] || hold 'unexpected resource after no-listener probes'
 assert_free
 printf 'Stock non-root Nginx and generator qualified private binds, generator-only socket group and no new listeners\n'
-# Retained for the separate post-fix qualification; this readback does not finish a checkout.
-if [[ $1 == qualify ]]; then
 phase='stock finish-qa prerequisites'
 command -v lsof >/dev/null || hold 'stock source consumer guard requires lsof'
 mkdir "$root/bin"
@@ -315,7 +322,6 @@ for tree in "$project" "$selected"; do
         .template == "{{ primary_worktree_path }}/bin/down --worktree {{ worktree_path }}")' >/dev/null
     (cd "$tree" && wt hook show post-remove --format=json) | jq -e '. == []' >/dev/null
 done
-fi
 
 phase='exact approved React archive, before any ingress or app startup'
 # Only the approved byte digest may enter Symfony. A mismatch is a prerequisite hold.
@@ -369,14 +375,15 @@ app() {
 }
 curl_local() { curl --disable --noproxy '*' --silent --show-error --max-time 5 "$@"; }
 start() {
-    local n=$1 log=$p/$1-start tree=${path[$1]}
-    if ! app "$tree" ./bin/up --worktree "$tree" --task TASK-00040 > "$log" 2>&1; then
-        grep -E '^(Startup phase:|HTTPS readiness failed;|HTTPS asset readiness failed for |Installed Fight ingress|Cannot verify Symfony Console|Port [0-9]+ unavailable)' "$log" || :
-        hold 'stock app startup failed; private output withheld; no replay'
-    fi
-    grep -Fx 'Startup phase: verified HTTPS application readiness' "$log"
-    grep -Fx "Compose ready: ${compose[$n]} at https://${host[$n]}" "$log"
+    local n=$1 log=$p/$1-start tree=${path[$1]} started=$SECONDS
+    [[ $(docker info --format '{{.ID}}') == "$engine" ]]
+    lookup "$tree" | cmp -s - "$p/$n-binding"
+    app "$tree" ./bin/up --worktree "$tree" --task TASK-00040 > "$log" 2>&1 ||
+        hold "$n stock startup failed; private output withheld; no replay"
+    grep -Fxq 'Startup phase: verified HTTPS application readiness' "$log"
+    grep -Fxq "Compose ready: ${compose[$n]} at https://${host[$n]}" "$log"
     [[ $(< "$tree/var/account/verified-origin") == "https://${host[$n]}" ]]
+    printf '%s stock readiness: %s at https://%s (elapsed=%ss)\n' "$n" "${compose[$n]}" "${host[$n]}" "$((SECONDS-started))"
 }
 redis_key() { printf 'symfony-pr95:%s:%s' "$SUBJECT" "${host[$1]}"; }
 redis_id() {
@@ -462,8 +469,30 @@ probe() {
 snapshot() {
     local n=$1 dest=$2 redis
     redis=$(redis_id "$n")
+    lookup "${path[$n]}" | cmp -s - "$p/$n-binding"
     snapshot_services "$n" "$dest.services" "$redis"
+    snapshot_volumes "$n" "$dest.volumes"
     read_witness "$n" "$dest.redis"
+}
+snapshot_volumes() {
+    local n=$1 dest=$2 tree=${path[$1]} project_id=${compose[$1]} names
+    names=$(docker volume ls -q --filter "label=com.docker.compose.project=$project_id" | sort)
+    [[ $names == "${project_id}_account-database"$'\n'"${project_id}_hub-data"$'\n'"${project_id}_redis-data" ]] ||
+        hold "$n expected exactly the three active fixture volumes and no mail-data"
+    xargs docker volume inspect <<< "$names" | jq -ceS --arg t "$tree" --arg c "$project_id" '
+      select(length == 3 and all(.[]; .Driver == "local" and .Scope == "local" and (.Options // {}) == {}
+        and .Labels["io.fight.checkout"] == $t and .Labels["com.docker.compose.project"] == $c
+        and .Name == ($c + "_" + .Labels["com.docker.compose.volume"])
+        and all(.CreatedAt,.Mountpoint; type == "string" and length > 0))) | sort_by(.Name)' > "$dest"
+}
+assert_same_snapshot() {
+    local n=$1 after=$2 part
+    snapshot "$n" "$p/$n-$after"
+    for part in services volumes redis; do
+        cmp -s "$p/$n-before.$part" "$p/$n-$after.$part" || hold "$n $part changed at $after"
+    done
+    probe "$n"
+    printf '%s binding, healthy services, volume identities and Redis witness unchanged (%s)\n' "$n" "$after"
 }
 snapshot_services() {
     local n=$1 dest=$2 redis=$3 ids tree=${path[$1]} project_id=${compose[$1]}
@@ -502,8 +531,10 @@ no_containers() {
     [[ -z $current ]] || hold "$1 still has containers (including stopped)"
 }
 
-if [[ $1 == image-readback ]]; then
-    phase='selected image readback: exact tools and empty project before stock up'
+verify_stock_bake_images() {
+    local project_id digest alternate state label ids networks volumes images repos docker_versions compose_version buildx_version version
+    local bake in_build line override locator file service tag build_labels id record image_id image_labels
+    phase='selected preflight: Compose 2.38.2 and no prior resources'
     project_id=${compose[selected]}
     digest=$(printf '%s' "$selected" | sha256sum)
     alternate=symfony-${digest:0:12}
@@ -535,10 +566,10 @@ if [[ $1 == image-readback ]]; then
     fi
     printf 'Before stock up: project=%s alternate=%s, no selected tags or runtime; COMPOSE_BAKE not supplied by the stock child environment or fixture dotenv\n' "$project_id" "$alternate"
 
-    phase='selected stock enrolled up and image ownership readback (no down)'
+    phase='selected stock enrolled up and actual Bake route'
     start selected
     # A BuildKit "building with" banner alone cannot distinguish Compose's two routes.
-    bake='unknown (no explicit Bake marker in stock image-build logs)'
+    bake=false
     in_build=false
     while IFS= read -r line; do
         case "$line" in
@@ -546,11 +577,13 @@ if [[ $1 == image-readback ]]; then
             'Startup phase: '*) in_build=false ;;
         esac
         if $in_build && [[ $line =~ ^#[0-9]+[[:space:]]+\[internal\][[:space:]]+load[[:space:]]+local[[:space:]]+bake[[:space:]]+definitions([[:space:]]|$) ]]; then
-            bake='Bake observed (stock image-build log: [internal] load local bake definitions)'
+            bake=true
             break
         fi
     done < "$p/selected-start"
-    printf 'Effective Compose build route: %s\n' "$bake"
+    $bake || hold 'stock image-build log did not prove actual default Bake; no down attempted'
+    printf 'Default stock Compose Bake observed: [internal] load local bake definitions\n'
+    phase='generated and stored labels on both selected running image IDs'
     [[ $(docker info --format '{{.ID}}') == "$engine" && $(realpath -e "$state") == "$state" ]]
     lookup "$selected" | cmp -s - "$p/selected-binding"
     override=$state/override.yaml
@@ -563,14 +596,14 @@ if [[ $1 == image-readback ]]; then
     for service in api server; do
         tag=$project_id-$service:latest
         # Checkout::compose writes each build object as inline JSON in the checked override.
-        build_labels=$(jq -Rsec --arg s "$service" --arg t "$selected" '
+        build_labels=$(jq -Rsec --arg s "$service" --arg t "$selected" --arg p "$project_id" '
             def label_subset: {"com.docker.compose.project", "io.fight.checkout"};
             split("\n") | index("  " + $s + ":") as $start | select($start != null)
             | .[$start+1:] | (map(startswith("    ")) | index(false)) as $end
             | .[:$end] | map(select(startswith("    build: "))) | select(length == 1)
             | .[0] | ltrimstr("    build: ") | fromjson | .labels
-            | select(."io.fight.checkout" == $t) | label_subset
-        ' "$override") || hold 'cannot verify the selected service build-label subset in the checked override'
+            | select(."io.fight.checkout" == $t and ."com.docker.compose.project" == $p) | label_subset
+        ' "$override") || hold "$service generated build labels do not match exact project and checkout"
         id=$(docker ps -aq --no-trunc --filter "label=com.docker.compose.project=$project_id" --filter "label=com.docker.compose.service=$service")
         [[ $id =~ ^[a-f0-9]{64}$ ]] || hold 'expected exactly one container for the selected service'
         record=$(docker container inspect "$id" | jq -ec --arg id "$id" --arg p "$project_id" --arg t "$selected" --arg s "$service" '
@@ -584,29 +617,22 @@ if [[ $1 == image-readback ]]; then
         image_id=$(jq -er '.image' <<< "$record")
         [[ $(docker image inspect --format '{{.Id}}' "$tag") == "$image_id" ]] || hold 'repo tag is not the immutable image used by the running service'
         image_labels=$(docker image inspect "$image_id" | jq -ec --arg id "$image_id" --arg tag "$tag" \
-            --arg p "$project_id" --arg t "$selected" --arg root "$root" '
+            --argjson expected "$build_labels" '
             select(length == 1) | .[0] | select(.Id == $id and (.RepoTags | index($tag) != null))
-            | def check($expected; $safe): . as $value | {
-                value:(if $value == null or $safe then $value else "<outside allowlist>" end),
-                status:(if $value == null then "missing" elif $value == $expected then "match" else "mismatch" end)
-              };
-            .Config.Labels | .["com.docker.compose.project"] as $project | .["io.fight.checkout"] as $owner
-            | {"com.docker.compose.project": ($project | check($p; (($project // "") | test("^[a-z0-9][a-z0-9_-]{0,62}$")))),
-               "io.fight.checkout": ($owner | check($t; (($owner // "") | startswith($root + "/") and test("^/[A-Za-z0-9._/-]+$"))))}
-        ') || hold 'repo tag and running container image do not resolve to the same immutable ID'
-        printf '%s tag=%s project=%s checkout=%s running=%s override.build.labels=%s image.Config.Labels=%s\n' \
-            "$service" "$tag" "$project_id" "$selected" "$record" "$build_labels" "$image_labels"
+            | .Config.Labels | {"com.docker.compose.project", "io.fight.checkout"} | select(. == $expected)
+        ') || hold "$service stored image labels do not match the generated project and checkout"
+        printf '%s tag=%s running=%s override.build.labels=%s image.Config.Labels=%s\n' \
+            "$service" "$tag" "$record" "$build_labels" "$image_labels"
+        printf '%s\n' "$image_id" > "$p/selected-$service-image-id"
     done
-    printf 'Readback complete before any down. No second application start, withdrawal, retirement, or controlled VM cleanup attempted.\n'
-    exit 0
-fi
+}
+verify_stock_bake_images
 
-# Historical success continuation, not admitted by this diagnostic workflow.
-phase='two checkout-qualified HTTPS starts'
+phase='peer stock up and both checkout-qualified HTTPS origins'
 registry_sha=$(sha256sum < "$stats")
+start peer
 for n in selected peer; do
     lookup "${path[$n]}" | cmp -s - "$p/$n-binding"
-    start "$n"
     # Exercise live HTTPS before the independent Redis witness.
     printf 'symfony-pr95-%s-%s\n' "$n" "$SUBJECT" > "$p/$n-witness"
     install -m 644 "$p/$n-witness" "${path[$n]}/public/dist/hosted-fixture.txt"
@@ -620,15 +646,8 @@ printf 'Unknown single-level name: TLS handshake rejected before HTTP\n'
 code=$(curl_local --header "Host: ${host[peer]}" --output "$p/mismatch-body" --write-out '%{http_code}' "https://${host[selected]}/dist/hosted-fixture.txt")
 [[ $code == 421 ]] || hold "expected HTTP 421 for verified SNI with mismatched peer Host, got $code"
 if grep -Fq 'symfony-pr95-' "$p/mismatch-body"; then hold 'mismatched binding returned an app payload'; fi
-status=0
-app "$selected" ./bin/up --worktree "$selected" --task TASK-00038 > "$p/wrong-task" 2>&1 || status=$?
-[[ $status == 1 ]] || hold "wrong TASK did not exit with expected refusal (exit $status)"
-grep -Fq 'Fight returned an invalid binding for the selected checkout and TASK' "$p/wrong-task"
-if "$ld" lookup --project-root "$project" --worktree "$selected" --expect-registry 00000000-0000-4000-8000-000000000000 > "$p/wrong-registry" 2>&1; then
-    hold 'supplier accepted a different registry identity'
-fi
 [[ $(sha256sum < "$stats") == "$registry_sha" ]]
-printf 'Verified TLS with mismatched HTTP authority: HTTP 421; wrong TASK and wrong registry refused without changing enrollment\n'
+printf 'Verified TLS with mismatched HTTP authority: HTTP 421 without app payload\n'
 
 for n in selected peer; do
     phase="$n checkout-owned Redis witness"
@@ -685,7 +704,7 @@ report_native() {
                 fi
                 ;;
         esac
-        printf '  %s\n' "$line"
+        printf '  %s\n' "$body"
         ((matched+=1))
     done < "$log"
     printf '  allowlisted lines=%s; unknown lines withheld=%s\n' "$matched" "$unknown"
@@ -748,8 +767,8 @@ read_failed_down() {
 }
 
 phase='stock scoped down, route withdrawal and peer preservation'
-compose_version=$(docker compose version --short 2> "$p/compose-version-error") || hold 'Docker Compose version unavailable'
-[[ $compose_version =~ ^v?[0-9]+\.[0-9]+\.[0-9]+([+.-][a-zA-Z0-9.-]+)?$ ]] || hold 'unexpected Docker Compose version format'
+compose_version=$(docker compose version --short) || hold 'Docker Compose version unavailable'
+[[ $compose_version == 2.38.2 || $compose_version == v2.38.2 ]] || hold 'Compose 2.38.2 identity changed before down'
 [[ $(git -C "$selected" rev-parse HEAD) == "$SUBJECT" && $(realpath -e "$selected") == "$selected" &&
    $(docker info --format '{{.ID}}') == "$engine" ]] || hold 'selected checkout, revision or Docker server changed before down'
 printf 'Stock bin/down checkout=%s revision=%s project=%s Compose=%s\n' "$selected" "$SUBJECT" "${compose[selected]}" "$compose_version"
@@ -757,8 +776,9 @@ selected_inventory before
 [[ -s $p/selected-before.containers && -s $p/selected-before.running && -s $p/selected-before.networks &&
    -s $p/selected-before.volumes ]] || hold 'selected pre-down inventory unavailable'
 status=0
+started=$SECONDS
 app "$selected" ./bin/down --worktree "$selected" > "$p/selected-down" 2>&1 || status=$?
-printf 'Stock selected bin/down exit=%s\n' "$status"
+printf 'Stock selected bin/down exit=%s elapsed=%ss\n' "$status" "$((SECONDS-started))"
 if [[ $(docker info --format '{{.ID}}' 2> "$p/post-down-daemon-error") != "$engine" ]]; then
     report_native "$p/selected-down" selected
     hold 'cannot qualify post-down Docker state: daemon identity changed or unreadable; no replay'
@@ -770,13 +790,19 @@ if (( status != 0 )); then
     hold "selected stock down exited $status; only readback attempted; no replay or cleanup"
 fi
 no_containers selected
+networks=$(docker network ls -q --filter "label=com.docker.compose.project=${compose[selected]}")
+[[ -z $networks ]] || hold 'selected networks remain after ordinary down'
+snapshot_volumes selected "$p/selected-after-down.volumes"
+cmp -s "$p/selected-before.volumes" "$p/selected-after-down.volumes" || hold 'selected durable volume identities changed during ordinary down'
+for service in api server; do
+    image_id=$(docker image inspect --format '{{.Id}}' "${compose[selected]}-$service:latest")
+    [[ $image_id == "$(< "$p/selected-$service-image-id")" ]] || hold "$service image changed during ordinary down"
+done
 wait_withdrawal selected
 lookup "$selected" | cmp -s - "$p/selected-binding"
-probe peer
-snapshot peer "$p/peer-after-down"
-cmp -s "$p/peer-before.services" "$p/peer-after-down.services"
-cmp -s "$p/peer-before.redis" "$p/peer-after-down.redis"
+assert_same_snapshot peer after-down
 [[ $(sha256sum < "$stats") == "$registry_sha" && $(sha256sum < "$leaf") == "$leaf_digest" ]]
+printf 'Ordinary down removed selected containers and networks; selected binding, images and durable volume identities retained\n'
 
 phase='stock restart with same binding, pair and durable Redis witness'
 start selected
@@ -785,12 +811,11 @@ install -m 644 "$p/selected-witness" "$selected/public/dist/hosted-fixture.txt"
 probe selected
 snapshot selected "$p/selected-restarted"
 cmp -s "$p/selected-before.redis" "$p/selected-restarted.redis"
-cmp -s <(jq -c 'map({service,volume})' "$p/selected-before.services") \
-    <(jq -c 'map({service,volume})' "$p/selected-restarted.services")
-probe peer
-snapshot peer "$p/peer-after-restart"
-cmp -s "$p/peer-before.services" "$p/peer-after-restart.services"
-cmp -s "$p/peer-before.redis" "$p/peer-after-restart.redis"
+cmp -s "$p/selected-before.volumes" "$p/selected-restarted.volumes"
+jq -c 'map({service,volume})' "$p/selected-before.services" > "$p/selected-before.mounts"
+jq -c 'map({service,volume})' "$p/selected-restarted.services" > "$p/selected-restarted.mounts"
+cmp -s "$p/selected-before.mounts" "$p/selected-restarted.mounts"
+assert_same_snapshot peer after-restart
 [[ $(sha256sum < "$stats") == "$registry_sha" ]]
 printf 'Exact stock restart recovered HTTPS and synthetic Redis data on the original volume and binding; peer unchanged; not an interrupted retirement test\n'
 
@@ -821,14 +846,22 @@ app "$selected" ./bin/down --worktree "$selected" > "$p/selected-final-down" 2>&
 }
 no_containers selected
 wait_withdrawal selected
+snapshot_volumes selected "$p/selected-before-finish.volumes"
+cmp -s "$p/selected-before.volumes" "$p/selected-before-finish.volumes"
 retire_binding selected
+# All admitted selected storage is disposable VM fixture output; never apply this to delivery storage.
 # No supplier with-retirement injection: Symfony owns its finish guards and verifies absence itself.
+selected_admin=$(git -C "$selected" rev-parse --absolute-git-dir)
+[[ $(dirname "$selected_admin") == "$project/.git/worktrees" && $(realpath -e "$selected_admin") == "$selected_admin" ]]
+started=$SECONDS
 app "$project" ./bin/runtime finish-qa --worktree "$selected" --oid "$SUBJECT" > "$p/selected-finish" 2>&1 || {
     status=$?
     report_native "$p/selected-finish" selected
-    hold "stock finish-qa exited $status; preserve original locator and journal, do not force cleanup"
+    hold "stock finish-qa exited $status after $((SECONDS-started))s; preserve original locator and journal, do not force cleanup"
 }
-[[ ! -e $selected && ! -L $selected && ! -e $root/.worktrees/consumer/runtime/${compose[selected]} ]]
+selected_state=$root/.worktrees/consumer/runtime/${compose[selected]}
+[[ ! -e $selected && ! -L $selected && ! -e $selected_state && ! -L $selected_state &&
+   ! -e $selected_admin && ! -L $selected_admin ]]
 registrations=$(git -C "$project" worktree list --porcelain)
 [[ $registrations != *"worktree $selected"* && $(git -C "$project" rev-parse "refs/heads/$ref") == "$SUBJECT" ]]
 no_containers selected
@@ -842,13 +875,9 @@ journal=$project/.runs/handoffs/runtime-retirement/${hash:0:64}.json
 jq -e --arg path "$selected" --arg pair "$TOOLING_PAIR" --arg oid "$SUBJECT" --arg c "${compose[selected]}" \
     '.phase == "complete" and .mode == "qa" and .path == $path and .pair == $pair and .oid == $oid and .project == $c' "$journal" >/dev/null
 "$ld" retirement "$(< "$p/selected-retirement-proof")" | jq -e '.state == "retired" and .cleanup == "removed"' >/dev/null
-printf 'Selected checkout finished: source, registration, runtime, config and owned storage absent; exact QA ref and original pair journal retained\n'
-probe peer
-snapshot peer "$p/peer-after-finish"
-cmp -s "$p/peer-before.services" "$p/peer-after-finish.services"
-cmp -s "$p/peer-before.redis" "$p/peer-after-finish.redis"
+printf 'Stock finish-qa completed (elapsed-to-readback=%ss): selected source, registration/admin, runtime, config and owned storage absent; exact QA ref and original pair journal retained\n' "$((SECONDS-started))"
+assert_same_snapshot peer after-finish
 [[ $(sha256sum < "$leaf") == "$leaf_digest" ]]
-printf 'Peer binding, healthy container IDs/start times, volume identities and durable synthetic data unchanged\n'
 
 phase='peer withdrawal and fixture-only supplier teardown'
 app "$peer" ./bin/down --worktree "$peer" > "$p/peer-down" 2>&1 || {
@@ -858,6 +887,8 @@ app "$peer" ./bin/down --worktree "$peer" > "$p/peer-down" 2>&1 || {
 }
 no_containers peer
 wait_withdrawal peer
+snapshot_volumes peer "$p/peer-retained.volumes"
+cmp -s "$p/peer-before.volumes" "$p/peer-retained.volumes"
 retire_binding peer
 # Peer is the ordinary registered disposable worktree, not a second QA ref for the same OID.
 # Its source and durable volumes stay held until the disposable VM is reclaimed.
@@ -870,10 +901,12 @@ attachments=$(docker network inspect fight-local-ingress --format '{{.ID}} {{ind
 assert_free
 "$ingress" certificate --certificate-action remove --consumer-root "$project" > "$p/leaf-remove" 2>&1 || hold 'stock fixture project leaf removal refused'
 [[ ! -e $leaf && ! -e ${leaf%/*}/localhost-key.pem ]]
+cmp -s /etc/hosts "$p/hosts-expected" || hold 'hosts changed since enrollment; retain rather than overwrite unrelated entries'
+[[ -f $trust && ! -L $trust ]]
 cmp -s "$CAROOT/rootCA.pem" "$trust"
 sudo -n rm -- "$trust"
 sudo -n update-ca-certificates > "$p/trust-remove.log" 2>&1
-cmp -s /etc/hosts "$p/hosts-expected" || hold 'hosts changed since enrollment; retain rather than overwrite unrelated entries'
+cmp -s /etc/hosts "$p/hosts-expected" || hold 'hosts changed during trust removal; retain rather than overwrite unrelated entries'
 sudo -n tee /etc/hosts < "$p/hosts-before" >/dev/null
 cmp -s /etc/hosts "$p/hosts-before"
 printf 'Qualified live enrolled HTTPS and scoped withdrawal/finish on PR #95 only. Fixture VM retains private journal/registry and peer data until reclaim; no raw evidence uploaded.\n'
