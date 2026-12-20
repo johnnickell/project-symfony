@@ -26,13 +26,12 @@ jobs:
           fetch-depth: 0
       - name: Install and verify Agent OS host tooling
         id: tooling
-        uses: johnnickell/fight-agent-os/.github/actions/setup-fight-tooling@1ac1171a617b5685f516752f91184d9f4c890813
+        uses: johnnickell/fight-agent-os/.github/actions/setup-fight-tooling@bbdded6ab15ce83e05d46fd991ff2db0378a72cc
         with:
-          github-token: ${{ github.token }}
           subject: ${{ github.event.pull_request.head.sha || github.sha }}
           kit: ${{ vars.FIGHT_TOOLING_KIT }}
           api: '1'
-          capabilities: planning,archive,build,build-workflow,runtime,runtime-workflow,ingress,ingress-workflow,retirement,consumer-recheck,configured-mounts,protected-files
+          capabilities: planning,build,build-workflow,runtime,retirement,consumer-recheck,configured-mounts,protected-files
       - name: Verify host tooling and checkout
         env:
           TOOLING_LAUNCHER: ${{ steps.tooling.outputs.launcher }}

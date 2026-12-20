@@ -19,6 +19,13 @@ iteration; they do not replace it. A successful gate is not independent Review, 
   ready. The local full lane may reuse a qualifying application receipt; `./bin/build --force` always runs
   fresh application checks. Neither a planning-only pass nor reuse means the suites executed.
 
+Hosted Build checks out the exact event head with full history. For a PR it compares the complete change from
+its merge base with the event's target commit; for a push it uses the previous tip only when it is the verified
+comparison base. The same gate chooses the lane once. Hosted full verification runs the installed file-guard
+smoke before preparing the application and uploads the Unit-only Clover report on success. Planning-only
+verification skips the Docker smoke, application preparation, application checks and Unit upload. See
+[Agent OS host tooling](LOCAL_TOOLING.md#agent-os-host-tooling) for setup and retries.
+
 ## Preparation and isolation
 
 For full application verification use repository-owned wrappers, not host PHP/Composer or a sibling vendor directory:

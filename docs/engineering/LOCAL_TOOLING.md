@@ -35,11 +35,11 @@ single-link rule; it cannot qualify hard-linked files by switching to a new pair
 The PHP tooling installation does not register the separate HTTPS supplier. Keep its existing discovery and
 explicit routing, certificate and trust operations.
 
-The required GitHub **Build** job uses the pinned Agent OS setup action to install tooling into a private store
-on its hosted Linux x86-64 runner. Agent OS owns the installer and the default stable channel. Leave the
-repository Actions variable `FIGHT_TOOLING_KIT` unset to use that channel after the supplier promotes it. The
-pilot uses the approved exact-release override: one JSON object with exactly these three string fields from
-`johnnickell/fight-agent-os`:
+The required GitHub **Build** job uses the pinned Agent OS `setup-fight-tooling` action to install tooling into a
+private store on its hosted Linux x86-64 runner. Agent OS owns the installer and default stable channel. Keep the
+approved exact `FIGHT_TOOLING_KIT` override for the pilot. Without an override the action uses the supplier's
+stable channel; if that channel is not promoted, setup stops. The override is one JSON object with exactly these
+three string fields from the immutable `johnnickell/fight-agent-os` release:
 
 | Field | Value |
 | --- | --- |
@@ -47,19 +47,23 @@ pilot uses the approved exact-release override: one JSON object with exactly the
 | `commit` | Full 40-character commit SHA that the tag resolves to |
 | `manifest_sha256` | SHA-256 of the `VERIFY-SHA256SUMS` file bytes |
 
-The action verifies that the checkout matches the literal source commit, authenticates the immutable release
-and verifies the manifest bytes and required assets. It derives the exact Linux pair from the kit, installs it
-without setting an active default and compares live discovery with the release identity. Symfony uses the
-verified launcher's directory as `FIGHT_TOOLING_STORE` and runs `./bin/runtime selection` as a native smoke
-check before the [canonical gate selects a lane](BUILD.md#choose-the-verification-lane). Do not request the optional
-selector from the installer as a prerequisite for all operations: the older pilot still supports full verification.
-The built-in contents-read token is used only for supplier API lookups.
+The action verifies the literal source commit, immutable release, manifest bytes and required assets. It installs
+and verifies the exact Linux pair without setting an active default. Ordinary Build is independent: a retry selects
+and verifies tooling again from the override or channel offered to that attempt, without looking up a prior
+checkpoint. Only jobs that resume previous effects opt into the supplier's linked setup and need `actions: read`.
+They must recover the original selection or stop, not switch to independent setup to get past a hold.
 
-For the pilot, verify the logged source revision, runner image/version/architecture, run URL, release, pair,
-provider and PHP CLI identities, native smoke, canonical gate and Unit artifact on the exact authorized PR head
-targeting `develop`. A local Linux install or an earlier run of the temporary adapter does not qualify the shared
-action in this workflow. The pinned action refuses a run retry without the original saved selection; the current
-pilot workflow does not restore one.
+Symfony uses the verified launcher's directory as `FIGHT_TOOLING_STORE` and runs `./bin/runtime selection` as a
+native smoke check. The [canonical gate selects a lane](BUILD.md#choose-the-verification-lane). The selector
+capability is optional: without it, the gate reports why it ran full checks. Before full hosted preparation, the
+file-guard smoke checks stopped containers: it allows a disjoint bind and holds exact, parent and alias binds to
+a protected file. It does not start a container or exercise source retirement. Planning-only runs skip the smoke
+and all application preparation.
+
+For pilot evidence on the exact authorized PR head to `develop`, verify the source revision, action pin, run and
+attempt, runner identity, release, pair, provider and PHP CLI identities, native smoke and actual gate lane.
+Full Build must also show the file-guard result and Unit-only artifact; planning-only Build must show the skipped
+checks and no Unit upload. Local proof and runs at an earlier pin do not qualify this workflow.
 
 ## Planned AccessControl rollout
 

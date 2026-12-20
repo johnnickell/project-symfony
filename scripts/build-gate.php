@@ -142,6 +142,7 @@ final class BuildGate
             echo "[build] PASS Planning whitespace\n";
             echo "Skipped: application preparation, application checks and Unit coverage generation.\n";
             if ($hosted !== null) {
+                echo "Skipped: hosted Docker file-guard check.\n";
                 Native::require(file_put_contents((string) getenv('GITHUB_OUTPUT'), "lane=planning\n", FILE_APPEND) === 14,
                     'Cannot report verified planning lane to GitHub');
             }
@@ -191,6 +192,9 @@ final class BuildGate
         }
         $planning = $this->validatePlanning();
         if ($hosted) {
+            echo "\n[build] START Hosted file guard\n";
+            HostProcess::run(['bash', 'scripts/check-host-file-guard.sh'], $this->root);
+            echo "[build] PASS Hosted file guard\n";
             HostProcess::run(['cp', '-n', '.env.example', '.env'], $this->root);
             HostProcess::run(['./bin/prepare', '--gate-only'], $this->root);
         }
