@@ -17,22 +17,47 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      FIGHT_SETUP_SUBJECT: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
       - uses: actions/checkout@v4
         with:
           # Verify the literal source head, not only GitHub's synthetic PR merge.
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ env.FIGHT_SETUP_SUBJECT }}
           persist-credentials: false
       - name: Install and verify Agent OS host tooling
+        id: tooling
+        uses: johnnickell/fight-agent-os/.github/actions/setup-fight-tooling@1ac1171a617b5685f516752f91184d9f4c890813
+        with:
+          github-token: ${{ github.token }}
+          subject: ${{ env.FIGHT_SETUP_SUBJECT }}
+          kit: ${{ vars.FIGHT_TOOLING_KIT }}
+          api: '1'
+          capabilities: planning,archive,build,build-workflow,runtime,runtime-workflow,ingress,ingress-workflow,retirement,consumer-recheck,configured-mounts,protected-files
+      - name: Verify the installed file guard
         shell: bash
-        env:
-          FIGHT_TOOLING_KIT: ${{ vars.FIGHT_TOOLING_KIT }}
-          STARTER_REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
-        run: bash scripts/setup-ci-tooling
-      - name: Prepare checkout
         run: |
-          : "${FIGHT_TOOLING_LAUNCHER:?Verified launcher missing}" "${FIGHT_TOOLING_PAIR:?Verified pair missing}"
+          fixture=$(mktemp -d "$RUNNER_TEMP/symfony-file-guard.XXXXXXXX")
+          image=
+          cleanup() {
+            if [[ -n "$image" ]]; then docker image rm "$image"; fi
+            rmdir -- "$fixture"
+          }
+          trap cleanup EXIT
+          # A unique empty image is sufficient: the guard inspects mounts, never starts containers.
+          image=$(tar -cf - -T /dev/null | docker import --change 'CMD ["/unused"]' \
+            --change "LABEL symfony.file-guard=${fixture##*/}" -)
+          "$FIGHT_TOOLING_LAUNCHER" run "$FIGHT_TOOLING_PAIR" 1 retirement,consumer-recheck,configured-mounts,protected-files \
+            "$PWD/scripts/check-host-file-guard.php" "$fixture" "$image"
+      - name: Prepare checkout
+        env:
+          TOOLING_LAUNCHER: ${{ steps.tooling.outputs.launcher }}
+          TOOLING_PAIR: ${{ steps.tooling.outputs.pair }}
+        run: |
+          : "${TOOLING_LAUNCHER:?Verified launcher missing}" "${TOOLING_PAIR:?Verified pair missing}"
+          test "$TOOLING_LAUNCHER:$TOOLING_PAIR" = "$FIGHT_TOOLING_LAUNCHER:$FIGHT_TOOLING_PAIR"
           test -x "$FIGHT_TOOLING_LAUNCHER"
+          test "$RUNNER_ENVIRONMENT:$RUNNER_ARCH:$(uname -s):$(uname -m)" = github-hosted:X64:Linux:x86_64
           export FIGHT_TOOLING_STORE="${FIGHT_TOOLING_LAUNCHER%/fight-tooling}"
           export APP_UID="$(id -u)" APP_GID="$(id -g)"
           printf 'APP_UID=%s\nAPP_GID=%s\nFIGHT_TOOLING_STORE=%s\n' "$APP_UID" "$APP_GID" "$FIGHT_TOOLING_STORE" >> "$GITHUB_ENV"
