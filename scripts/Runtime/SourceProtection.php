@@ -13,8 +13,27 @@ use RecursiveIteratorIterator;
 /** Preserves the native consumer and filesystem holds used by guarded removal */
 final class SourceProtection
 {
-    private static function readonlyDockerHandles(string $output, string $main): void
+    private static function checkLsofResult(int $exit, string $output, string $error, string $site, string $main): void
     {
+        $unexpectedStatus = !in_array($exit, [0, 1], true);
+        $hasDiagnostics = trim($error) !== '';
+        $visibility = 'Source consumer visibility unavailable (site='.$site;
+        if ($unexpectedStatus || $hasDiagnostics) {
+            // Name known tool warnings without including the process inventory or paths from stderr.
+            $warning = match (true) {
+                preg_match("/^lsof: WARNING: can't stat\\(\\) /m", $error) === 1 => 'filesystem-stat',
+                preg_match("/^lsof: WARNING: can't stat\\(/m", $error) === 1 => 'path-stat',
+                preg_match("/^lsof: WARNING: can't opendir\\(/m", $error) === 1 => 'directory-read',
+                default => null,
+            };
+            Native::require(false, $visibility.' reason='.($unexpectedStatus ? 'unexpected-status' : 'diagnostic-output')
+                .' exit='.$exit.' diagnostics='.($hasDiagnostics ? 'present' : 'absent')
+                .($warning === null ? '' : ' warning='.$warning).')');
+        }
+        $output = trim($output);
+        if ($output === '') {
+            return;
+        }
         $records = [];
         $process = [];
         $last = null;
@@ -33,7 +52,7 @@ final class SourceProtection
                 $records[$last][$key] = $value;
             }
         }
-        Native::require($records !== [], 'Source consumer visibility unavailable');
+        Native::require($records !== [], $visibility.' reason=unrecognized-result exit='.$exit.')');
         $qualified = [];
         foreach ($records as $record) {
             $process = $record['process'];
@@ -55,20 +74,23 @@ final class SourceProtection
         }
     }
 
-    /** @param list<string> $alsoProtect Other surviving directories rechecked in the same inventory. */
-    public static function checkConsumers(string $checkout, string $main, bool $allowMissing = false, array $alsoProtect = []): void
-    {
+    /** @param list<string> $alsoProtect Generated config directories rechecked in the same inventory. */
+    public static function checkConsumers(
+        string $checkout,
+        string $main,
+        bool $allowMissing = false,
+        array $alsoProtect = [],
+        bool $generatedConfig = false,
+    ): void {
         if ($allowMissing && !Native::exists($checkout)) {
             return; // Missing settings are never created by finish.
         }
         $directories = [$checkout, ...$alsoProtect];
-        MountGuard::check($main, $directories, static function () use ($directories, $main): void {
-            foreach ($directories as $path) {
+        MountGuard::check($main, $directories, static function () use ($directories, $main, $generatedConfig): void {
+            foreach ($directories as $index => $path) {
+                $site = $generatedConfig || $index !== 0 ? 'generated-config' : 'source';
                 [$exit, $out, $error] = Native::process(['lsof', '-nP', '-Fpuaftn', '+D', $path], $main, capture: true, timeout: 60);
-                Native::require(in_array($exit, [0, 1], true) && trim($error) === '', 'Source consumer visibility unavailable');
-                if (trim($out) !== '') {
-                    self::readonlyDockerHandles(trim($out), $main);
-                }
+                self::checkLsofResult($exit, $out, $error, $site, $main);
             }
         });
     }

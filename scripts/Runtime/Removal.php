@@ -621,7 +621,7 @@ final class Removal
     {
         $state = $checkout->state();
         try {
-            SourceProtection::checkConsumers($state, $checkout->main, allowMissing: $allowMissing);
+            SourceProtection::checkConsumers($state, $checkout->main, allowMissing: $allowMissing, generatedConfig: true);
         } catch (RuntimeException $error) {
             throw new RuntimeException($progress.'. No further changes to generated config at '.$state.': '.$error->getMessage(), previous: $error);
         }
