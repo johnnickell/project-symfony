@@ -2,7 +2,7 @@
 id: T-00004
 prd: PRD-00002
 title: Prepare Fight Common 2.0 Migration
-status: needs-info
+status: ready-for-agent
 blocked_by:
 ---
 
@@ -10,18 +10,20 @@ blocked_by:
 
 ## Outcome
 
-Make the future migration visible without defining or implementing speculative breaking changes.
+The [published contract](https://github.com/johnnickell/fight-common/blob/v2.0.0/CHANGELOG.md),
+[removal inventory](https://github.com/johnnickell/fight-common/blob/v2.0.0/docs/maintenance/v2-removal-inventory.md)
+and [upgrade guide](https://github.com/johnnickell/fight-common/blob/v2.0.0/UPGRADE.md) satisfy the information gate.
+Keep this legacy PRD record for traceability. Select [TASK-00048](../tasks/00048-TASK.md) once for the work.
 
 ## Scope
 
-- In scope: inventory this starter's affected use only after the owning contract exists.
-- Out of scope: 2.0 code changes, dependency upgrades, or a support receipt.
+Inventory Symfony impacts and rehearse the paired upgrade in isolation. Keep permanent dependency changes,
+account cutover and release decisions separate.
 
 ## Acceptance Criteria
 
-- [ ] Wait for the Fight Common 2.0 contract, deprecation-removal inventory, and migration guide.
-- [ ] After that authority exists, identify Symfony-local changes and create bounded executable slices.
+- [ ] Verify the local impact report, exact trial result and bounded changes needed before adoption.
 
 ## Verification
 
-Confirm the three owning Fight Common artifacts exist before changing this ticket to `ready-for-agent`.
+Use TASK-00048 evidence. No second implementation or support certificate is required.
