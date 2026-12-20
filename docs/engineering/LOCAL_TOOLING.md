@@ -41,9 +41,10 @@ contains exactly three string fields:
 The workflow saves the supplier's exact selection so a rerun restores the original kit rather than resolving a
 new one. The action checks the literal source commit, verifies the release and platform proof, installs without
 changing an active default, and verifies the discovered API, capabilities and Linux identity. Symfony uses that launcher and
-pair for gate-only preparation and the canonical gate. Between those steps, a disposable smoke check calls the
-installed file guard against stopped containers to verify that an unrelated bind is allowed and exact, parent and
-alias binds to a protected file are held. It does not start a container or exercise source retirement.
+pair for gate-only preparation and the canonical gate. Before starting the application stack, a disposable smoke
+check calls the installed file guard against stopped containers. It verifies that an unrelated bind is allowed
+and exact, parent and alias binds to a protected file are held. It does not start a container or exercise source
+retirement.
 
 Verify the logged source revision, action pin, runner identity, release and provider/CLI identities, file-guard
 result, canonical gate and Unit artifact on the exact authorized PR head targeting `develop`. Local proof does not

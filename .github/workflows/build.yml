@@ -76,6 +76,21 @@ jobs:
           saved-selection: ${{ steps.saved.outputs.selection }}
           api: '1'
           capabilities: planning,archive,build,build-workflow,runtime,runtime-workflow,ingress,ingress-workflow,retirement,consumer-recheck,configured-mounts,protected-files
+      - name: Verify the installed file guard
+        shell: bash
+        run: |
+          fixture=$(mktemp -d "$RUNNER_TEMP/symfony-file-guard.XXXXXXXX")
+          image=
+          cleanup() {
+            if [[ -n "$image" ]]; then docker image rm "$image"; fi
+            rmdir -- "$fixture"
+          }
+          trap cleanup EXIT
+          # A unique empty image is sufficient: the guard inspects mounts, never starts containers.
+          image=$(tar -cf - -T /dev/null | docker import --change 'CMD ["/unused"]' \
+            --change "LABEL symfony.file-guard=${fixture##*/}" -)
+          "$FIGHT_TOOLING_LAUNCHER" run "$FIGHT_TOOLING_PAIR" 1 retirement,consumer-recheck,configured-mounts,protected-files \
+            "$PWD/scripts/check-host-file-guard.php" "$fixture" "$image"
       - name: Prepare checkout
         env:
           TOOLING_LAUNCHER: ${{ steps.tooling.outputs.launcher }}
@@ -92,13 +107,6 @@ jobs:
           stat -c '%u:%g %a %n' .
           cp -n .env.example .env
           ./bin/prepare --gate-only
-      - name: Verify the installed file guard
-        run: |
-          fixture=$(mktemp -d "$RUNNER_TEMP/symfony-file-guard.XXXXXXXX")
-          trap 'rmdir -- "$fixture"' EXIT
-          image=$(./bin/runtime docker compose images -q api)
-          "$FIGHT_TOOLING_LAUNCHER" run "$FIGHT_TOOLING_PAIR" 1 retirement,consumer-recheck,configured-mounts,protected-files \
-            "$PWD/scripts/check-host-file-guard.php" "$fixture" "$image"
       - name: Canonical gate
         run: |
           : "${FIGHT_TOOLING_STORE:?Verified store missing}" "${FIGHT_TOOLING_PAIR:?Verified pair missing}"
