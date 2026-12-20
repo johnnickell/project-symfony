@@ -51,6 +51,9 @@ Read [CONVENTIONS.md](../CONVENTIONS.md) and the actual TASK before execution.
 | — | [TASK-00037 — Reconcile historical Symfony run evidence](00037-TASK.md) | — | ready-for-agent | [TASK-00035 — Keep Symfony run evidence in its owning workspace](00035-TASK.md); execution authorization missing; unfinished TASK-00035 | — |
 | — | [TASK-00042 — Replace Symfony ingress inventory reads and guard enrolled finish](00042-TASK.md) | — | needs-info | [TASK-00040 — Adopt shared PHP tools and verified Docker retirement in Symfony](00040-TASK.md); execution authorization missing; unfinished TASK-00040 | — |
 | — | [TASK-00044 — Move fresh Symfony account installs to PostgreSQL](00044-TASK.md) | [TICKET-00017 — Preserve account data and first-admin setup with Doctrine ORM](../tickets/00017-TICKET.md) | ready-for-agent | [TASK-00016 — Move account persistence to Doctrine ORM without weakening writes](00016-TASK.md); execution authorization missing | — |
+| — | [TASK-00045 — Reduce Symfony's mandatory agent reading and remove the stale Pi selection gate](00045-TASK.md) | — | ready-for-agent | —; execution authorization missing | — |
+| — | [TASK-00046 — Make Symfony setup and architecture guidance match the current starter](00046-TASK.md) | — | ready-for-agent | —; execution authorization missing | — |
+| — | [TASK-00047 — Separate current Symfony planning guidance from preserved history](00047-TASK.md) | — | ready-for-agent | —; execution authorization missing | — |
 <!-- /planning:records -->
 
 TASK-00001 completed the bootstrap and [verified cutover](00001-TASK.md#cutover-and-closeout). General routing now
