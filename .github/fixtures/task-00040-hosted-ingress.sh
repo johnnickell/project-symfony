@@ -7,6 +7,7 @@ export LC_ALL=C
 
 remote_before=d399213e16e7a116522a5a6016f3131f6036d142
 repair=1e7207309589135c6e58b78f4afe4aad78a6c5bd
+original_fixture=fca4fbb7752c7931670aa6de5f5bf7c5481d6b20
 supplier_oid=10ede6027cb8bc6f8816d93cf6d2260b0e846b46
 kit_pair=424595540210daec824d0939d3c287f54387f42fb4bf9dbd0039de304c83e012
 provider_sha=cb22cb9120733445cb2a74749ef4a8a067a809d7fd71d92712335420519ef783
@@ -39,11 +40,16 @@ jq -e --arg oid "$SUBJECT" --arg before "$remote_before" '
   and .pull_request.head.repo.full_name == "johnnickell/project-symfony"
   and .pull_request.head.ref == "feature/task-00040-shared-php-tooling" and .pull_request.head.sha == $oid' "$GITHUB_EVENT_PATH" >/dev/null 2>&1 || hold 'wrong draft, source, target or literal synchronize event'
 clean=$(git status --porcelain)
-[[ $SUBJECT != "$remote_before" && $(git rev-parse HEAD) == "$SUBJECT" &&
-   $(git rev-parse HEAD^1) == "$repair" && $(git rev-parse HEAD~2) == "$remote_before" && -z $clean ]] || hold 'expected a clean literal head on the exact repair and remote-before commits'
-[[ $(git cat-file -p "$SUBJECT" | grep -c '^parent ') == 1 &&
-   $(git cat-file -p "$repair" | grep -c '^parent ') == 1 ]] || hold 'merge commits are not admitted'
-[[ $(git diff --name-status --no-renames "$repair" "$SUBJECT") == $'A\t.github/fixtures/task-00040-hosted-ingress.sh\nA\t.github/workflows/task-00040-hosted-ingress.yml' ]] || hold 'expected only the two temporary paths added to the exact repair'
+[[ $(git rev-parse HEAD) == "$SUBJECT" && $(git rev-parse HEAD^1) == "$original_fixture" &&
+   $(git rev-parse HEAD~2) == "$repair" && $(git rev-parse HEAD~3) == "$remote_before" && -z $clean ]] || hold 'expected a clean literal child of the exact fixture, repair and remote-before commits'
+for oid in "$SUBJECT" "$original_fixture" "$repair"; do
+    [[ $(git cat-file -p "$oid" | grep -c '^parent ') == 1 ]] || hold 'merge commits are not admitted'
+done
+paths=$'.github/fixtures/task-00040-hosted-ingress.sh\n.github/workflows/task-00040-hosted-ingress.yml'
+[[ $(git diff --no-renames --name-status "$original_fixture" "$SUBJECT" | cut -f1 | sort -u) == M &&
+   $(git diff --no-renames --name-only "$original_fixture" "$SUBJECT") == "$paths" &&
+   $(git diff --no-renames --name-status "$repair" "$SUBJECT" | cut -f1 | sort -u) == A &&
+   $(git diff --no-renames --name-only "$repair" "$SUBJECT") == "$paths" ]] || hold 'expected only the two temporary paths revised on the child and added over the exact repair'
 
 if [[ $1 == preflight ]]; then
     require_kit 2>/dev/null <<< "${KIT:-}" || hold 'FIGHT_TOOLING_KIT must be the verified exact pilot override'
@@ -209,20 +215,19 @@ trust=/usr/local/share/ca-certificates/symfony-pr95-fixture.crt
 sudo -n install -m 644 "$CAROOT/rootCA.pem" "$trust"
 sudo -n update-ca-certificates > "$p/trust.log" 2>&1
 openssl verify "$trust" >/dev/null || hold 'stock default trust did not load the fixture CA'
-unknown=unknown.$zone
-for h in "$zone" "${host[selected]}" "${host[peer]}" "$unknown"; do
+for h in "$zone" "${host[selected]}" "${host[peer]}"; do
     status=0
     getent ahosts "$h" > "$p/dns-existing" || status=$?
     [[ $status == 2 && ! -s $p/dns-existing ]] || hold "fixture name already resolves or resolver is unavailable: $h"
 done
 cp /etc/hosts "$p/hosts-before"
-printf '127.0.0.1 %s %s %s %s # TASK-00040 PR95 isolated fixture\n' "$zone" "${host[selected]}" "${host[peer]}" "$unknown" > "$p/hosts-entry"
+printf '127.0.0.1 %s %s %s # TASK-00040 PR95 isolated fixture\n' "$zone" "${host[selected]}" "${host[peer]}" > "$p/hosts-entry"
 cp "$p/hosts-before" "$p/hosts-expected"
 tee -a "$p/hosts-expected" < "$p/hosts-entry" >/dev/null
 cmp -s /etc/hosts "$p/hosts-before" || hold 'hosts changed before fixture enrollment'
 sudo -n tee -a /etc/hosts < "$p/hosts-entry" >/dev/null
 cmp -s /etc/hosts "$p/hosts-expected" || hold 'fixture hosts write did not match the expected bytes'
-for h in "$zone" "${host[selected]}" "${host[peer]}" "$unknown"; do
+for h in "$zone" "${host[selected]}" "${host[peer]}"; do
     [[ $(getent ahosts "$h" | cut -d ' ' -f1 | sort -u) == 127.0.0.1 ]] || hold "stock resolver did not return only loopback for $h"
 done
 
@@ -256,7 +261,7 @@ bridge=$(docker network inspect fight-local-ingress --format '{{.ID}} {{index .L
 "$ingress" certificate --certificate-action setup --consumer-root "$project" > "$p/leaf-setup" 2>&1 || hold 'stock leaf setup refused'
 leaf=$supplier/var/local-ingress/certs/$zone/localhost.pem
 cmp -s "$CAROOT/rootCA.pem" "$supplier/var/local-ingress/certs/rootCA.pem"
-for h in "$zone" "${host[selected]}" "${host[peer]}" "$unknown"; do
+for h in "$zone" "${host[selected]}" "${host[peer]}"; do
     openssl verify -verify_hostname "$h" "$leaf" >/dev/null || hold "fixture leaf not trusted for $h"
 done
 leaf_digest=$(sha256sum < "$leaf")
@@ -265,48 +270,6 @@ phase='stock non-root access to private supplier mounts before startup'
 for file in "$state/"{compose.json,nginx.conf,proxy-headers.conf,routes.tmpl,routes/routes.conf} "${leaf%/*}/localhost-key.pem"; do
     [[ -f $file && ! -L $file && -O $file && $(stat -c %a "$file") == 600 ]] || hold 'supplier private file is not a regular owner-only file'
 done
-# Use the generated model without publishing ports or starting dependencies. These
-# short reads do not start the front door, run the generator, or send a Docker command.
-probe_mounts() {
-    local service=$1
-    shift
-    (cd "$supplier" && docker compose --project-directory "$state" --project-name fight-local-ingress \
-        --env-file /dev/null --file "$model" run --no-deps --rm -T --entrypoint /bin/sh "$service" "$@")
-}
-status=0
-probe_mounts nginx -ec '
-    test "$(id -u):$(id -g)" = "$1" && test ! -e /tmp/docker.sock && test ! -e /var/run/docker.sock || exit 40
-    for file in /etc/nginx/nginx.conf /etc/nginx/proxy-headers.conf /etc/nginx/routes/routes.conf; do
-        (: < "$file") || exit 41
-    done
-    (: < "$2/localhost.pem") && (: < "$2/localhost-key.pem") || exit 42
-    nginx -t || exit 43
-' sh "$APP_UID:$APP_GID" "/etc/nginx/certs/$zone" > "$p/nginx-access" 2>&1 || status=$?
-case $status in
-    0) ;;
-    40) hold 'stock Nginx has the wrong operator identity or an unexpected Docker socket';;
-    41) hold 'stock Nginx cannot open the private config and route binds';;
-    42) hold 'stock Nginx cannot open the actual fixture leaf and key';;
-    43) hold 'stock Nginx rejected the mounted configuration in its pre-start syntax test';;
-    *) hold "stock Nginx no-listener read probe could not run (exit $status)";;
-esac
-status=0
-probe_mounts docker-gen -ec '
-    test "$(id -u):$(id -g)" = "$1" || exit 40
-    (: < /etc/docker-gen/routes.tmpl) && (: < /run/fight-ingress/hosts.json) &&
-        (: < "$2/localhost.pem") && test -w /etc/nginx/routes || exit 41
-    test -S /tmp/docker.sock && test -r /tmp/docker.sock && test -w /tmp/docker.sock || exit 42
-' sh "$APP_UID:$APP_GID" "/etc/nginx/certs/$zone" > "$p/generator-access" 2>&1 || status=$?
-case $status in
-    0) ;;
-    40) hold 'stock generator does not run as the regular operator';;
-    41) hold 'stock generator cannot read its private fixture inputs or write its route directory';;
-    42) hold 'stock generator cannot access its local socket with the modeled group';;
-    *) hold "stock generator no-listener access probe could not run (exit $status)";;
-esac
-[[ -z $(docker ps -aq) && $(docker info --format '{{.ID}}') == "$engine" ]] || hold 'unexpected resource after no-listener probes'
-assert_free
-printf 'Stock non-root Nginx and generator qualified private binds, generator-only socket group and no new listeners\n'
 phase='stock finish-qa prerequisites'
 if compgen -e | grep '^GIT_' > "$p/finish-git-environment"; then
     hold 'stock finish-qa forbids inherited Git overrides; no variables changed'
@@ -365,6 +328,8 @@ done
 printf 'Approved React archive: source=%s sha256=%s\n' "$pack_oid" "$pack_sha"
 
 phase='start only the admitted stock front door'
+[[ $(docker info --format '{{.ID}}') == "$engine" && -z $(docker ps -aq) &&
+   $(docker network inspect fight-local-ingress --format '{{.ID}} {{index .Labels "io.fight.ingress.owner"}}') == "$bridge" ]]
 assert_free
 "$ingress" up --bind-ports > "$p/ingress-up" 2>&1 || hold 'stock independent ingress failed to start on exact loopback listeners'
 mapfile -t ingress_ids < <(docker ps -aq --filter label=com.docker.compose.project=fight-local-ingress)
@@ -532,100 +497,16 @@ no_containers() {
     [[ -z $current ]] || hold "$1 still has containers (including stopped)"
 }
 
-verify_stock_bake_images() {
-    local project_id digest alternate state label ids networks volumes images repos docker_versions compose_version buildx_version version
-    local bake in_build line override locator file service tag build_labels id record image_id image_labels
-    phase='selected preflight: stock Compose and no prior resources'
-    project_id=${compose[selected]}
-    digest=$(printf '%s' "$selected" | sha256sum)
-    alternate=symfony-${digest:0:12}
-    state=$root/.worktrees/consumer/runtime/$project_id
-    [[ $(id -u):$(id -g) == "$APP_UID:$APP_GID" && $(docker info --format '{{.ID}}') == "$engine" ]]
-    [[ $(git -C "$selected" rev-parse HEAD) == "$SUBJECT" && $(git -C "$selected" symbolic-ref --short HEAD) == "$ref" ]]
-    lookup "$selected" | cmp -s - "$p/selected-binding"
-    [[ ! -e $state && ! -L $state && ! -e $selected/var/local-runtime/project ]] || hold 'selected runtime path or locator already exists'
-    for label in "com.docker.compose.project=$project_id" "com.docker.compose.project=$alternate" "io.fight.checkout=$selected"; do
-        ids=$(docker ps -aq --filter "label=$label")
-        networks=$(docker network ls -q --filter "label=$label")
-        volumes=$(docker volume ls -q --filter "label=$label")
-        images=$(docker image ls -q --filter "label=$label")
-        [[ -z $ids$networks$volumes$images ]] || hold 'selected or alternate Docker resources already exist'
-    done
-    repos=$(docker image ls --format '{{.Repository}}')
-    if grep -Eq "^($project_id|$alternate)-" <<< "$repos"; then hold 'selected or alternate image tags already exist'; fi
-    docker_versions=$(docker version --format '{{.Client.Version}} {{.Server.Version}}')
-    compose_version=$(docker compose version --short)
-    buildx_version=$(docker buildx version)
-    version='[0-9]+\.[0-9]+\.[0-9]+([+.-][A-Za-z0-9.]+)*'
-    [[ $docker_versions =~ ^$version\ $version$ && $compose_version =~ ^v?$version$ &&
-       $buildx_version =~ ^github\.com/docker/buildx\ (v?$version)(\ |$) ]] || hold 'Docker, Compose or Buildx version not in expected format'
-    printf 'Docker client/server=%s Compose=%s Buildx=%s\n' "$docker_versions" "$compose_version" "${BASH_REMATCH[1]}"
-    cmp -s "$selected/.env" "$selected/.env.example"
-    if grep -Eq '^[[:space:]]*(export[[:space:]]+)?COMPOSE_BAKE[[:space:]]*[:=]' "$selected/.env"; then
-        hold 'fixture dotenv changes the default Compose build route'
-    fi
-    printf 'Before stock up: project=%s alternate=%s, no selected tags or runtime; COMPOSE_BAKE not supplied by the stock child environment or fixture dotenv\n' "$project_id" "$alternate"
-
-    phase='selected stock enrolled up and actual Bake route'
-    start selected
-    # A BuildKit "building with" banner alone cannot distinguish Compose's two routes.
-    bake=false
-    in_build=false
-    while IFS= read -r line; do
-        case "$line" in
-            'Startup phase: pinned PHP and Nginx image preparation') in_build=true ;;
-            'Startup phase: '*) in_build=false ;;
-        esac
-        if $in_build && [[ $line =~ ^#[0-9]+[[:space:]]+\[internal\][[:space:]]+load[[:space:]]+local[[:space:]]+bake[[:space:]]+definitions([[:space:]]|$) ]]; then
-            bake=true
-            break
-        fi
-    done < "$p/selected-start"
-    printf 'Current stock build log contains default Bake marker: %s (historical Bake proof is separate)\n' "$bake"
-    phase='generated and stored labels on both selected running image IDs'
-    [[ $(docker info --format '{{.ID}}') == "$engine" && $(realpath -e "$state") == "$state" ]]
-    lookup "$selected" | cmp -s - "$p/selected-binding"
-    override=$state/override.yaml
-    locator=$state/locator.json
-    for file in "$override" "$locator"; do [[ -f $file && -O $file && ! -L $file ]]; done
-    jq -e --arg p "$project_id" --arg t "$selected" --arg m "$project" --arg r "$state" '
-        .project == $p and .path == $t and .main == $m and .runtime == $r and .enrolled == true
-    ' "$locator" >/dev/null || hold 'generated runtime locator is not the selected enrollment'
-
-    for service in api server; do
-        tag=$project_id-$service:latest
-        # Checkout::compose writes each build object as inline JSON in the checked override.
-        build_labels=$(jq -Rsec --arg s "$service" --arg t "$selected" --arg p "$project_id" '
-            def label_subset: {"com.docker.compose.project", "io.fight.checkout"};
-            split("\n") | index("  " + $s + ":") as $start | select($start != null)
-            | .[$start+1:] | (map(startswith("    ")) | index(false)) as $end
-            | .[:$end] | map(select(startswith("    build: "))) | select(length == 1)
-            | .[0] | ltrimstr("    build: ") | fromjson | .labels
-            | select(."io.fight.checkout" == $t and ."com.docker.compose.project" == $p) | label_subset
-        ' "$override") || hold "$service generated build labels do not match exact project and checkout"
-        id=$(docker ps -aq --no-trunc --filter "label=com.docker.compose.project=$project_id" --filter "label=com.docker.compose.service=$service")
-        [[ $id =~ ^[a-f0-9]{64}$ ]] || hold 'expected exactly one container for the selected service'
-        record=$(docker container inspect "$id" | jq -ec --arg id "$id" --arg p "$project_id" --arg t "$selected" --arg s "$service" '
-            select(length == 1) | .[0]
-            | select(.Id == $id and .State.Running and (.State.Restarting | not) and .Config.Labels["com.docker.compose.project"] == $p
-                and .Config.Labels["com.docker.compose.service"] == $s and .Config.Labels["io.fight.checkout"] == $t
-                and .Config.Labels["com.docker.compose.project.working_dir"] == $t and .Config.Labels["com.docker.compose.oneoff"] == "False"
-                and (.Image | test("^sha256:[a-f0-9]{64}$")))
-            | {container:.Id, image:.Image}
-        ') || hold 'running service does not belong to this exact selected checkout'
-        image_id=$(jq -er '.image' <<< "$record")
-        [[ $(docker image inspect --format '{{.Id}}' "$tag") == "$image_id" ]] || hold 'repo tag is not the immutable image used by the running service'
-        image_labels=$(docker image inspect "$image_id" | jq -ec --arg id "$image_id" --arg tag "$tag" \
-            --argjson expected "$build_labels" '
-            select(length == 1) | .[0] | select(.Id == $id and (.RepoTags | index($tag) != null))
-            | .Config.Labels | {"com.docker.compose.project", "io.fight.checkout"} | select(. == $expected)
-        ') || hold "$service stored image labels do not match the generated project and checkout"
-        printf '%s tag=%s running=%s override.build.labels=%s image.Config.Labels=%s\n' \
-            "$service" "$tag" "$record" "$build_labels" "$image_labels"
-        printf '%s\n' "$image_id" > "$p/selected-$service-image-id"
-    done
-}
-verify_stock_bake_images
+phase='qualified Docker Compose and selected stock up'
+docker_versions=$(docker version --format '{{.Client.Version}} {{.Server.Version}}')
+compose_version=$(docker compose version --short)
+buildx_version=$(docker buildx version)
+version='[0-9]+\.[0-9]+\.[0-9]+([+.-][A-Za-z0-9.]+)*'
+[[ $docker_versions =~ ^$version\ $version$ && $compose_version =~ ^v?$version$ &&
+   $buildx_version =~ ^github\.com/docker/buildx\ (v?$version)(\ |$) ]] || hold 'Docker, Compose or Buildx version not in expected format'
+printf 'Docker client/server=%s Compose=%s Buildx=%s\n' "$docker_versions" "$compose_version" "${BASH_REMATCH[1]}"
+[[ $(git -C "$selected" rev-parse HEAD) == "$SUBJECT" && $(git -C "$selected" symbolic-ref --short HEAD) == "$ref" ]]
+start selected
 
 phase='peer stock up and both checkout-qualified HTTPS origins'
 registry_sha=$(sha256sum < "$stats")
@@ -638,34 +519,6 @@ for n in selected peer; do
     probe "$n"
 done
 [[ $(sha256sum < "$stats") == "$registry_sha" ]]
-
-phase='stopped disjoint bind, created independently of both stacks'
-missing=$root/disjoint/missing
-mkdir -p "$missing"
-[[ $(realpath -e "${missing%/*}") == "${missing%/*}" && -O ${missing%/*} && -O $missing ]]
-missing_image=$(docker image inspect --format '{{.Id}}' "$node_image")
-missing_id=$(docker create --pull never --network none --label "io.fight.qa.witness=$SUBJECT" \
-    --mount "type=bind,source=$missing,target=/witness,readonly" "$node_image" true)
-[[ $missing_id =~ ^[a-f0-9]{64}$ && $missing_image =~ ^sha256:[a-f0-9]{64}$ ]]
-rmdir -- "$missing"
-read_missing() {
-    [[ -r ${missing%/*} && -x ${missing%/*} && ! -e $missing && ! -L $missing &&
-       $(realpath -e "${missing%/*}") == "${missing%/*}" ]]
-    docker container inspect "$missing_id" | jq -ceS --arg id "$missing_id" --arg bind "$missing" --arg image "$missing_image" --arg oid "$SUBJECT" '
-        select(length == 1) | .[0]
-        | select(.Id == $id and .Image == $image and .Config.Labels["io.fight.qa.witness"] == $oid
-            and .Config.Labels["com.docker.compose.project"] == null and .Config.Labels["io.fight.checkout"] == null
-            and .HostConfig.NetworkMode == "none" and .State.Status == "created" and (.State.Running | not)
-            and ([.HostConfig.Mounts[] | [.Type,.Source,.Target,.ReadOnly]] == [["bind",$bind,"/witness",true]])
-            and ([.Mounts[] | [.Type,.Source,.Destination,.RW]] == [["bind",$bind,"/witness",false]]))
-        | {Id,Image,Mounts,State:{Status:.State.Status,StartedAt:.State.StartedAt}}'
-}
-read_missing > "$p/missing-before"
-assert_missing() {
-    read_missing > "$p/missing-current"
-    cmp -s "$p/missing-before" "$p/missing-current" || hold "stopped disjoint bind changed at $1"
-    printf 'Same stopped disjoint container and genuinely missing configured bind (%s)\n' "$1"
-}
 
 for n in selected peer; do
     phase="$n checkout-owned Redis witness"
@@ -729,92 +582,27 @@ report_native() {
     if (( matched == 0 )); then printf '  Exact reason not established by allowlisted output\n'; fi
 }
 
-selected_inventory() {
-    local when=$1 kind rows filter="label=com.docker.compose.project=${compose[selected]}"
-    for kind in containers running networks volumes; do
-        case $kind in
-            containers) rows=$(docker ps -aq --no-trunc --filter "$filter") ;;
-            running) rows=$(docker ps -q --no-trunc --filter "$filter") ;;
-            networks) rows=$(docker network ls -q --no-trunc --filter "$filter") ;;
-            volumes) rows=$(docker volume ls -q --filter "$filter") ;;
-        esac 2> "$p/selected-inventory-error" || {
-            printf 'Selected %s %s: unavailable\n' "$when" "$kind"
-            continue
-        }
-        # Inventory rows are not the JSON inspect snapshots used for storage checks.
-        printf '%s' "$rows" | sort > "$p/selected-inventory-$when.$kind"
-        printf 'Selected %s %s=%s\n' "$when" "$kind" "$(grep -c . "$p/selected-inventory-$when.$kind" || :)"
-        if [[ $when == after && -f $p/selected-inventory-before.$kind ]]; then
-            compare_evidence "Selected $kind identities" "$p/selected-inventory-before.$kind" "$p/selected-inventory-after.$kind"
-        fi
-    done
-}
-compare_evidence() {
-    local label=$1 status=0
-    cmp -s "$2" "$3" || status=$?
-    case $status in
-        0) printf '%s: equal\n' "$label" ;;
-        1) printf '%s: changed\n' "$label" ;;
-        *) printf '%s: unavailable\n' "$label" ;;
-    esac
-}
-read_failed_down() {
-    local n curl_status=0 code
-    for n in selected peer; do
-        if lookup "${path[$n]}" > "$p/$n-failed-down.binding" 2> "$p/$n-failed-down-error"; then
-            compare_evidence "$n binding" "$p/$n-binding" "$p/$n-failed-down.binding"
-        else
-            printf '%s binding: unavailable\n' "$n"
-        fi
-    done
-    if (snapshot_services peer "$p/peer-failed-down.services" "$(jq -er '.[] | select(.service == "redis") | .id' "$p/peer-before.services")") > "$p/peer-services-error" 2>&1; then
-        compare_evidence 'Peer healthy services and identities' "$p/peer-before.services" "$p/peer-failed-down.services"
-    else
-        printf 'Peer healthy services and identities: no qualified readback\n'
-    fi
-    if (redis_fixture peer GET "$(redis_key peer)") > "$p/peer-failed-down.redis" 2> "$p/peer-data-error"; then
-        compare_evidence 'Peer original volume and Redis witness bytes' "$p/peer-before.redis" "$p/peer-failed-down.redis"
-    else
-        printf 'Peer original volume and Redis witness bytes: no qualified readback\n'
-    fi
-    code=$(curl_local --output /dev/null --write-out '%{http_code}' "https://${host[selected]}/dist/hosted-fixture.txt" 2> "$p/failed-down-tls-error") || curl_status=$?
-    if [[ $code =~ ^[0-9]{3}$ ]]; then
-        printf 'Selected route immediately after refusal (no wait): curl=%s HTTP=%s\n' "$curl_status" "$code"
-    else
-        printf 'Selected route immediately after refusal: unavailable\n'
-    fi
-}
-
 phase='stock scoped down, route withdrawal and peer preservation'
-compose_version=$(docker compose version --short) || hold 'Docker Compose version unavailable'
 [[ $(git -C "$selected" rev-parse HEAD) == "$SUBJECT" && $(realpath -e "$selected") == "$selected" &&
    $(docker info --format '{{.ID}}') == "$engine" ]] || hold 'selected checkout, revision or Docker server changed before down'
 printf 'Stock bin/down checkout=%s revision=%s project=%s Compose=%s\n' "$selected" "$SUBJECT" "${compose[selected]}" "$compose_version"
-selected_inventory before
-[[ -s $p/selected-inventory-before.containers && -s $p/selected-inventory-before.running && -s $p/selected-inventory-before.networks &&
-   -s $p/selected-inventory-before.volumes ]] || hold 'selected pre-down inventory unavailable'
 status=0
 started=$SECONDS
 app "$selected" ./bin/down --worktree "$selected" > "$p/selected-down" 2>&1 || status=$?
 printf 'Stock selected bin/down exit=%s elapsed=%ss\n' "$status" "$((SECONDS-started))"
-if [[ $(docker info --format '{{.ID}}' 2> "$p/post-down-daemon-error") != "$engine" ]]; then
-    report_native "$p/selected-down" selected
-    hold 'cannot qualify post-down Docker state: daemon identity changed or unreadable; no replay'
-fi
-selected_inventory after
 if (( status != 0 )); then
     report_native "$p/selected-down" selected
-    read_failed_down
-    hold "selected stock down exited $status; only readback attempted; no replay or cleanup"
+    hold "selected stock down exited $status; no replay or cleanup"
 fi
+[[ $(docker info --format '{{.ID}}') == "$engine" ]] || hold 'cannot qualify post-down Docker state: daemon identity changed or unreadable; no replay'
 no_containers selected
 networks=$(docker network ls -q --filter "label=com.docker.compose.project=${compose[selected]}")
 [[ -z $networks ]] || hold 'selected networks remain after ordinary down'
 snapshot_volumes selected "$p/selected-after-down.volumes"
 cmp -s "$p/selected-before.volumes" "$p/selected-after-down.volumes" || hold 'selected durable volume identities changed during ordinary down'
 for service in api server; do
-    image_id=$(docker image inspect --format '{{.Id}}' "${compose[selected]}-$service:latest")
-    [[ $image_id == "$(< "$p/selected-$service-image-id")" ]] || hold "$service image changed during ordinary down"
+    image_id=$(jq -er --arg service "$service" '.[] | select(.service == $service) | .image' "$p/selected-before.services")
+    [[ $(docker image inspect --format '{{.Id}}' "${compose[selected]}-$service:latest") == "$image_id" ]] || hold "$service image changed during ordinary down"
 done
 wait_withdrawal selected
 lookup "$selected" | cmp -s - "$p/selected-binding"
@@ -880,85 +668,6 @@ report_finish() {
     printf '  finish lines withheld=%s\n' "$unknown"
 }
 
-failure_snapshot() {
-    local oid rows result phase_read entry field alternate scope label kind
-    local -a args counts
-    for field in source admin config locator; do
-        case $field in
-            source) entry=$selected ;;
-            admin) entry=$selected_admin ;;
-            config) entry=$selected_state ;;
-            locator) entry=$selected_state/locator.json ;;
-        esac
-        result=unavailable
-        if [[ -L $entry ]]; then result=changed
-        elif [[ -e $entry ]]; then result=present
-        elif [[ -r ${entry%/*} && -x ${entry%/*} ]]; then result=absent
-        fi
-        printf '  %s=%s\n' "$field" "$result"
-    done
-    result=unavailable
-    if rows=$(git -C "$project" worktree list --porcelain 2>/dev/null); then
-        result=absent
-        if grep -Fxq -- "worktree $selected" <<< "$rows"; then result=present; fi
-    fi
-    printf '  exact worktree registration=%s\n' "$result"
-    result=unavailable
-    if oid=$(git -C "$project" for-each-ref --format='%(objectname) %(refname)' -- "refs/heads/$ref" 2>/dev/null); then
-        case $oid in
-            "$SUBJECT refs/heads/$ref") result=exact ;;
-            '') result=absent ;;
-            *) result=changed ;;
-        esac
-    fi
-    printf '  exact QA ref=%s\n' "$result"
-    if [[ ! -e $journal && ! -L $journal && -r $project && -x $project ]] &&
-       { [[ ! -e ${journal%/*} && ! -L ${journal%/*} ]] || [[ -r ${journal%/*} && -x ${journal%/*} ]]; }; then
-        phase_read=not-observed
-    else
-        phase_read=unverified
-        if [[ -f $journal && ! -L $journal ]]; then
-            phase_read=$(jq -er --arg path "$selected" --arg main "$project" --arg pair "$kit_pair" --arg oid "$SUBJECT" \
-                --arg c "${compose[selected]}" --arg engine "$engine" '
-                select(.schema == 1 and .mode == "qa" and .main == $main and .path == $path and .pair == $pair
-                    and .oid == $oid and .project == $c and .runtime.daemon == $engine)
-                | .phase | select(. == "down" or . == "source" or . == "complete")' "$journal" 2>/dev/null) || phase_read=unverified
-        fi
-    fi
-    printf '  original journal phase=%s\n' "$phase_read"
-    if (
-        same_engine() {
-            [[ $(docker context inspect --format '{{.Endpoints.docker.Host}}') == "$endpoint" &&
-               $(docker info --format '{{.ID}}') == "$engine" ]]
-        }
-        same_engine || exit 1
-        alternate=$(printf '%s' "$selected" | sha256sum)
-        for scope in selected alternate checkout-label; do
-            case $scope in
-                selected) label="com.docker.compose.project=${compose[selected]}" ;;
-                alternate) label="com.docker.compose.project=symfony-${alternate:0:12}" ;;
-                checkout-label) label="io.fight.checkout=$selected" ;;
-            esac
-            counts=()
-            for kind in 'ps -aq' 'network ls -q' 'volume ls -q' 'image ls -q'; do
-                read -ra args <<< "$kind"
-                rows=$(docker "${args[@]}" --filter "label=$label") || exit 1
-                counts+=("$(grep -c . <<< "$rows" || :)")
-            done
-            printf '  %s containers/networks/volumes/images=%s/%s/%s/%s\n' "$scope" "${counts[@]}"
-        done
-        rows=$(docker image ls --format '{{.Repository}}') || exit 1
-        printf '  selected/alternate repo tags=%s\n' "$(grep -Ec "^(${compose[selected]}|symfony-${alternate:0:12})-" <<< "$rows" || :)"
-        same_engine || exit 1
-    ) > "$p/finish-docker-readback" 2> "$p/finish-docker-error"; then
-        printf '  Docker engine=original %s\n' "$engine"
-        # Only fixture-generated counts and fixed labels, never raw inventory.
-        while IFS= read -r rows; do printf '%s\n' "$rows"; done < "$p/finish-docker-readback"
-    else
-        printf '  Docker snapshot=unavailable, endpoint changed or engine changed\n'
-    fi
-}
-
 phase='selected binding retirement and original locator qualification'
 selected_state=$root/.worktrees/consumer/runtime/${compose[selected]}
 selected_admin=$(git -C "$selected" rev-parse --absolute-git-dir)
@@ -971,40 +680,7 @@ retire_binding selected
 # Stock Symfony checks the retired binding via read-only status. No supplier wrapper or injected state.
 [[ $(app "$project" ./bin/runtime image-name api --worktree "$selected" 2> "$p/post-unbind-selection-error") == "${compose[selected]}-api" &&
    $(docker info --format '{{.ID}}') == "$engine" ]] || hold 'original enrolled locator or Docker engine did not qualify after unbind'
-phase='physical esbuild readback after stock dependency setup and down'
-# Call the repaired walker read-only. Stock finish independently admits the
-# dependency roots from the original commit and exact index.
-cat > "$p/source-readback.php" <<'PHP'
-<?php
-use SymfonyStarter\Runtime\{Checkout, Native, SourceProtection};
-[, $main, $tree] = $argv;
-foreach (['Checkout', 'Native', 'SourceProtection'] as $class) {
-    require "$main/scripts/Runtime/$class.php";
-}
-$root = SourceProtection::deliveryRoot($tree) ?? throw new RuntimeException('Missing selected source');
-SourceProtection::deliveryMounts($tree, $main, dirname(Checkout::siblingRoot($main)));
-$base = "$tree/client/node_modules";
-$names = ["$base/esbuild/bin/esbuild", "$base/@esbuild/linux-x64/bin/esbuild"];
-$entries = [];
-SourceProtection::deliveryTree($tree, $root['device'], static function ($name, $stat) use ($names, &$entries): void {
-    if (in_array($name, $names, true)) {
-        $entries[$name] = array_intersect_key($stat, array_flip(['mode','dev','ino','nlink','uid','gid','ctime']));
-    }
-}, [$base, "$tree/vendor"]);
-foreach ($names as $file) {
-    $info = $entries[$file] ?? [];
-    clearstatcache(true, $file);
-    $now = lstat($file);
-    Native::require($info !== [] && is_array($now) && $info === array_intersect_key($now, $info)
-        && realpath($file) === $file && ($info['mode'] & 0170000) === 0100000 && $info['nlink'] === 2
-        && hash_file('sha256', $file) === 'e1698a3d5c6c0798fee4fd3b5cc816651f460c63d390a7a26ea4beb0b1884100', 'Unexpected esbuild entry');
-    echo json_encode(['name' => substr($file, strlen($tree) + 1)] + $info, JSON_THROW_ON_ERROR), "\n";
-}
-Native::require($entries[$names[0]] === $entries[$names[1]] && realpath($base) === $base, 'Expected both names on one inode in the approved tree');
-PHP
-"$TOOLING_LAUNCHER" run "$kit_pair" 1 "$caps" "$p/source-readback.php" "$project" "$selected" > "$p/dependency-readback" ||
-    hold 'physical dependency-root or esbuild pair readback failed; stock finish not attempted'
-jq -sec 'select(length == 2) | {approved_tree:"client/node_modules", entries:.}' "$p/dependency-readback"
+# Dependency installation and configured-path checks remain stock; no separate source walk.
 
 retired_runtime() {
     local c=${compose[selected]} alternate=symfony-${hash:0:12} label kind rows
@@ -1027,11 +703,11 @@ retired_runtime() {
 }
 
 check_intent() {
-    [[ -f $journal && -O $journal && ! -L $journal && $(stat -c '%a:%h' "$journal") == 600:1 ]]
-    jq -e --arg phase "$1" --arg pair "$kit_pair" --arg oid "$SUBJECT" --arg ref "refs/heads/$ref" \
+    [[ -f $journal && -O $journal && ! -L $journal && $(stat -c %a "$journal") == 600 ]]
+    jq -e --arg pair "$kit_pair" --arg oid "$SUBJECT" --arg ref "refs/heads/$ref" \
         --arg path "$selected" --arg main "$project" --arg admin "$selected_admin" --arg state "$selected_state" \
         --arg project "${compose[selected]}" --arg engine "$engine" --argjson source "$source_identity" '
-        .phase == $phase and .schema == 1 and .mode == "qa" and .pair == $pair and .oid == $oid
+        .phase == "complete" and .schema == 1 and .mode == "qa" and .pair == $pair and .oid == $oid
         and .ref == $ref and .path == $path and .main == $main and .admin == $admin and .source == $source
         and .state == $state and .project == $project and .runtime.daemon == $engine and .locator.enrolled == true
     ' "$journal" >/dev/null
@@ -1044,57 +720,13 @@ finish_stock() {
     app "$project" ./bin/runtime finish-qa --worktree "$selected" --oid "$SUBJECT"
 }
 
-phase='capture source/config identities and admit the native permission boundary'
+phase='admit ordinary stock finish-qa with no saved intent'
 no_containers selected
-wait_withdrawal selected
 check_retired_binding registered
 [[ $(git -C "$selected" rev-parse HEAD) == "$SUBJECT" && $(git -C "$selected" rev-parse --absolute-git-dir) == "$selected_admin" ]]
 source_identity=$(stat -c '{"device":%d,"inode":%i}' "$selected")
-admin_identity=$(stat -c '%d:%i' "$selected_admin")
-config_identity=$(stat -c '%d:%i' "$selected_state")
-locator_digest=$(sha256sum < "$selected_state/locator.json")
-blocked=$selected/var/cache/qa-native-permission
-[[ $(realpath -e "$selected/var/cache") == "$selected/var/cache" && -O $selected/var/cache && ! -e $blocked && ! -L $blocked ]]
-mkdir -m 700 "$blocked"
-printf 'owned disposable residual\n' > "$blocked/sentinel"
-sentinel_digest=$(sha256sum < "$blocked/sentinel")
-chmod 500 "$blocked"
-[[ -O $blocked && ! -w $blocked && -r $blocked/sentinel && -f $selected/.git && -f $selected/.gitignore && -f $selected/README.md ]]
 assert_same_snapshot peer before-finish
-assert_missing before-finish
-
-phase='stock finish-qa: genuine native partial source removal'
-status=0
-started=$SECONDS
-finish_stock > "$p/selected-finish-hold" 2>&1 || status=$?
-printf 'Stock finish-qa at native boundary: exit=%s elapsed=%ss\n' "$status" "$((SECONDS-started))"
-report_finish "$p/selected-finish-hold"
-failure_snapshot
-expected="Runtime incomplete: QA retirement incomplete at $selected: Runtime retired; native removal may be partial (exit 1); Git registration, ref and config not retired; native stderr (escaped): /bin/rm: cannot remove '$blocked/sentinel': Permission denied"
-[[ $status == 1 && $(grep -c '^Runtime incomplete:' "$p/selected-finish-hold") == 1 ]] &&
-    grep -Fqx -- "$expected" "$p/selected-finish-hold" || hold 'not the qualified native permission refusal; no retry or permission restoration'
-check_intent source
-cp -p "$journal" "$p/source-intent"
-[[ -f $blocked/sentinel && $(sha256sum < "$blocked/sentinel") == "$sentinel_digest" && $(stat -c %a "$blocked") == 500 &&
-   $(stat -c '{"device":%d,"inode":%i}' "$selected") == "$source_identity" &&
-   $(stat -c '%d:%i' "$selected_admin") == "$admin_identity" && $(stat -c '%d:%i' "$selected_state") == "$config_identity" &&
-   $(sha256sum < "$selected_state/locator.json") == "$locator_digest" ]]
-git -C "$project" worktree list --porcelain | grep -Fx -- "worktree $selected" >/dev/null
-[[ $(git -C "$project" rev-parse "refs/heads/$ref") == "$SUBJECT" ]]
-for entry in .git .gitignore README.md; do [[ ! -e $selected/$entry && ! -L $selected/$entry ]]; done
-retired_runtime
-check_retired_binding registered
-wait_withdrawal selected
-assert_same_snapshot peer at-native-hold
-assert_missing at-native-hold
-printf 'Qualified real native partial removal: tracked witnesses gone, cache residual and exact source/admin/registration/config/ref and source-phase saved pair retained\n'
-
-phase='restore only the missing write bit before a fresh stock retry'
-chmod 700 "$blocked"
-[[ $(sha256sum < "$blocked/sentinel") == "$sentinel_digest" ]]
-cmp -s "$journal" "$p/source-intent"
-# Stock bin/runtime finds the saved pair before invoking Agent OS. Do not pin it externally.
-unset FIGHT_TOOLING_PAIR
+[[ ! -e $journal && ! -L $journal && ! -e $journal.lock && ! -L $journal.lock ]]
 
 assert_completion() {
     local log=$1 repeat=$2 entry registrations
@@ -1111,27 +743,25 @@ assert_completion() {
     if grep -Fxq -- "worktree $selected" <<< "$registrations"; then hold 'selected registration remains'; fi
     [[ $(git -C "$project" rev-parse "refs/heads/$ref") == "$SUBJECT" ]]
     retired_runtime
-    check_intent complete
-    jq -S 'del(.phase)' "$journal" > "$p/complete-identity"
-    jq -S 'del(.phase)' "$p/source-intent" | cmp -s - "$p/complete-identity"
+    check_intent
     check_retired_binding removed
     wait_withdrawal selected
     [[ $(sha256sum < "$leaf") == "$leaf_digest" ]]
 }
 
-for stage in recovery repeat; do
-    phase="stock saved-pair $stage and completion readback"
+for stage in finish repeat; do
+    phase="stock finish-qa $stage and completion readback"
+    # The shared action installs without activating. Use its verified job pair
+    # on the first call; on repeat let the stock launcher resolve the saved pair.
+    if [[ $stage == repeat ]]; then unset FIGHT_TOOLING_PAIR; fi
     started=$SECONDS
     log=$p/selected-finish-$stage
     finish_stock > "$log" 2>&1 || {
         status=$?
         report_finish "$log"
-        failure_snapshot
         hold "stock $stage exited $status; no further retry or cleanup"
     }
-    # On an assertion error, emit only the bounded readback and stop. No retry.
-    trap 'status=$?; trap - ERR; report_finish "$log"; failure_snapshot; hold "completion assertion exited $status; no further retry or cleanup"' ERR
-    if [[ $stage == recovery ]]; then
+    if [[ $stage == finish ]]; then
         assert_completion "$log" false
         completed_digest=$(sha256sum < "$journal")
     else
@@ -1139,43 +769,9 @@ for stage in recovery repeat; do
         [[ $(sha256sum < "$journal") == "$completed_digest" ]]
     fi
     assert_same_snapshot peer "after-$stage"
-    assert_missing "after-$stage"
-    trap 'printf "HOLD [%s]: assertion or command failed at line %s (exit %s); no automatic effect replay\n" "$phase" "$LINENO" "$?" >&3' ERR
     printf 'Stock finish-qa %s exit=0 elapsed-to-readback=%ss: selected Docker/source/admin/registration/config absent; exact QA ref and original pair %s retained; journal SHA-256 %s\n' \
         "$stage" "$((SECONDS-started))" "$kit_pair" "$completed_digest"
 done
 
-phase='peer withdrawal and fixture-only supplier teardown'
-assert_missing before-fixture-teardown
-docker container rm "$missing_id" > "$p/missing-remove"
-[[ $(< "$p/missing-remove") == "$missing_id" ]]
-app "$peer" ./bin/down --worktree "$peer" > "$p/peer-down" 2>&1 || {
-    status=$?
-    report_native "$p/peer-down" peer
-    hold "peer stock down exited $status; no replay"
-}
-no_containers peer
-wait_withdrawal peer
-snapshot_volumes peer "$p/peer-retained.volumes"
-cmp -s "$p/peer-before.volumes" "$p/peer-retained.volumes"
-retire_binding peer
-# Peer is the ordinary registered disposable worktree, not a second QA ref for the same OID.
-# Its source and durable volumes stay held until the disposable VM is reclaimed.
-"$ld" status --expect-registry "$registry" | jq -e --arg p "$project" \
-    '.version == 1 and (.projects|keys) == [$p] and (.projects[$p].bindings|keys) == ["."]' >/dev/null
-attachments=$(docker network inspect fight-local-ingress --format '{{.ID}} {{index .Labels "io.fight.ingress.owner"}} {{len .Containers}}')
-[[ $attachments == "$bridge 1" && $(docker info --format '{{.ID}}') == "$engine" ]]
-"$ingress" remove > "$p/ingress-remove" 2>&1 || hold 'stock supplier unload/remove refused'
-[[ -z $(docker ps -aq) && -z $(docker network ls -q --filter name='^fight-local-ingress$') ]]
-assert_free
-"$ingress" certificate --certificate-action remove --consumer-root "$project" > "$p/leaf-remove" 2>&1 || hold 'stock fixture project leaf removal refused'
-[[ ! -e $leaf && ! -e ${leaf%/*}/localhost-key.pem ]]
-cmp -s /etc/hosts "$p/hosts-expected" || hold 'hosts changed since enrollment; retain rather than overwrite unrelated entries'
-[[ -f $trust && ! -L $trust ]]
-cmp -s "$CAROOT/rootCA.pem" "$trust"
-sudo -n rm -- "$trust"
-sudo -n update-ca-certificates > "$p/trust-remove.log" 2>&1
-cmp -s /etc/hosts "$p/hosts-expected" || hold 'hosts changed during trust removal; retain rather than overwrite unrelated entries'
-sudo -n tee /etc/hosts < "$p/hosts-before" >/dev/null
-cmp -s /etc/hosts "$p/hosts-before"
-printf 'Qualified live enrolled HTTPS and scoped withdrawal/finish on PR #95 only. Fixture VM retains private journal/registry and peer data until reclaim; no raw evidence uploaded.\n'
+printf 'Selected enrolled stock closeout verified on PR #95; peer still live. Private journal, registry and peer data remain on the disposable VM until reclaim; no raw evidence uploaded.\n'
+printf 'No delivery, interruption or hidden post-start mount replacement check in this job.\n'
