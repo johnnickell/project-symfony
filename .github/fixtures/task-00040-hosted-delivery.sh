@@ -16,7 +16,7 @@ require_kit() {
 
 repo=johnnickell/project-symfony
 url=https://github.com/$repo.git
-before=8e47bd270d6b063f4e2bc5e49b199209f3817a68
+before=860f09cc76040688d1ad4d103ba960988b396501
 subject=${SUBJECT:-}
 [[ $# == 1 && ( $1 == preflight || $1 == qualify ) ]] || hold 'expected preflight or qualify'
 [[ ${GITHUB_ACTIONS:-}:${RUNNER_ENVIRONMENT:-}:${RUNNER_ARCH:-}:${RUNNER_OS:-}:${ImageOS:-} == true:github-hosted:X64:Linux:ubuntu24 &&
@@ -36,8 +36,8 @@ clean=$(git status --porcelain)
 parents=$(git show -s --format=%P HEAD)
 [[ -z $clean && $(git rev-parse HEAD) == "$subject" && $parents == "$before" ]]
 changed=$(git diff --no-renames --name-status "$before" "$subject")
-[[ $changed == $'A\t.github/fixtures/task-00040-hosted-delivery.sh\nA\t.github/workflows/task-00040-hosted-delivery.yml' ]] ||
-    hold 'expected only the two added temporary delivery paths'
+[[ $changed == $'M\t.github/fixtures/task-00040-hosted-delivery.sh\nM\t.github/workflows/task-00040-hosted-delivery.yml' ]] ||
+    hold 'expected changes only to the two temporary delivery paths'
 if [[ $1 == preflight ]]; then
     require_kit 2>/dev/null <<< "${KIT:-}" || hold 'FIGHT_TOOLING_KIT is not the verified exact pilot override'
     printf 'PR #95 first draft synchronize: parent=%s subject=%s, two temporary paths only\n' "$before" "$subject"
@@ -204,10 +204,16 @@ else
 fi
 
 phase='exact post-finish outcome and surviving evidence'
-jq -e --arg p "$project" --arg r "$ref" '
-    .project == $p and .ref == $r and .eligible_closeout == true and .already_absent == false and
-    .source_absent == true and .registration_absent == true and .runtime_absent == true and
-    .config_absent == true and .branch_outcome == "deleted"
+# An empty runtime emits one stock progress line before the single terminal JSON object.
+jq -eRs --arg p "$project" --arg r "$ref" '
+    split("\n") as $lines |
+    ($lines | length) == 3 and $lines[2] == "" and
+    $lines[0] == "No runtime resources for project \($p); shared images and caches retained" and
+    ($lines[1] | fromjson |
+        type == "object" and .project == $p and .ref == $r and
+        .eligible_closeout == true and .already_absent == false and
+        .source_absent == true and .registration_absent == true and .runtime_absent == true and
+        .config_absent == true and .branch_outcome == "deleted")
 ' "$root/finish-result" >/dev/null
 for path in "$selected" "$admin" "$state" "$altstate"; do absent "$path"; done
 [[ $(git worktree list --porcelain | awk '/^worktree / {print substr($0,10)}') == "$main" ]]

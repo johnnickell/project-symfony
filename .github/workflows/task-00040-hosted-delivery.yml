@@ -18,7 +18,7 @@ jobs:
       github.event.pull_request.base.repo.full_name == github.repository &&
       github.event.pull_request.head.repo.full_name == github.repository &&
       github.event.pull_request.head.ref == 'feature/task-00040-shared-php-tooling' &&
-      github.event.before == '8e47bd270d6b063f4e2bc5e49b199209f3817a68' &&
+      github.event.before == '860f09cc76040688d1ad4d103ba960988b396501' &&
       github.event.after == github.event.pull_request.head.sha
     runs-on: ubuntu-24.04
     timeout-minutes: 15
