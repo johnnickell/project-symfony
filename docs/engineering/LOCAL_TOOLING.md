@@ -38,9 +38,13 @@ contains exactly three string fields:
 | `commit` | Full 40-character commit SHA that the tag resolves to |
 | `manifest_sha256` | SHA-256 of the `VERIFY-SHA256SUMS` file bytes |
 
-The workflow saves the supplier's exact selection so a rerun restores the original kit rather than resolving a
-new one. The action checks the literal source commit, verifies the release and platform proof, installs without
-changing an active default, and verifies the discovered API, capabilities and Linux identity. Symfony uses that launcher and
+This workflow qualifies fresh GitHub Build runs only. **Re-run jobs** on an existing run cannot restore the
+original kit: the pinned action refuses another attempt without its original selection. It does not install a
+replacement kit. A subsequent PR head update triggers a fresh Build; verify that run against the new head. The
+workflow has no manual dispatch for an unchanged head.
+
+The action checks the literal source commit, verifies the release and platform proof, installs without changing
+an active default, and verifies the discovered API, capabilities and Linux identity. Symfony uses that launcher and
 pair for gate-only preparation and the canonical gate. Before starting the application stack, a disposable smoke
 check calls the installed file guard against stopped containers. It verifies that an unrelated bind is allowed
 and exact, parent and alias binds to a protected file are held. It does not start a container or exercise source
