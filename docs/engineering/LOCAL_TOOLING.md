@@ -27,6 +27,11 @@ an installed exact pair, for example when restoring a known installation without
 New work can use the current compatible default even for an existing checkout. Recording retirement intent binds
 that finish and its retries to the exact provider and CLI pair. Retry with the original arguments; if the pair is
 missing, restore it from its verified kit. Do not edit the recovery record or switch pairs to get past a hold.
+New `finish` and `finish-qa` operations that remove source require API 1 `dependency-hard-links` before
+recording intent or stopping Docker. Check it with `fight-tooling discover active 1 dependency-hard-links`
+using the same launcher. If it is missing, select a verified compatible pair for the new operation. Ordinary
+`down` still works with its existing requirements. A saved retirement using an older pair keeps the original
+single-link rule; it cannot qualify hard-linked files by switching to a new pair.
 The PHP tooling installation does not register the separate HTTPS supplier. Keep its existing discovery and
 explicit routing, certificate and trust operations.
 
@@ -276,8 +281,14 @@ currently qualify a legacy masked-parent mount. The tool never asks a peer to at
 Finish inspects effective pre/post-remove hooks in both canonical and target contexts. Only absent hooks or
 the exact repository Docker-down hook qualify. Unknown or changed hooks hold source after Docker teardown.
 
-On macOS and Linux, finish checks the source tree's metadata and makes one native recursive removal of the
-qualified source. Before teardown and before recording a removable start, managed Codex finish checks the linked
+On macOS and Linux, finish checks the source tree's metadata and checks it again after the final configured-path
+and reader checks, before native recursive removal. In a disposable feature delivery or QA checkout, only the
+exact `client/node_modules/` and `vendor/` directories qualify as dependency output for hard-link checks, and
+only if neither the admitted commit nor the Git index tracks a path at or under that root. Symfony checks file
+type, ownership and filesystem. Agent OS must account for every name of a hard-linked regular file within the
+same install root; it does not combine roots or follow symlinks. Unaccounted links, hard links outside these
+roots, and special files still hold source. Managed Codex finish keeps the single-link rule throughout. Before
+teardown and before recording a removable start, managed Codex finish checks the linked
 Git pointer, index and every tracked path against publication. It reads the actual file bytes or symlink targets,
 so a clean `git status` alone is not enough. Removal stays on the filesystem and unlinks symlinks without touching
 their targets.

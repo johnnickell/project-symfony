@@ -12,6 +12,7 @@ use RuntimeException;
 final class Removal
 {
     private const DOWN_HOOK = '{{ primary_worktree_path }}/bin/down --worktree {{ worktree_path }}';
+    private const array DEPENDENCY_ROOTS = ['client/node_modules', 'vendor'];
 
     public static function finish(string $root, Checkout $checkout, Docker $docker, string $oid, string $outcome, string $pr): int
     {
@@ -222,6 +223,16 @@ final class Removal
                 ...($qaBranch === null ? [] : ['ref' => 'refs/heads/'.$qaBranch, 'retained_oid' => $oid])])."\n";
             return 0;
         }
+        // The launcher already selected the saved exact pair on recovery. Older saved pairs keep strict admission.
+        $confinedLinks = in_array('dependency-hard-links', Provider::CAPABILITIES, true);
+        if ($source !== null && ($recovery === null || $confinedLinks)) {
+            try {
+                Provider::require(1, ['dependency-hard-links']);
+            } catch (RuntimeException $error) {
+                throw new RuntimeException($error->getMessage().'. For a new finish, select a verified compatible Agent OS pair; '
+                    .'see docs/engineering/LOCAL_TOOLING.md.', previous: $error);
+            }
+        }
         $record = $checkout->locatorRecord();
         $started = $recovery !== null ? ($recovery['phase'] !== 'down' ? $recovery : null) : ($record['finish'] ?? null);
         $branch = $entry['branch'] ?? $recovery['branch'] ?? $record['branch'] ?? '';
@@ -274,6 +285,10 @@ final class Removal
             'Original linked Git administration or local ref changed');
         $targetEnv = $source !== null && !Native::exists($path.'/.git')
             ? array_replace(getenv(), ['GIT_DIR' => $admin, 'GIT_WORK_TREE' => $path]) : null;
+        $checkTree = static function () use ($path, $source, $admin, $oid, $codex, $confinedLinks): void {
+            $roots = !$codex && $confinedLinks ? self::disposableDependencyRoots($path, $admin, $oid) : [];
+            SourceProtection::deliveryTree($path, $source['device'], dependencyRoots: $roots);
+        };
         $verifyDelivery = static function (): void {};
         $evidence = null;
         if ($qaBranch === null) {
@@ -329,7 +344,7 @@ final class Removal
         }
         if ($source !== null) {
             SourceProtection::deliveryMounts($path, $main, $mountRoot);
-            SourceProtection::deliveryTree($path, $source['device']);
+            $checkTree();
         }
         if ($qaBranch !== null) {
             if ($runner !== $main) {
@@ -368,6 +383,7 @@ final class Removal
             $docker->requireOriginalRuntime($recovery['runtime'], $discard, $selectedVolumes);
             $docker->requireRetired($qaVolumeNames);
             SourceProtection::checkConsumers($path, $main, alsoProtect: $configRoot === null ? [] : [$state]);
+            $checkTree(); // Inventory again after the final configured-path and reader checks.
             $recheck(true, true, true);
             Native::require(SourceProtection::deliveryRoot($path) === $source && FinishRecovery::read($main, $path) === $recovery,
                 'Source or retirement intent changed before native removal');
@@ -551,6 +567,29 @@ final class Removal
         $cleanup = $state.'/down.json';
         Native::require(!Native::exists($cleanup) || Native::read($cleanup) === Native::json(['services' => (object) [], 'name' => $checkout->project])."\n",
             'Unexpected contents in generated QA down configuration; retain it');
+    }
+
+    /** @return list<string> */
+    private static function disposableDependencyRoots(string $path, string $admin, string $oid): array
+    {
+        $roots = array_fill_keys(self::DEPENDENCY_ROOTS, true);
+        $git = ['git', '--no-optional-locks', '--no-replace-objects', '--git-dir='.$admin, '--work-tree='.$path];
+        $env = array_replace(getenv(), ['GIT_INDEX_FILE' => $admin.'/index', 'GIT_NO_LAZY_FETCH' => '1']);
+        foreach ([['ls-files', '--cached', '-z'], ['ls-tree', '-r', '--full-tree', '--name-only', '-z', $oid]] as $command) {
+            [$exit, $out, $error] = Native::process([...$git, ...$command], $path, $env, capture: true);
+            Native::require($exit === 0 && $error === '' && ($out === '' || str_ends_with($out, "\0")),
+                'Cannot qualify disposable dependency output against the original commit and index');
+            foreach (explode("\0", rtrim($out, "\0")) as $file) {
+                $tracked = strtolower($file); // Conservatively exclude case aliases, also on case-insensitive hosts.
+                foreach (array_keys($roots) as $root) {
+                    if ($tracked !== '' && (Native::beneath($tracked, $root) || Native::beneath($root, $tracked))) {
+                        unset($roots[$root]);
+                    }
+                }
+            }
+        }
+
+        return array_map(static fn (string $root): string => $path.'/'.$root, array_keys($roots));
     }
 
     private static function qaSource(string $path, ?array $env, bool $retry): void

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SymfonyStarter\Runtime;
 
 use Fight\Tooling\MountGuard;
+use Fight\Tooling\Provider;
 use FilesystemIterator;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
@@ -127,9 +128,12 @@ final class SourceProtection
         return ['device' => $info['dev'], 'inode' => $info['ino']];
     }
 
-    public static function deliveryTree(string $path, int $device, ?callable $inspect = null): void
+    /** @param list<string> $dependencyRoots Exact, eligible install directories within this source. */
+    public static function deliveryTree(string $path, int $device, ?callable $inspect = null, array $dependencyRoots = []): void
     {
-        $walk = static function (string $directory) use (&$walk, $path, $device, $inspect): void {
+        clearstatcache(true);
+        $files = array_fill_keys($dependencyRoots, []);
+        $walk = static function (string $directory, ?string $dependencyRoot = null) use (&$walk, &$files, $path, $device, $inspect): void {
             $names = @scandir($directory, SCANDIR_SORT_NONE);
             Native::require(is_array($names), 'Cannot inspect source directory: '.$directory);
             // Detect linked/ordinary nested checkouts and bare Git administration without opening file contents.
@@ -147,7 +151,9 @@ final class SourceProtection
                 Native::require(is_array($info) && $info['dev'] === $device && $info['uid'] === posix_getuid(),
                     'Source entry changed or has a foreign owner or filesystem: '.$entry);
                 $kind = $info['mode'] & 0170000;
-                if ($kind !== 0040000) {
+                if ($kind === 0100000 && $dependencyRoot !== null) {
+                    $files[$dependencyRoot][$entry] = ['dev' => $info['dev'], 'ino' => $info['ino'], 'nlink' => $info['nlink']];
+                } elseif ($kind !== 0040000) {
                     Native::require(in_array($kind, [0100000, 0120000], true) && $info['nlink'] === 1,
                         'Special or hard-linked source entry retained: '.$entry);
                 }
@@ -155,11 +161,14 @@ final class SourceProtection
                     $inspect($entry, $info);
                 }
                 if ($kind === 0040000) {
-                    $walk($entry);
+                    $walk($entry, isset($files[$entry]) ? $entry : $dependencyRoot);
                 }
             }
         };
         $walk($path);
+        foreach ($files as $install) {
+            Provider::requireConfinedHardLinks($install);
+        }
     }
 
     public static function check(string $checkout, string $main): void
