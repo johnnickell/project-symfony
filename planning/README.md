@@ -40,5 +40,4 @@ Edit authored prose outside generated markers. Use the categorized [scratch layo
 Keep detailed execution/acceptance evidence ignored; do not add planning records merely to store reports.
 
 Archive only on an explicit request through `./bin/archive-planning`, dry run before apply. Do not automatically
-convert, renumber, close, move, or archive legacy records. T-00004 remains `needs-info` under PRD-00002 until its
-owning package supplies the accepted migration prerequisites.
+convert, renumber, close, move, or archive legacy records. T-00004 retains its PRD-00002 identity. [TASK-00048](tasks/00048-TASK.md) owns the Common 2 assessment.

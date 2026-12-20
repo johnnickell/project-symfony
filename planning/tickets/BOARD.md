@@ -24,7 +24,7 @@ Do not start a second TASK because its ID sorts earlier.
 
 ## Now
 
-No additional TASK is selected. See the generated sections below for current TASK status.
+No additional TASK is selected. After tooling, qualify the package pair (TASK-00048) and prepare fresh PostgreSQL installs (TASK-00044) before bootstrap cutover (TASK-00043).
 
 Current delivery reconciliation (2026-10-26): PRs #15, #19, #20, #21, #22, #23 and #25 are verified MERGED into
 `develop` and integrated in base `89bc37b067efb3743bc4220adbfb5e99b6839615`. No merge action remains for these
@@ -78,7 +78,7 @@ and owned commits on `feature/task-00004-patched-http-foundation`. The completed
 review/merge as [PR #21](https://github.com/johnnickell/project-symfony/pull/21). This covers the latest compatible
 stable HttpFoundation upgrade with a floor of 8.1.9, not unrelated upgrades or ongoing security-gate automation.
 
-T-00004 retains its separate Fight Common 2.0 evidence gate. It is not a TASK or permission for package work.
+T-00004 has its upstream evidence. Select [TASK-00048](../tasks/00048-TASK.md) for the single migration assessment.
 
 ## Wayfinder Review
 
@@ -108,16 +108,17 @@ approved scope.
 <!-- planning:waiting -->
 | Order | Record | Parent | Status | Blockers / gates | PR |
 | --- | --- | --- | --- | --- | --- |
-| 3 | [TASK-00030 — Complete the Symfony HTTP adapter conventions](../tasks/00030-TASK.md) | [TICKET-00022 — Make Symfony HTTP contracts explicit without changing the wire](00022-TICKET.md) | ready-for-agent | —; execution authorization missing | — |
-| 4 | [TASK-00031 — Move the TASK Board to planning/tasks and adopt the Agent OS layout](../tasks/00031-TASK.md) | — | ready-for-agent | —; execution authorization missing | — |
-| 5 | [TASK-00035 — Keep Symfony run evidence in its owning workspace](../tasks/00035-TASK.md) | — | ready-for-agent | [TASK-00032 — Allow guarded Symfony finish outside the shared API mount](../tasks/00032-TASK.md); execution authorization missing | — |
-| 10 | [TASK-00043 — Qualify and adopt atomic Super Admin bootstrap in Symfony](../tasks/00043-TASK.md) | [TICKET-00017 — Preserve account data and first-admin setup with Doctrine ORM](00017-TICKET.md) | ready-for-agent | —; execution authorization missing | — |
+| 6 | [TASK-00048 — Qualify Common 2 and AccessControl together in Symfony](../tasks/00048-TASK.md) | — | ready-for-agent | —; execution authorization missing | — |
+| 7 | [TASK-00044 — Move fresh Symfony account installs to PostgreSQL](../tasks/00044-TASK.md) | [TICKET-00017 — Preserve account data and first-admin setup with Doctrine ORM](00017-TICKET.md) | ready-for-agent | [TASK-00016 — Move account persistence to Doctrine ORM without weakening writes](../tasks/00016-TASK.md); execution authorization missing | — |
+| 10 | [TASK-00043 — Qualify and adopt atomic Super Admin bootstrap in Symfony](../tasks/00043-TASK.md) | [TICKET-00017 — Preserve account data and first-admin setup with Doctrine ORM](00017-TICKET.md) | ready-for-agent | [TASK-00048 — Qualify Common 2 and AccessControl together in Symfony](../tasks/00048-TASK.md); execution authorization missing; unfinished TASK-00048 | — |
+| 11 | [TASK-00030 — Complete the Symfony HTTP adapter conventions](../tasks/00030-TASK.md) | [TICKET-00022 — Make Symfony HTTP contracts explicit without changing the wire](00022-TICKET.md) | ready-for-agent | —; execution authorization missing | — |
+| 12 | [TASK-00031 — Move the TASK Board to planning/tasks and adopt the Agent OS layout](../tasks/00031-TASK.md) | — | ready-for-agent | —; execution authorization missing | — |
+| 13 | [TASK-00035 — Keep Symfony run evidence in its owning workspace](../tasks/00035-TASK.md) | — | ready-for-agent | [TASK-00032 — Allow guarded Symfony finish outside the shared API mount](../tasks/00032-TASK.md); execution authorization missing | — |
 | 20 | [TASK-00020 — Qualify private Mercure subscriptions before publishing account data](../tasks/00020-TASK.md) | [TICKET-00020 — Refresh account views through private Mercure events](00020-TICKET.md) | ready-for-agent | —; execution authorization missing | — |
 | — | [TASK-00022 — Open checkout-local mail from the sidebar over Fight ingress](../tasks/00022-TASK.md) | — | ready-for-agent | —; execution authorization missing | — |
 | — | [TASK-00025 — Keep Symfony account navigation in one React document](../tasks/00025-TASK.md) | — | ready-for-agent | [TASK-00029 — Refactor Symfony HTTP, console, mail and persistence adapters](../tasks/00029-TASK.md); execution authorization missing | — |
 | — | [TASK-00033 — Verify enrolled Symfony primary startup with disposable state](../tasks/00033-TASK.md) | — | ready-for-agent | [TASK-00027 — Use Fight's enrolled hostname for Symfony startup](../tasks/00027-TASK.md), [TASK-00032 — Allow guarded Symfony finish outside the shared API mount](../tasks/00032-TASK.md); execution authorization missing | — |
 | — | [TASK-00037 — Reconcile historical Symfony run evidence](../tasks/00037-TASK.md) | — | ready-for-agent | [TASK-00035 — Keep Symfony run evidence in its owning workspace](../tasks/00035-TASK.md); execution authorization missing; unfinished TASK-00035 | — |
-| — | [TASK-00044 — Move fresh Symfony account installs to PostgreSQL](../tasks/00044-TASK.md) | [TICKET-00017 — Preserve account data and first-admin setup with Doctrine ORM](00017-TICKET.md) | ready-for-agent | [TASK-00016 — Move account persistence to Doctrine ORM without weakening writes](../tasks/00016-TASK.md); execution authorization missing | — |
 | — | [TASK-00045 — Reduce Symfony's mandatory agent reading and remove the stale Pi selection gate](../tasks/00045-TASK.md) | — | ready-for-agent | —; execution authorization missing | — |
 | — | [TASK-00046 — Make Symfony setup and architecture guidance match the current starter](../tasks/00046-TASK.md) | — | ready-for-agent | —; execution authorization missing | — |
 | — | [TASK-00047 — Separate current Symfony planning guidance from preserved history](../tasks/00047-TASK.md) | — | ready-for-agent | —; execution authorization missing | — |
@@ -136,9 +137,9 @@ approved scope.
 <!-- planning:info -->
 | Order | Record | Parent | Status | Blockers / gates | PR |
 | --- | --- | --- | --- | --- | --- |
+| 2 | [TASK-00042 — Replace Symfony ingress inventory reads and guard enrolled finish](../tasks/00042-TASK.md) | — | needs-info | [TASK-00040 — Adopt shared PHP tools and verified Docker retirement in Symfony](../tasks/00040-TASK.md); execution authorization missing; unfinished TASK-00040 | — |
 | 21 | [TASK-00021 — Publish approved account events and refresh authorized views](../tasks/00021-TASK.md) | [TICKET-00020 — Refresh account views through private Mercure events](00020-TICKET.md) | needs-info | [TASK-00020 — Qualify private Mercure subscriptions before publishing account data](../tasks/00020-TASK.md); execution authorization missing; unfinished TASK-00020 | — |
 | — | [TASK-00036 — Retire the Symfony file backlog at hosted activation](../tasks/00036-TASK.md) | — | needs-info | [TASK-00032 — Allow guarded Symfony finish outside the shared API mount](../tasks/00032-TASK.md); execution authorization missing | — |
-| — | [TASK-00042 — Replace Symfony ingress inventory reads and guard enrolled finish](../tasks/00042-TASK.md) | — | needs-info | [TASK-00040 — Adopt shared PHP tools and verified Docker retirement in Symfony](../tasks/00040-TASK.md); execution authorization missing; unfinished TASK-00040 | — |
 <!-- /planning:info -->
 
 ## Needs Triage
@@ -192,7 +193,7 @@ This is visibility, not a second execution frontier. Legacy identities and packa
 <!-- planning:legacy -->
 | Order | Record | Parent | Status | Blockers / gates | PR |
 | --- | --- | --- | --- | --- | --- |
-| — | [T-00004 — Prepare Fight Common 2.0 Migration](00004-TICKET.md) | [PRD-00002 — Fight Common 1.2 Adoption and Lean Quality Gate](../specs/00002-PRD.md) | needs-info | — | — |
+| — | [T-00004 — Prepare Fight Common 2.0 Migration](00004-TICKET.md) | [PRD-00002 — Fight Common 1.2 Adoption and Lean Quality Gate](../specs/00002-PRD.md) | ready-for-agent | — | — |
 <!-- /planning:legacy -->
 
 ## Legacy Completion History
