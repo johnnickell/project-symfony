@@ -1,5 +1,5 @@
 # One-time TASK-00040 qualification. Remove this workflow and its fixture after collecting evidence.
-name: TASK-00040 temporary enrolled QA retirement readback
+name: TASK-00040 temporary enrolled QA source qualification
 
 on:
   pull_request:
@@ -17,7 +17,7 @@ jobs:
       github.event.pull_request.base.repo.full_name == github.repository &&
       github.event.pull_request.head.repo.full_name == github.repository &&
       github.event.pull_request.head.ref == 'feature/task-00040-shared-php-tooling' &&
-      github.event.before == '31642b46406e57ca8cce188c22377277f6205134' &&
+      github.event.before == 'c98ef67d0cb0a29bca5a8aab98f7fc3412d7ab49' &&
       github.event.after == github.event.pull_request.head.sha
     runs-on: ubuntu-24.04
     timeout-minutes: 40
@@ -27,7 +27,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.pull_request.head.sha }}
-          fetch-depth: 4
+          fetch-depth: 5
           persist-credentials: false
       - name: Verify disposable runner, literal subject and pilot selection
         env:
@@ -42,7 +42,7 @@ jobs:
           kit: ${{ vars.FIGHT_TOOLING_KIT }}
           api: '1'
           capabilities: runtime,runtime-workflow,ingress,ingress-workflow,retirement,consumer-recheck,configured-mounts,protected-files
-      - name: Qualify and read back one stock enrolled QA retirement
+      - name: Check the selected source filesystem and conditionally run stock finish-qa
         env:
           TOOLING_LAUNCHER: ${{ steps.tooling.outputs.launcher }}
           TOOLING_PAIR: ${{ steps.tooling.outputs.pair }}

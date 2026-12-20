@@ -4,7 +4,7 @@ set -Eeuo pipefail
 shopt -s inherit_errexit
 umask 077
 
-remote_before=31642b46406e57ca8cce188c22377277f6205134
+remote_before=c98ef67d0cb0a29bca5a8aab98f7fc3412d7ab49
 producer_repair=73e9a8bf0dec4bdbc9676aeb40d8d4c2d49a4004
 supplier_oid=10ede6027cb8bc6f8816d93cf6d2260b0e846b46
 kit_pair=372fa65551101730e98f1c11ec1f09d3b1d80a628029cffe8363cb62e3df3169
@@ -363,6 +363,71 @@ for tree in "$selected" "$peer"; do
     install -D -m 600 "$artifact" "$tree/var/cache/account-pack/fight-react-0.1.0.tgz"
 done
 printf 'Approved React archive: source=%s sha256=%s\n' "$pack_oid" "$pack_sha"
+
+# Reuse the exact native stock filesystem checks without invoking removal.
+# Keep the script and stderr outside the checkout; never print a child diagnostic or an arbitrary path.
+cat > "$p/source-readback.php" <<'PHP'
+<?php
+use SymfonyStarter\Runtime\{Checkout, Native, SourceProtection};
+
+[, $main, $source] = $argv;
+foreach (['Checkout', 'Native', 'SourceProtection'] as $class) {
+    require $main.'/scripts/Runtime/'.$class.'.php';
+}
+$root = null;
+try {
+    $root = SourceProtection::deliveryRoot($source) ?? throw new RuntimeException('Source missing');
+    SourceProtection::deliveryMounts($source, $main, dirname(Checkout::siblingRoot($main)));
+    SourceProtection::deliveryTree($source, $root['device']);
+    echo "qualified\n";
+} catch (RuntimeException $error) {
+    $classes = [
+        'Mounted path retained' => 'mounted-path',
+        'Unqualified source directory' => 'source-directory',
+        'Nested Git work retained' => 'nested-git',
+        'Source entry changed or has a foreign owner or filesystem' => 'entry-identity',
+        'Special or hard-linked source entry retained' => 'entry-kind-or-links',
+        'Cannot inspect source directory' => 'directory-read',
+        'Mount inventory unavailable' => 'mount-inventory',
+        'Unqualified mount inventory' => 'mount-inventory',
+    ];
+    [$message, $entry] = array_pad(explode(': ', $error->getMessage(), 2), 2, '');
+    $kind = $classes[$message] ?? 'unclassified';
+    $relative = $entry === $source ? '.' : (str_starts_with($entry, $source.'/') ? substr($entry, strlen($source) + 1) : '');
+    $exact = ['.', '.git', '.env', 'var/account/admin', 'var/local-runtime', 'public/dist/hosted-fixture.txt'];
+    $location = in_array($relative, $exact, true) ? $relative : ($relative === '' ? 'outside-or-unknown' : 'other-source-entry');
+    foreach (['vendor', 'client/node_modules', 'public/dist', 'var/cache/composer/vcs', 'var/cache/composer', 'var/cache/npm', 'var'] as $area) {
+        if (Native::beneath($relative, $area) && !in_array($relative, $exact, true)) {
+            $location = $area;
+            break;
+        }
+    }
+    $info = $relative === '' ? false : @lstat($entry);
+    $uid = !$info ? 'unknown' : ($info['uid'] === posix_getuid() ? 'operator' : ($info['uid'] === 0 ? 'root' : 'foreign'));
+    $dev = !$info || $root === null ? 'unknown' : ($info['dev'] === $root['device'] ? 'same' : 'other');
+    $type = !$info ? 'unknown' : match ($info['mode'] & 0170000) {
+        0040000 => 'directory', 0100000 => 'regular', 0120000 => 'symlink', default => 'special',
+    };
+    printf("hold=%s path=%s uid=%s device=%s type=%s links=%d\n", $kind, $location, $uid, $dev, $type, $info['nlink'] ?? -1);
+    exit(1);
+}
+PHP
+check_source_filesystem() {
+    local status=0 result
+    local kinds='mounted-path|source-directory|nested-git|entry-identity|entry-kind-or-links|directory-read|mount-inventory|unclassified'
+    local locations='\.|\.git|\.env|var/account/admin|var/local-runtime|public/dist/hosted-fixture\.txt|vendor|client/node_modules|public/dist|var/cache/composer/vcs|var/cache/composer|var/cache/npm|var|outside-or-unknown|other-source-entry'
+    result=$("$TOOLING_LAUNCHER" run "$TOOLING_PAIR" 1 "$caps" "$p/source-readback.php" "$project" "$selected" 2> "$p/source-readback-error") || status=$?
+    if [[ $status == 0 && $result == qualified ]]; then
+        printf 'Selected source filesystem (%s): qualified\n' "$1"
+    else
+        if [[ $status == 1 && $result =~ ^hold=($kinds)\ path=($locations)\ uid=(operator|root|foreign|unknown)\ device=(same|other|unknown)\ type=(directory|regular|symlink|special|unknown)\ links=(-1|[0-9]{1,10})$ ]]; then
+            printf 'Selected source filesystem (%s): %s\n' "$1" "$result"
+        fi
+        hold 'selected source filesystem did not qualify; no finish or automatic replay'
+    fi
+}
+phase='selected source filesystem before stock startup'
+check_source_filesystem before-start
 
 phase='start only the admitted stock front door'
 assert_free
@@ -855,7 +920,13 @@ report_finish() {
                     'Source consumer visibility unavailable'|'Source has active/unknown cwd, writer or reader; retain source'|'Source reader is not qualified Docker file sharing') kind=host-consumer-visibility ;;
                     'Docker mount overlaps a protected directory:'*|'Missing Docker bind overlaps a protected directory:'*|'Parent Docker mount visibility unavailable without executing in a peer:'*|'Docker bind aliases the protected directory contents:'*) kind=configured-mount-overlap-or-parent ;;
                     'Docker bind '*|'Unresolved running Docker mount source:'*|'Protected bind target changed'|'Docker mount inventory or protected paths changed during qualification'|'Unknown Docker mount storage ownership:'*|'Unknown Docker volume storage ownership:'*) kind=configured-mount-unresolved-or-changed ;;
-                    'Mounted path retained:'*|'Unqualified source directory:'*|'Nested Git work retained:'*|'Source entry changed or has a foreign owner or filesystem:'*|'Special or hard-linked source entry retained:'*|'Cannot inspect source directory:'*) kind=source-filesystem ;;
+                    'Mounted path retained:'*) kind=source-mounted-path ;;
+                    'Mount inventory unavailable:'*|'Unqualified mount inventory:'*|'Cannot read /proc/self/mountinfo') kind=source-mount-inventory ;;
+                    'Unqualified source directory:'*) kind=source-directory ;;
+                    'Nested Git work retained:'*) kind=source-nested-git ;;
+                    'Source entry changed or has a foreign owner or filesystem:'*) kind=source-entry-identity ;;
+                    'Special or hard-linked source entry retained:'*) kind=source-entry-kind-or-links ;;
+                    'Cannot inspect source directory:'*) kind=source-directory-read ;;
                     'Cannot qualify QA source (Git diff-index --cached,'*) kind=qa-index-diff-or-read ;;
                     'Cannot qualify QA source (Git diff-files --quiet,'*) kind=qa-working-tree-diff-or-read ;;
                     'QA index hides source changes;'*|'Untracked QA output remains;'*|'Unknown ignored QA output remains;'*|'Unknown QA output remains after partial removal;'*) kind=qa-output-or-index-flags ;;
@@ -960,6 +1031,7 @@ retire_binding selected
 # Stock Symfony checks the retired binding via read-only status. No supplier wrapper or injected state.
 [[ $(app "$project" ./bin/runtime image-name api --worktree "$selected" 2> "$p/post-unbind-selection-error") == "${compose[selected]}-api" &&
    $(docker info --format '{{.ID}}') == "$engine" ]] || hold 'original enrolled locator or Docker engine did not qualify after unbind'
+check_source_filesystem before-finish
 started=$SECONDS
 app "$project" ./bin/runtime finish-qa --worktree "$selected" --oid "$SUBJECT" > "$p/selected-finish" 2>&1 || {
     status=$?
