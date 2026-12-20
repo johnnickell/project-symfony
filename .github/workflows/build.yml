@@ -12,27 +12,79 @@ on:
       - 'release/**'
 
 permissions:
+  actions: read
   contents: read
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      FIGHT_SETUP_SUBJECT: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
       - uses: actions/checkout@v4
         with:
           # Verify the literal source head, not only GitHub's synthetic PR merge.
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ env.FIGHT_SETUP_SUBJECT }}
           persist-credentials: false
-      - name: Install and verify Agent OS host tooling
-        shell: bash
+      - name: Check out the pinned supplier checkpoint helper
+        uses: actions/checkout@v4
+        with:
+          repository: johnnickell/fight-agent-os
+          ref: 1ac1171a617b5685f516752f91184d9f4c890813
+          path: var/fight-tooling-action
+          sparse-checkout: .github/actions/setup-fight-tooling
+          persist-credentials: false
+      - name: Select the Fight tooling checkpoint
+        id: resolve
         env:
-          FIGHT_TOOLING_KIT: ${{ vars.FIGHT_TOOLING_KIT }}
-          STARTER_REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
-        run: bash scripts/setup-ci-tooling
+          FIGHT_CHECKPOINT_JOB: build
+          FIGHT_CHECKPOINT_TOKEN: ${{ github.token }}
+          FIGHT_SETUP_TOKEN: ${{ github.token }}
+          FIGHT_SETUP_OVERRIDE: ${{ vars.FIGHT_TOOLING_KIT }}
+        run: bash var/fight-tooling-action/.github/actions/setup-fight-tooling/checkpoint.sh select
+      - name: Save the exact selection
+        if: steps.resolve.outputs.selection != ''
+        env:
+          SELECTION: ${{ steps.resolve.outputs.selection }}
+        run: bash var/fight-tooling-action/.github/actions/setup-fight-tooling/checkpoint.sh save "$RUNNER_TEMP/fight-tooling-selection.json"
+      - name: Upload the Fight tooling checkpoint
+        if: steps.resolve.outputs.selection != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: fight-tooling-selection
+          path: ${{ runner.temp }}/fight-tooling-selection.json
+          if-no-files-found: error
+      - name: Download the original checkpoint
+        if: steps.resolve.outputs.artifact-id != ''
+        uses: actions/download-artifact@v4
+        with:
+          artifact-ids: ${{ steps.resolve.outputs.artifact-id }}
+          github-token: ${{ github.token }}
+          run-id: ${{ github.run_id }}
+          path: ${{ runner.temp }}
+          merge-multiple: true
+      - name: Load the original selection
+        id: saved
+        run: bash var/fight-tooling-action/.github/actions/setup-fight-tooling/checkpoint.sh load "$RUNNER_TEMP/fight-tooling-selection.json"
+      - name: Install and verify Agent OS host tooling
+        id: tooling
+        uses: johnnickell/fight-agent-os/.github/actions/setup-fight-tooling@1ac1171a617b5685f516752f91184d9f4c890813
+        with:
+          github-token: ${{ github.token }}
+          mode: restore
+          subject: ${{ env.FIGHT_SETUP_SUBJECT }}
+          saved-selection: ${{ steps.saved.outputs.selection }}
+          api: '1'
+          capabilities: planning,archive,build,build-workflow,runtime,runtime-workflow,ingress,ingress-workflow,retirement,consumer-recheck,configured-mounts,protected-files
       - name: Prepare checkout
+        env:
+          TOOLING_LAUNCHER: ${{ steps.tooling.outputs.launcher }}
+          TOOLING_PAIR: ${{ steps.tooling.outputs.pair }}
         run: |
-          : "${FIGHT_TOOLING_LAUNCHER:?Verified launcher missing}" "${FIGHT_TOOLING_PAIR:?Verified pair missing}"
+          : "${TOOLING_LAUNCHER:?Verified launcher missing}" "${TOOLING_PAIR:?Verified pair missing}"
+          test "$TOOLING_LAUNCHER:$TOOLING_PAIR" = "$FIGHT_TOOLING_LAUNCHER:$FIGHT_TOOLING_PAIR"
           test -x "$FIGHT_TOOLING_LAUNCHER"
+          test "$RUNNER_ENVIRONMENT:$RUNNER_ARCH:$(uname -s):$(uname -m)" = github-hosted:X64:Linux:x86_64
           export FIGHT_TOOLING_STORE="${FIGHT_TOOLING_LAUNCHER%/fight-tooling}"
           export APP_UID="$(id -u)" APP_GID="$(id -g)"
           printf 'APP_UID=%s\nAPP_GID=%s\nFIGHT_TOOLING_STORE=%s\n' "$APP_UID" "$APP_GID" "$FIGHT_TOOLING_STORE" >> "$GITHUB_ENV"
@@ -40,6 +92,13 @@ jobs:
           stat -c '%u:%g %a %n' .
           cp -n .env.example .env
           ./bin/prepare --gate-only
+      - name: Verify the installed file guard
+        run: |
+          fixture=$(mktemp -d "$RUNNER_TEMP/symfony-file-guard.XXXXXXXX")
+          trap 'rmdir -- "$fixture"' EXIT
+          image=$(./bin/runtime docker compose images -q api)
+          "$FIGHT_TOOLING_LAUNCHER" run "$FIGHT_TOOLING_PAIR" 1 retirement,consumer-recheck,configured-mounts,protected-files \
+            "$PWD/scripts/check-host-file-guard.php" "$fixture" "$image"
       - name: Canonical gate
         run: |
           : "${FIGHT_TOOLING_STORE:?Verified store missing}" "${FIGHT_TOOLING_PAIR:?Verified pair missing}"

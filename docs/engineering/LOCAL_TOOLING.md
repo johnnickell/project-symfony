@@ -27,10 +27,10 @@ missing, restore it from its verified kit. Do not edit the recovery record or sw
 The PHP tooling installation does not register the separate HTTPS supplier. Keep its existing discovery and
 explicit routing, certificate and trust operations.
 
-The required GitHub **Build** job installs Agent OS tooling into a private temporary store on its Linux x86-64
-runner. For preliminary hosted pilot runs, the job uses the temporary `scripts/setup-ci-tooling` adapter. Set the
-repository Actions variable `FIGHT_TOOLING_KIT` to one JSON object with exactly three string fields from the
-approved `johnnickell/fight-agent-os` release:
+The required GitHub **Build** job uses the pinned Agent OS `setup-fight-tooling` action to install tooling into a
+private store on its hosted Linux x86-64 runner. The repository Actions variable `FIGHT_TOOLING_KIT` can select an
+approved immutable `johnnickell/fight-agent-os` release instead of the supplier's stable channel. When set, it
+contains exactly three string fields:
 
 | Field | Value |
 | --- | --- |
@@ -38,19 +38,16 @@ approved `johnnickell/fight-agent-os` release:
 | `commit` | Full 40-character commit SHA that the tag resolves to |
 | `manifest_sha256` | SHA-256 of the `VERIFY-SHA256SUMS` file bytes |
 
-The setup step also takes `STARTER_REVISION`, the literal source commit the workflow checks out. It refuses
-missing or mismatched inputs. It verifies the release, archive digests and manifest bytes, then derives the
-runner's exact pair from the verified kit. It installs without setting an active default, compares actual
-discovery to the verified Linux identity and runs the supplier's native smoke check. Its successful outputs are
-`FIGHT_TOOLING_LAUNCHER` (the absolute managed launcher path) and `FIGHT_TOOLING_PAIR` (the exact digest),
-exported through `GITHUB_ENV`. Symfony uses the launcher's containing directory as `FIGHT_TOOLING_STORE`.
-Agent OS owns the stable channel and reusable install action. Before final acceptance, replace the adapter with
-that action at an approved immutable revision and qualify it in this workflow. Once adopted, the three-field
-selection becomes an optional exact-release override; Symfony does not resolve the stable channel or keep an installer.
+The workflow saves the supplier's exact selection so a rerun restores the original kit rather than resolving a
+new one. The action checks the literal source commit, verifies the release and platform proof, installs without
+changing an active default, and verifies the discovered API, capabilities and Linux identity. Symfony uses that launcher and
+pair for gate-only preparation and the canonical gate. Between those steps, a disposable smoke check calls the
+installed file guard against stopped containers to verify that an unrelated bind is allowed and exact, parent and
+alias binds to a protected file are held. It does not start a container or exercise source retirement.
 
-Verify the logged source revision, runner image/version/architecture, run URL, release and provider/CLI identities,
-canonical gate and Unit artifact on the exact authorized PR head targeting `develop`. A local Linux install
-is not evidence of a hosted run, and a hosted run of the adapter does not qualify the shared action.
+Verify the logged source revision, action pin, runner identity, release and provider/CLI identities, file-guard
+result, canonical gate and Unit artifact on the exact authorized PR head targeting `develop`. Local proof does not
+replace the hosted run.
 
 ## Planned AccessControl rollout
 
