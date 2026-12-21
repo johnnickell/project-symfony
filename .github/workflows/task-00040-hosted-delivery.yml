@@ -1,0 +1,56 @@
+# One-shot TASK-00040 qualification. Remove both temporary delivery paths after evidence collection.
+name: TASK-00040 one-shot stock settings recovery
+
+on:
+  pull_request:
+    types: [synchronize]
+    branches: [develop]
+
+permissions:
+  contents: read
+
+jobs:
+  stock-settings-recovery:
+    if: >-
+      github.repository == 'johnnickell/project-symfony' && github.run_attempt == 1 &&
+      github.event.pull_request.number == 95 && github.event.pull_request.draft &&
+      github.event.pull_request.base.repo.full_name == github.repository &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.head.ref == 'feature/task-00040-shared-php-tooling' &&
+      github.event.before == '55db4d47e622532e1ee720c250482ff2018f2f50' &&
+      github.event.after == github.event.pull_request.head.sha
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      SUBJECT: ${{ github.event.pull_request.head.sha }}
+      KIT: '{"tag":"tooling-pilot-acccd92","commit":"acccd921c871eff302fa0afadd72c5264aee2aa4","manifest_sha256":"079a88d487d5f493a2ad16797104335e4b316207d99ec35201c60568c52525dc"}'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 3
+          persist-credentials: false
+      - name: Verify exact draft update and pilot override
+        run: bash .github/fixtures/task-00040-hosted-delivery.sh preflight
+      - name: Install the verified Agent OS tooling pair
+        id: tooling
+        uses: johnnickell/fight-agent-os/.github/actions/setup-fight-tooling@bbdded6ab15ce83e05d46fd991ff2db0378a72cc
+        with:
+          subject: ${{ github.event.pull_request.head.sha }}
+          kit: ${{ env.KIT }}
+          api: '1'
+          capabilities: runtime,runtime-workflow,ingress,ingress-workflow,retirement,consumer-recheck,configured-mounts,protected-files,dependency-hard-links,host-readers
+      - name: Verify stock settings hold, fresh recovery and repeat beside a durable Redis peer
+        id: finish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TOOLING_LAUNCHER: ${{ steps.tooling.outputs.launcher }}
+          TOOLING_PAIR: ${{ steps.tooling.outputs.pair }}
+          TOOLING_IDENTITY: ${{ steps.tooling.outputs.identity }}
+          TOOLING_SELECTION: ${{ steps.tooling.outputs.selection }}
+        run: bash .github/fixtures/task-00040-hosted-delivery.sh qualify
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stock-settings-recovery-outcome
+          path: ${{ steps.finish.outputs.outcome }}
+          if-no-files-found: error
