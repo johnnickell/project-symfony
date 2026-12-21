@@ -13,71 +13,11 @@ use RecursiveIteratorIterator;
 /** Preserves the native consumer and filesystem holds used by guarded removal */
 final class SourceProtection
 {
-    private static function checkLsofResult(int $exit, string $output, string $error, string $site, string $main): void
-    {
-        $unexpectedStatus = !in_array($exit, [0, 1], true);
-        $hasDiagnostics = trim($error) !== '';
-        $visibility = 'Source consumer visibility unavailable (site='.$site;
-        if ($unexpectedStatus || $hasDiagnostics) {
-            // Name known tool warnings without including the process inventory or paths from stderr.
-            $warning = match (true) {
-                preg_match("/^lsof: WARNING: can't stat\\(\\) /m", $error) === 1 => 'filesystem-stat',
-                preg_match("/^lsof: WARNING: can't stat\\(/m", $error) === 1 => 'path-stat',
-                preg_match("/^lsof: WARNING: can't opendir\\(/m", $error) === 1 => 'directory-read',
-                default => null,
-            };
-            Native::require(false, $visibility.' reason='.($unexpectedStatus ? 'unexpected-status' : 'diagnostic-output')
-                .' exit='.$exit.' diagnostics='.($hasDiagnostics ? 'present' : 'absent')
-                .($warning === null ? '' : ' warning='.$warning).')');
-        }
-        $output = trim($output);
-        if ($output === '') {
-            return;
-        }
-        $records = [];
-        $process = [];
-        $last = null;
-        foreach (Native::lines($output) as $line) {
-            $key = substr($line, 0, 1);
-            $value = substr($line, 1);
-            if ($key === 'p') {
-                $process = ['pid' => $value];
-                $last = null;
-            } elseif ($key === 'u') {
-                $process['uid'] = $value;
-            } elseif ($key === 'f') {
-                $last = count($records);
-                $records[] = ['process' => $process, 'fd' => $value];
-            } elseif ($last !== null && in_array($key, ['a', 't'], true)) {
-                $records[$last][$key] = $value;
-            }
-        }
-        Native::require($records !== [], $visibility.' reason=unrecognized-result exit='.$exit.')');
-        $qualified = [];
-        foreach ($records as $record) {
-            $process = $record['process'];
-            Native::require(($record['a'] ?? null) === 'r' && in_array($record['t'] ?? null, ['REG', 'DIR'], true)
-                && preg_match('/\A\*?[0-9]+\z/D', $record['fd']) === 1 && ($process['uid'] ?? null) === (string) posix_getuid(),
-                'Source has active/unknown cwd, writer or reader; retain source');
-            $pid = $process['pid'];
-            if (!isset($qualified[$pid])) {
-                $executable = Native::run(['ps', '-p', $pid, '-o', 'comm='], $main, capture: true);
-                Native::require($executable === '/System/Library/Frameworks/Virtualization.framework/Versions/A/'
-                    .'XPCServices/com.apple.Virtualization.VirtualMachine.xpc/Contents/MacOS/com.apple.Virtualization.VirtualMachine',
-                    'Source reader is not qualified Docker file sharing');
-                $handles = Native::lines(Native::run(['lsof', '-nP', '-p', $pid, '-Fn'], $main, capture: true));
-                $disk = (getenv('HOME') ?: posix_getpwuid(posix_getuid())['dir']).'/Library/Containers/com.docker.docker/Data/vms/0/data/Docker.raw';
-                Native::require(is_file($disk) && in_array('n'.$disk, $handles, true),
-                    'Virtualization reader lacks actual Docker runtime backing evidence');
-                $qualified[$pid] = true;
-            }
-        }
-    }
-
     /** @param list<string> $alsoProtect Generated config directories rechecked in the same inventory. */
     public static function checkConsumers(
         string $checkout,
         string $main,
+        string $operation,
         bool $allowMissing = false,
         array $alsoProtect = [],
         bool $generatedConfig = false,
@@ -85,12 +25,12 @@ final class SourceProtection
         if ($allowMissing && !Native::exists($checkout)) {
             return; // Missing settings are never created by finish.
         }
+        Provider::require(1, ['host-readers']);
         $directories = [$checkout, ...$alsoProtect];
-        MountGuard::check($main, $directories, static function () use ($directories, $main, $generatedConfig): void {
+        MountGuard::check($main, $directories, static function () use ($directories, $main, $operation, $generatedConfig): void {
             foreach ($directories as $index => $path) {
-                $site = $generatedConfig || $index !== 0 ? 'generated-config' : 'source';
-                [$exit, $out, $error] = Native::process(['lsof', '-nP', '-Fpuaftn', '+D', $path], $main, capture: true, timeout: 60);
-                self::checkLsofResult($exit, $out, $error, $site, $main);
+                $class = $generatedConfig || $index !== 0 ? 'generated-config' : 'source';
+                MountGuard::requireIdleHost($main, $path, $operation, $class);
             }
         });
     }
@@ -193,9 +133,9 @@ final class SourceProtection
         }
     }
 
-    public static function check(string $checkout, string $main): void
+    public static function check(string $checkout, string $main, string $operation): void
     {
-        self::checkConsumers($checkout, $main);
+        self::checkConsumers($checkout, $main, $operation);
         $device = stat(dirname($checkout))['dev'];
         self::checkMounts($checkout);
         $tree = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($checkout, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::SELF_FIRST);

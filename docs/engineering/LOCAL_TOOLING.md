@@ -27,11 +27,14 @@ an installed exact pair, for example when restoring a known installation without
 New work can use the current compatible default even for an existing checkout. Recording retirement intent binds
 that finish and its retries to the exact provider and CLI pair. Retry with the original arguments; if the pair is
 missing, restore it from its verified kit. Do not edit the recovery record or switch pairs to get past a hold.
-New `finish` and `finish-qa` operations that remove source require API 1 `dependency-hard-links` before
-recording intent or stopping Docker. Check it with `fight-tooling discover active 1 dependency-hard-links`
-using the same launcher. If it is missing, select a verified compatible pair for the new operation. Ordinary
-`down` still works with its existing requirements. A saved retirement using an older pair keeps the original
-single-link rule; it cannot qualify hard-linked files by switching to a new pair.
+Before writing intent or changing Docker, source, Git or config, `finish` and `finish-qa` require API 1
+`host-readers`. Runtime-free fixture removal requires it when removing source. New finishes that remove source
+also require `dependency-hard-links`. To check both capabilities, run
+`fight-tooling discover active 1 host-readers,dependency-hard-links` with the same launcher.
+If an unfinished operation's saved pair lacks `host-readers`, the new caller holds it without changing the
+intent. Resume only from a safe checkout of the original compatible caller revision, with the original arguments
+and exact recorded pair. If the original caller or pair cannot be restored, retain the remaining state for inspection.
+Reading back a completed retirement and ordinary `down` do not add this capability requirement.
 The PHP tooling installation does not register the separate HTTPS supplier. Keep its existing discovery and
 explicit routing, certificate and trust operations.
 
@@ -278,9 +281,11 @@ evidence in the canonical checkout before the first shutdown effect. If that wri
 Docker. Once recorded, selected Docker teardown does not need a write into generated settings. If settings
 are unwritable or source is held, retain settings, source and Git registration and fix only the reported hold.
 
-Before source or config removal, finish checks complete configured Docker mount and host-reader inventories.
-Active readers, nested Git work, aliases, foreign owners, unknown storage, overlapping paths and unresolved
-running binds can hold removal. An unqualified parent mount also holds removal; the provider does not
+Before source or config removal, finish checks configured paths from the complete Docker inventory before
+and after the shared Agent OS host-reader scan. The scan reports the operation and whether `source` or
+`generated-config` is held. Clear an active reader or restore target visibility, then repeat the same operation.
+Nested Git work, aliases, foreign owners, unknown storage, overlapping paths and unresolved running binds can
+also hold removal. An unqualified parent mount also holds removal; the provider does not
 currently qualify a legacy masked-parent mount. The tool never asks a peer to attest to its own mounts.
 Finish inspects effective pre/post-remove hooks in both canonical and target contexts. Only absent hooks or
 the exact repository Docker-down hook qualify. Unknown or changed hooks hold source after Docker teardown.

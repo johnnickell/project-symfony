@@ -186,6 +186,7 @@ final class Removal
             Native::require($recovery['phase'] !== 'complete' || ($entry === null && $source === null && $configRoot === null),
                 'The original retirement is complete; replacement paths or registrations will not be retired');
         }
+        $operation = $qaBranch === null ? 'finish' : 'finish-qa';
         $qaVolumeNames = [];
         if ($qaBranch !== null) {
             $standard = Checkout::identity($path);
@@ -209,7 +210,8 @@ final class Removal
             // Without a locator there is no authority to stop a runtime or delete a ref.
             $docker->requireRetired($qaVolumeNames);
             if ($configRoot !== null) {
-                self::checkConfigConsumers($checkout, 'Runtime, source and registration absent; no source or Git changes in this attempt');
+                self::requireHostReaders($operation, retry: false);
+                self::checkConfigConsumers($checkout, $operation, 'Runtime, source and registration absent; no source or Git changes in this attempt');
             }
             Native::require(!in_array($path, array_column($entries(), 'path'), true) && !Native::exists($path)
                 && Native::canonical($path) === $path && self::checkFinishConfig($checkout) === $configRoot,
@@ -222,6 +224,10 @@ final class Removal
             echo Native::json([...$absent, 'already_absent' => true, 'branch_outcome' => $qaBranch === null ? 'not_observed' : 'retained',
                 ...($qaBranch === null ? [] : ['ref' => 'refs/heads/'.$qaBranch, 'retained_oid' => $oid])])."\n";
             return 0;
+        }
+        // Refuse before writing intent or changing Docker, source, Git or config; complete readback needs no host scan.
+        if (($recovery['phase'] ?? null) !== 'complete') {
+            self::requireHostReaders($operation, retry: $recovery !== null);
         }
         // The launcher already selected the saved exact pair on recovery. Older saved pairs keep strict admission.
         $confinedLinks = in_array('dependency-hard-links', Provider::CAPABILITIES, true);
@@ -358,7 +364,7 @@ final class Removal
             'Selected Docker teardown completed; generated config is not writable. Source and Git registration retained: '.$state);
         $docker->requireRetired($qaVolumeNames);
         Provider::require(1, ['consumer-recheck', 'configured-mounts']);
-        self::checkConfigConsumers($checkout, 'Runtime retired; no source or Git changes in this attempt', allowMissing: $configRoot === null);
+        self::checkConfigConsumers($checkout, $operation, 'Runtime retired; no source or Git changes in this attempt', allowMissing: $configRoot === null);
         if ($qaBranch === null) {
             Native::require(self::survivingOutcome($outcome, $retirementTargets) === $evidence, 'Required outcome changed: '.$outcome);
         }
@@ -382,7 +388,7 @@ final class Removal
                 'Source directory identity or exact spelling changed: '.$path);
             $docker->requireOriginalRuntime($recovery['runtime'], $discard, $selectedVolumes);
             $docker->requireRetired($qaVolumeNames);
-            SourceProtection::checkConsumers($path, $main, alsoProtect: $configRoot === null ? [] : [$state]);
+            SourceProtection::checkConsumers($path, $main, $operation, alsoProtect: $configRoot === null ? [] : [$state]);
             $checkTree(); // Inventory again after the final configured-path and reader checks.
             $recheck(true, true, true);
             Native::require(SourceProtection::deliveryRoot($path) === $source && FinishRecovery::read($main, $path) === $recovery,
@@ -427,7 +433,7 @@ final class Removal
         Native::require(self::checkFinishConfig($checkout) === $configRoot,
             'Source and registration absent; generated config directory changed: '.$state);
         if ($configRoot !== null) {
-            self::checkConfigConsumers($checkout, 'Runtime, source and registration absent');
+            self::checkConfigConsumers($checkout, $operation, 'Runtime, source and registration absent');
         }
         $recheck(false, false, $qaBranch !== null);
         foreach ([$state.'/down.json', $state.'/override.yaml', $locator] as $file) {
@@ -617,11 +623,25 @@ final class Removal
         }
     }
 
-    private static function checkConfigConsumers(Checkout $checkout, string $progress, bool $allowMissing = false): void
+    private static function requireHostReaders(string $operation, bool $retry): void
+    {
+        try {
+            Provider::require(1, ['host-readers']);
+        } catch (RuntimeException $error) {
+            $remedy = $retry
+                ? 'Keep the saved intent and pair. Resume from a safe checkout of the original compatible caller revision '
+                    .'with the original arguments and exact recorded provider and PHP CLI; restore the pair from its verified kit if missing.'
+                : 'Select a verified Agent OS pair with API 1 host-readers for this new operation.';
+            throw new RuntimeException($operation.' held: '.$error->getMessage().'. '.$remedy
+                .' See docs/engineering/LOCAL_TOOLING.md.', previous: $error);
+        }
+    }
+
+    private static function checkConfigConsumers(Checkout $checkout, string $operation, string $progress, bool $allowMissing = false): void
     {
         $state = $checkout->state();
         try {
-            SourceProtection::checkConsumers($state, $checkout->main, allowMissing: $allowMissing, generatedConfig: true);
+            SourceProtection::checkConsumers($state, $checkout->main, $operation, allowMissing: $allowMissing, generatedConfig: true);
         } catch (RuntimeException $error) {
             throw new RuntimeException($progress.'. No further changes to generated config at '.$state.': '.$error->getMessage(), previous: $error);
         }
@@ -766,7 +786,9 @@ final class Removal
             Native::require(str_contains($help, $option), 'Installed Worktrunk lacks qualified noninteractive removal support');
         }
         if ($present) {
-            SourceProtection::check($path, $main);
+            $operation = 'remove-runtime-free-fixture';
+            self::requireHostReaders($operation, retry: false);
+            SourceProtection::check($path, $main, $operation);
         }
         $checkSource();
         self::hooks($main, $present ? $path : $main, true);
