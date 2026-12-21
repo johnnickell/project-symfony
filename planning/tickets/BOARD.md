@@ -106,6 +106,7 @@ approved scope.
 <!-- planning:waiting -->
 | Order | Record | Parent | Status | Blockers / gates | PR |
 | --- | --- | --- | --- | --- | --- |
+| 3 | [TASK-00049 — Adopt fight-project for new Symfony work and preserve existing runtimes](../tasks/00049-TASK.md) | — | ready-for-agent | [TASK-00040 — Adopt shared PHP tools and verified Docker retirement in Symfony](../tasks/00040-TASK.md); execution authorization missing; unfinished TASK-00040 | — |
 | 7 | [TASK-00044 — Move fresh Symfony account installs to PostgreSQL](../tasks/00044-TASK.md) | [TICKET-00017 — Preserve account data and first-admin setup with Doctrine ORM](00017-TICKET.md) | ready-for-agent | [TASK-00016 — Move account persistence to Doctrine ORM without weakening writes](../tasks/00016-TASK.md); execution authorization missing | — |
 | 10 | [TASK-00043 — Qualify and adopt atomic Super Admin bootstrap in Symfony](../tasks/00043-TASK.md) | [TICKET-00017 — Preserve account data and first-admin setup with Doctrine ORM](00017-TICKET.md) | ready-for-agent | [TASK-00048 — Qualify Common 2 and AccessControl together in Symfony](../tasks/00048-TASK.md); execution authorization missing | — |
 | 11 | [TASK-00030 — Complete the Symfony HTTP adapter conventions](../tasks/00030-TASK.md) | [TICKET-00022 — Make Symfony HTTP contracts explicit without changing the wire](00022-TICKET.md) | ready-for-agent | —; execution authorization missing | — |
