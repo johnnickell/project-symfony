@@ -13,7 +13,7 @@ blocked_by:
 The [published contract](https://github.com/johnnickell/fight-common/blob/v2.0.0/CHANGELOG.md),
 [removal inventory](https://github.com/johnnickell/fight-common/blob/v2.0.0/docs/maintenance/v2-removal-inventory.md)
 and [upgrade guide](https://github.com/johnnickell/fight-common/blob/v2.0.0/UPGRADE.md) satisfy the information gate.
-Keep this legacy PRD record for traceability. Select [TASK-00048](../tasks/00048-TASK.md) once for the work.
+Keep this legacy PRD record for traceability. Use the [TASK-00048 assessment](../tasks/00048-TASK.md#migration-handoff-for-task-00043) for the migration handoff.
 
 ## Scope
 
