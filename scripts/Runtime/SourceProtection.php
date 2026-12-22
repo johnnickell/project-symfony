@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SymfonyStarter\Runtime;
 
 use Fight\Tooling\MountGuard;
+use Fight\Tooling\Provider;
 use FilesystemIterator;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
@@ -12,62 +13,24 @@ use RecursiveIteratorIterator;
 /** Preserves the native consumer and filesystem holds used by guarded removal */
 final class SourceProtection
 {
-    private static function readonlyDockerHandles(string $output, string $main): void
-    {
-        $records = [];
-        $process = [];
-        $last = null;
-        foreach (Native::lines($output) as $line) {
-            $key = substr($line, 0, 1);
-            $value = substr($line, 1);
-            if ($key === 'p') {
-                $process = ['pid' => $value];
-                $last = null;
-            } elseif ($key === 'u') {
-                $process['uid'] = $value;
-            } elseif ($key === 'f') {
-                $last = count($records);
-                $records[] = ['process' => $process, 'fd' => $value];
-            } elseif ($last !== null && in_array($key, ['a', 't'], true)) {
-                $records[$last][$key] = $value;
-            }
-        }
-        Native::require($records !== [], 'Source consumer visibility unavailable');
-        $qualified = [];
-        foreach ($records as $record) {
-            $process = $record['process'];
-            Native::require(($record['a'] ?? null) === 'r' && in_array($record['t'] ?? null, ['REG', 'DIR'], true)
-                && preg_match('/\A\*?[0-9]+\z/D', $record['fd']) === 1 && ($process['uid'] ?? null) === (string) posix_getuid(),
-                'Source has active/unknown cwd, writer or reader; retain source');
-            $pid = $process['pid'];
-            if (!isset($qualified[$pid])) {
-                $executable = Native::run(['ps', '-p', $pid, '-o', 'comm='], $main, capture: true);
-                Native::require($executable === '/System/Library/Frameworks/Virtualization.framework/Versions/A/'
-                    .'XPCServices/com.apple.Virtualization.VirtualMachine.xpc/Contents/MacOS/com.apple.Virtualization.VirtualMachine',
-                    'Source reader is not qualified Docker file sharing');
-                $handles = Native::lines(Native::run(['lsof', '-nP', '-p', $pid, '-Fn'], $main, capture: true));
-                $disk = (getenv('HOME') ?: posix_getpwuid(posix_getuid())['dir']).'/Library/Containers/com.docker.docker/Data/vms/0/data/Docker.raw';
-                Native::require(is_file($disk) && in_array('n'.$disk, $handles, true),
-                    'Virtualization reader lacks actual Docker runtime backing evidence');
-                $qualified[$pid] = true;
-            }
-        }
-    }
-
-    /** @param list<string> $alsoProtect Other surviving directories rechecked in the same inventory. */
-    public static function checkConsumers(string $checkout, string $main, bool $allowMissing = false, array $alsoProtect = []): void
-    {
+    /** @param list<string> $alsoProtect Generated config directories rechecked in the same inventory. */
+    public static function checkConsumers(
+        string $checkout,
+        string $main,
+        string $operation,
+        bool $allowMissing = false,
+        array $alsoProtect = [],
+        bool $generatedConfig = false,
+    ): void {
         if ($allowMissing && !Native::exists($checkout)) {
             return; // Missing settings are never created by finish.
         }
+        Provider::require(1, ['host-readers']);
         $directories = [$checkout, ...$alsoProtect];
-        MountGuard::check($main, $directories, static function () use ($directories, $main): void {
-            foreach ($directories as $path) {
-                [$exit, $out, $error] = Native::process(['lsof', '-nP', '-Fpuaftn', '+D', $path], $main, capture: true, timeout: 60);
-                Native::require(in_array($exit, [0, 1], true) && trim($error) === '', 'Source consumer visibility unavailable');
-                if (trim($out) !== '') {
-                    self::readonlyDockerHandles(trim($out), $main);
-                }
+        MountGuard::check($main, $directories, static function () use ($directories, $main, $operation, $generatedConfig): void {
+            foreach ($directories as $index => $path) {
+                $class = $generatedConfig || $index !== 0 ? 'generated-config' : 'source';
+                MountGuard::requireIdleHost($main, $path, $operation, $class);
             }
         });
     }
@@ -127,9 +90,12 @@ final class SourceProtection
         return ['device' => $info['dev'], 'inode' => $info['ino']];
     }
 
-    public static function deliveryTree(string $path, int $device, ?callable $inspect = null): void
+    /** @param list<string> $dependencyRoots Exact, eligible install directories within this source. */
+    public static function deliveryTree(string $path, int $device, ?callable $inspect = null, array $dependencyRoots = []): void
     {
-        $walk = static function (string $directory) use (&$walk, $path, $device, $inspect): void {
+        clearstatcache(true);
+        $files = array_fill_keys($dependencyRoots, []);
+        $walk = static function (string $directory, ?string $dependencyRoot = null) use (&$walk, &$files, $path, $device, $inspect): void {
             $names = @scandir($directory, SCANDIR_SORT_NONE);
             Native::require(is_array($names), 'Cannot inspect source directory: '.$directory);
             // Detect linked/ordinary nested checkouts and bare Git administration without opening file contents.
@@ -147,7 +113,9 @@ final class SourceProtection
                 Native::require(is_array($info) && $info['dev'] === $device && $info['uid'] === posix_getuid(),
                     'Source entry changed or has a foreign owner or filesystem: '.$entry);
                 $kind = $info['mode'] & 0170000;
-                if ($kind !== 0040000) {
+                if ($kind === 0100000 && $dependencyRoot !== null) {
+                    $files[$dependencyRoot][$entry] = ['dev' => $info['dev'], 'ino' => $info['ino'], 'nlink' => $info['nlink']];
+                } elseif ($kind !== 0040000) {
                     Native::require(in_array($kind, [0100000, 0120000], true) && $info['nlink'] === 1,
                         'Special or hard-linked source entry retained: '.$entry);
                 }
@@ -155,16 +123,19 @@ final class SourceProtection
                     $inspect($entry, $info);
                 }
                 if ($kind === 0040000) {
-                    $walk($entry);
+                    $walk($entry, isset($files[$entry]) ? $entry : $dependencyRoot);
                 }
             }
         };
         $walk($path);
+        foreach ($files as $install) {
+            Provider::requireConfinedHardLinks($install);
+        }
     }
 
-    public static function check(string $checkout, string $main): void
+    public static function check(string $checkout, string $main, string $operation): void
     {
-        self::checkConsumers($checkout, $main);
+        self::checkConsumers($checkout, $main, $operation);
         $device = stat(dirname($checkout))['dev'];
         self::checkMounts($checkout);
         $tree = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($checkout, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::SELF_FIRST);

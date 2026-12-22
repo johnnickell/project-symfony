@@ -372,7 +372,7 @@ final readonly class Checkout
             $settings = ['labels' => $labels];
             if (!empty($value['build'])) {
                 $settings['image'] = $this->project.'-'.$name;
-                $settings['build'] = ['labels' => $labels];
+                $settings['build'] = ['labels' => ['com.docker.compose.project' => $this->project, ...$labels]];
             }
             foreach ($value['volumes'] ?? [] as $mount) {
                 Native::require($mount['type'] !== 'bind' || Native::beneath(Native::canonical($mount['source']), $this->path),

@@ -8,7 +8,8 @@ commit directly to `develop`/`main`, and preserve unrelated changes.
 
 ## Development and verification
 
-Use the repository's Docker wrappers:
+For planning-only work start with `./bin/build` before setting up Docker. For the full lane, use the
+repository's wrappers:
 
 ```sh
 ./bin/prepare
@@ -18,7 +19,7 @@ Use the repository's Docker wrappers:
 ```
 
 [Build guidance](docs/engineering/BUILD.md) describes preparation, current gate mechanics, exact Unit-only coverage,
-artifact limitations and the detached long-build protocol. Focused checks do not replace the full gate. Preserve
+artifact limitations and the detached long-build protocol. Focused checks do not replace the applicable gate. Preserve
 required hosted verification separately from local results. Runtime/cache files belong under `var/`, including
 `var/cache/<tool>`; [execution scratch](docs/engineering/SCRATCH.md) uses categorized ignored `.runs/` directories.
 

@@ -5,11 +5,14 @@ declare(strict_types=1);
 use Fight\Runtime\Native;
 use Fight\Tooling\BuildPhases;
 use Fight\Tooling\PlanningCommand;
+use Fight\Tooling\VerificationSelection;
 use SymfonyStarter\Runtime\Native as HostProcess;
+use SymfonyStarter\Tooling\BuildSelection;
 use SymfonyStarter\Tooling\PlanningPortfolio;
 
 require_once getenv('FIGHT_PHP_TOOLING').'/bootstrap.php';
 require_once __DIR__.'/PlanningPortfolio.php';
+require_once __DIR__.'/BuildSelection.php';
 
 /** Symfony owns application inputs, retained Unit coverage and the checkout-local cache pointer. */
 final class BuildGate
@@ -70,9 +73,7 @@ final class BuildGate
                 || in_array(basename($path), ['.DS_Store', '__pycache__'], true)) {
                 return true;
             }
-            return $parts[0] === 'planning' && !is_link($path) && is_file($path) && str_ends_with($path, '.md')
-                && !in_array(basename($path), ['CONVENTIONS.md', 'AGENTS.md', 'CLAUDE.md', 'SKILL.md'], true)
-                && !str_ends_with($path, '_TEMPLATE.md') && array_intersect($parts, ['agents', 'adr']) === [];
+            return !is_link($path) && is_file($path) && BuildSelection::planningPath($relative);
         };
         Native::require(is_file($this->root.'/vendor/autoload.php'), 'Installed dependencies are missing');
         [$exit, $index] = Native::process(['git', 'ls-files', '-z', '--', 'var', ...$outputs], $this->root, capture: true);
@@ -126,7 +127,32 @@ final class BuildGate
 
     public function run(array $arguments): int
     {
-        Native::require(array_diff($arguments, ['--force', ...($this->config['build_options'] ?? [])]) === [], 'Usage: ./bin/build [--force]');
+        $hosted = $arguments === ['--ci'] ? BuildSelection::hostedSubject($this->root) : null;
+        Native::require($hosted !== null || array_diff($arguments, ['--force', ...($this->config['build_options'] ?? [])]) === [],
+            'Usage: ./bin/build [--force]');
+        $force = in_array('--force', $arguments, true);
+        $report = $force ? ['planning_only' => false, 'fallback' => 'Explicit --force.'] : BuildSelection::report($hosted);
+        if ($report['planning_only']) {
+            // The shared whitespace command attaches stderr directly; run it before writing the combined log.
+            $whitespace = VerificationSelection::whitespace($report['comparison_base'], $report['candidate'], $hosted === null);
+            printf("Verification lane: planning only (%s -> %s%s)\n", $report['comparison_base'], $report['candidate'],
+                $hosted === null ? ' and pending changes' : '');
+            $this->validatePlanning();
+            Native::require($whitespace, 'Planning whitespace check failed');
+            echo "[build] PASS Planning whitespace\n";
+            echo "Skipped: application preparation, application checks and Unit coverage generation.\n";
+            if ($hosted !== null) {
+                echo "Skipped: hosted Docker file-guard check.\n";
+                Native::require(file_put_contents((string) getenv('GITHUB_OUTPUT'), "lane=planning\n", FILE_APPEND) === 14,
+                    'Cannot report verified planning lane to GitHub');
+            }
+            return 0;
+        }
+        if ($hosted !== null) {
+            echo 'GitHub Build subject: '.$hosted['head']."\n";
+        }
+        $scope = isset($report['comparison_base']) ? ' ('.$report['comparison_base'].' -> '.$report['candidate'].')' : '';
+        echo 'Verification lane: full'.$scope.'. '.($report['fallback'] ?? 'Changes are not limited to eligible planning paths.')."\n";
         $lockPath = $this->root.'/var/build.lock';
         foreach ([$lockPath, $this->pointer, $this->evidence] as $path) {
             Native::require(!is_link($path) && Native::canonical($path) === $path, 'Aliased build state: '.$path);
@@ -136,7 +162,7 @@ final class BuildGate
         Native::require(is_resource($lock), 'Cannot open checkout build lock');
         try {
             Native::require(flock($lock, LOCK_EX | LOCK_NB), 'Another build holds this checkout lock');
-            return $this->locked(in_array('--force', $arguments, true));
+            return $this->locked($force, $hosted !== null);
         } finally {
             fclose($lock);
         }
@@ -147,23 +173,38 @@ final class BuildGate
         Native::require(!Native::exists($this->pointer) || (!is_link($this->pointer) && @unlink($this->pointer)), 'Cannot invalidate build pointer');
     }
 
-    private function locked(bool $force): int
+    private function validatePlanning(): string
     {
-        if ($force) {
-            $this->clearPointer();
-        }
         $planning = self::tree($this->root.'/planning');
         echo "\n[build] START Planning (host)\n";
         $status = PlanningCommand::validate([], (new PlanningPortfolio($this->root))->validate(...), 'Usage: ./bin/planning-check [--write]');
         Native::require($status === 0, 'Planning validation failed (exit '.$status.')');
         echo "[build] PASS Planning (host)\n";
         Native::require($planning === self::tree($this->root.'/planning'), 'Planning changed during validation');
+
+        return $planning;
+    }
+
+    private function locked(bool $force, bool $hosted): int
+    {
+        if ($force || $hosted) {
+            $this->clearPointer();
+        }
+        $planning = $this->validatePlanning();
+        if ($hosted) {
+            echo "\n[build] START Hosted file guard\n";
+            HostProcess::run(['bash', 'scripts/check-host-file-guard.sh'], $this->root);
+            echo "[build] PASS Hosted file guard\n";
+            HostProcess::run(['cp', '-n', '.env.example', '.env'], $this->root);
+            HostProcess::run(['./bin/prepare', '--gate-only'], $this->root);
+        }
         $fingerprint = $this->fingerprint();
-        $reason = $force ? 'Explicit --force' : 'No qualifying successful receipt';
-        if (!$force && $fingerprint !== null && is_file($this->pointer)) {
+        $reason = $force ? 'Explicit --force' : ($hosted ? 'Hosted fresh gate' : 'No qualifying successful receipt');
+        if (!$force && !$hosted && $fingerprint !== null && is_file($this->pointer)) {
             try {
                 $receipt = $this->reuse($fingerprint, $planning);
                 echo 'Planning validated freshly. Application gate reused: '.$receipt."\n";
+                echo "Skipped: application preparation and fresh application checks (including Unit coverage generation).\n";
                 return 0;
             } catch (RuntimeException | JsonException $error) {
                 $reason = $error->getMessage();
@@ -171,7 +212,7 @@ final class BuildGate
         }
         $this->clearPointer();
         echo 'Build cache miss: '.$reason."\n";
-        if (($this->config['build_prepare'] ?? []) !== []) {
+        if (!$hosted && ($this->config['build_prepare'] ?? []) !== []) {
             HostProcess::run($this->config['build_prepare'], $this->root);
             $fingerprint = $this->fingerprint(' after preparation');
         }

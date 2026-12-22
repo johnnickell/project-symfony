@@ -3,9 +3,32 @@
 `./bin/build` is the sole complete local gate and the command used by hosted CI. Focused wrappers shorten
 iteration; they do not replace it. A successful gate is not independent Review, QA, publication or merge.
 
+## Choose the verification lane
+
+- For work limited to known planning records and generated Markdown views, run `./bin/build` before any
+  application setup. With Agent OS API 1 `verification-selection`, the gate checks the complete comparison
+  from the merge base with `origin/develop`, including staged, unstaged and untracked inputs. Keep the local
+  comparison ref current; the gate does not fetch. For a different delivery base, run `./bin/build --force`.
+- If the comparison proves only eligible planning paths changed, the gate runs the read-only planning
+  validator and Git whitespace checks. It does not start Docker, install dependencies, prepare a database,
+  enroll ingress, touch the application build cache or run application checks. Planning instructions,
+  templates, executable tools and unknown paths are not eligible.
+- Mixed changes, missing or shallow history, unverified paths or a tooling pair without shared selection
+  select the full lane. The older pair still runs the checks it supports; install/select a verified capable
+  Agent OS pair to recover automatic selection. Prepare the application once if it is needed and not already
+  ready. The local full lane may reuse a qualifying application receipt; `./bin/build --force` always runs
+  fresh application checks. Neither a planning-only pass nor reuse means the suites executed.
+
+Hosted Build checks out the exact event head with full history. For a PR it compares the complete change from
+its merge base with the event's target commit; for a push it uses the previous tip only when it is the verified
+comparison base. The same gate chooses the lane once. Hosted full verification runs the installed file-guard
+smoke before preparing the application and uploads the Unit-only Clover report on success. Planning-only
+verification skips the Docker smoke, application preparation, application checks and Unit upload. See
+[Agent OS host tooling](LOCAL_TOOLING.md#agent-os-host-tooling) for setup and retries.
+
 ## Preparation and isolation
 
-Use repository-owned wrappers, not host PHP/Composer or a sibling vendor directory:
+For full application verification use repository-owned wrappers, not host PHP/Composer or a sibling vendor directory:
 
 ```sh
 if [ ! -e .env ]; then cp -n .env.example .env; fi
@@ -80,9 +103,9 @@ worker or browser-facing listener.
 
 ## Canonical phases
 
-`bin/build` checks the checkout-local lock and runs offline, read-only planning once on the managed host CLI.
-A qualifying original receipt reuses application evidence under [local tooling](LOCAL_TOOLING.md); `--force`
-invalidates it. On a miss the gate invokes `scripts/build.php` through guarded `./bin/exec` in the already-running
+`bin/build` runs offline, read-only planning once on the managed host CLI. The full lane uses the checkout-local
+lock and can reuse qualifying application evidence under [local tooling](LOCAL_TOOLING.md). `--force` invalidates
+it. On a miss the application gate invokes `scripts/build.php` through guarded `./bin/exec` in the prepared
 `api` service. PHP runs these named, fail-fast phases with streamed tool output:
 
 1. Prepared runtime and locked dependencies (the same capability inspection used by doctor).
@@ -159,11 +182,15 @@ log or live process is not a build result. Retain owned logs/exits under `.runs/
 Do not stop unrelated sessions or treat interrupted builds as success. Avoid concurrent gates/cache/report users.
 
 Before commit/PR, refresh authorized planning views with `./bin/planning-check --write`, run the read-only checker,
-`git diff --check`, and the full gate on the final tree. Inspect owned diffs, counts, Unit denominator/driver,
-warnings, omissions and source stability; do not hide unexpected lock changes from installation.
+`git diff --check`, and the selected gate on the final tree. Inspect owned diffs, actual checks, warnings, omissions
+and source stability. When application checks ran, record counts and the Unit denominator/driver; do not hide
+unexpected lock changes from installation.
 
-Hosted CI explicitly runs `./bin/prepare`, then this same gate, and retains the Unit XML. For a PR it checks out the
-literal source-head SHA rather than GitHub's synthetic merge commit; push runs check out the event SHA. It logs
-that tested OID. Source-head proof does not assert merge-candidate compatibility. Local and hosted results are
+Hosted CI uses the same selector in the required `Build`/`build` job. For PRs it uses the literal source head
+and target SHA from the GitHub event, with enough Git history to compare the full PR. It never compares only the
+latest commit or uses the synthetic merge as the tested head. Push runs compare the event's previous SHA to the
+tested SHA; unverified comparisons run full. Only a passing planning-only lane omits `.env` setup,
+`./bin/prepare --gate-only` and Unit upload. The full lane prepares `api`, runs fresh application checks, and
+must retain the Unit XML. Source-head proof does not assert merge-candidate compatibility. Local and hosted results are
 distinct: preserve accepted clean-clone/exact-head requirements, record actual run URL/event/tested OID, and never
 substitute local success or workflow presence for required hosted proof.

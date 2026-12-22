@@ -17,60 +17,44 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    env:
-      FIGHT_SETUP_SUBJECT: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
       - uses: actions/checkout@v4
         with:
           # Verify the literal source head, not only GitHub's synthetic PR merge.
-          ref: ${{ env.FIGHT_SETUP_SUBJECT }}
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
+          fetch-depth: 0
       - name: Install and verify Agent OS host tooling
         id: tooling
-        uses: johnnickell/fight-agent-os/.github/actions/setup-fight-tooling@1ac1171a617b5685f516752f91184d9f4c890813
+        uses: johnnickell/fight-agent-os/.github/actions/setup-fight-tooling@bbdded6ab15ce83e05d46fd991ff2db0378a72cc
         with:
-          github-token: ${{ github.token }}
-          subject: ${{ env.FIGHT_SETUP_SUBJECT }}
+          subject: ${{ github.event.pull_request.head.sha || github.sha }}
           kit: ${{ vars.FIGHT_TOOLING_KIT }}
           api: '1'
-          capabilities: planning,archive,build,build-workflow,runtime,runtime-workflow,ingress,ingress-workflow,retirement,consumer-recheck,configured-mounts,protected-files
-      - name: Verify the installed file guard
-        shell: bash
-        run: |
-          fixture=$(mktemp -d "$RUNNER_TEMP/symfony-file-guard.XXXXXXXX")
-          image=
-          cleanup() {
-            if [[ -n "$image" ]]; then docker image rm "$image"; fi
-            rmdir -- "$fixture"
-          }
-          trap cleanup EXIT
-          # A unique empty image is sufficient: the guard inspects mounts, never starts containers.
-          image=$(tar -cf - -T /dev/null | docker import --change 'CMD ["/unused"]' \
-            --change "LABEL symfony.file-guard=${fixture##*/}" -)
-          "$FIGHT_TOOLING_LAUNCHER" run "$FIGHT_TOOLING_PAIR" 1 retirement,consumer-recheck,configured-mounts,protected-files \
-            "$PWD/scripts/check-host-file-guard.php" "$fixture" "$image"
-      - name: Prepare checkout
+          capabilities: planning,build,build-workflow,runtime,retirement,consumer-recheck,configured-mounts,protected-files
+      - name: Verify host tooling and checkout
         env:
           TOOLING_LAUNCHER: ${{ steps.tooling.outputs.launcher }}
           TOOLING_PAIR: ${{ steps.tooling.outputs.pair }}
         run: |
           : "${TOOLING_LAUNCHER:?Verified launcher missing}" "${TOOLING_PAIR:?Verified pair missing}"
           test "$TOOLING_LAUNCHER:$TOOLING_PAIR" = "$FIGHT_TOOLING_LAUNCHER:$FIGHT_TOOLING_PAIR"
-          test -x "$FIGHT_TOOLING_LAUNCHER"
+          test -x "$TOOLING_LAUNCHER"
           test "$RUNNER_ENVIRONMENT:$RUNNER_ARCH:$(uname -s):$(uname -m)" = github-hosted:X64:Linux:x86_64
-          export FIGHT_TOOLING_STORE="${FIGHT_TOOLING_LAUNCHER%/fight-tooling}"
+          export FIGHT_TOOLING_STORE="${TOOLING_LAUNCHER%/fight-tooling}"
+          echo 'Native Symfony checkout selection smoke:'
+          ./bin/runtime selection
           export APP_UID="$(id -u)" APP_GID="$(id -g)"
           printf 'APP_UID=%s\nAPP_GID=%s\nFIGHT_TOOLING_STORE=%s\n' "$APP_UID" "$APP_GID" "$FIGHT_TOOLING_STORE" >> "$GITHUB_ENV"
           id
           stat -c '%u:%g %a %n' .
-          cp -n .env.example .env
-          ./bin/prepare --gate-only
       - name: Canonical gate
+        id: gate
         run: |
           : "${FIGHT_TOOLING_STORE:?Verified store missing}" "${FIGHT_TOOLING_PAIR:?Verified pair missing}"
-          ./bin/build
+          ./bin/build --ci
       - uses: actions/upload-artifact@v4
-        if: success()
+        if: success() && steps.gate.outputs.lane != 'planning'
         with:
           name: unit-coverage
           path: var/reports/coverage/unit/clover.xml

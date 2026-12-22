@@ -17,20 +17,32 @@ procedure; select the release through Agent OS. Check the active pair and capabi
 "$HOME/.fight-php-tooling/fight-tooling" discover active 1 runtime,ingress,retirement,consumer-recheck,configured-mounts,planning,archive,build,build-workflow
 ```
 
-This check neither starts Docker nor sets up an ingress route. Update or roll back the workstation default through
+This check neither starts Docker nor sets up an ingress route. For automatic build selection also check
+`fight-tooling discover active 1 verification-selection` using that same launcher. If the installed pair lacks it,
+`./bin/build` reports the missing capability and selects full checks. Use a verified capable Agent OS pair to
+restore shared selection; other operations keep their own requirements. Update or roll back the workstation default through
 Agent OS. A local invocation selects one pair before dispatch; do not substitute a different pair after a selection
 failure. For a qualified separate store, set `FIGHT_TOOLING_STORE` to its absolute path. `FIGHT_TOOLING_PAIR` selects
 an installed exact pair, for example when restoring a known installation without changing the workstation default.
 New work can use the current compatible default even for an existing checkout. Recording retirement intent binds
 that finish and its retries to the exact provider and CLI pair. Retry with the original arguments; if the pair is
 missing, restore it from its verified kit. Do not edit the recovery record or switch pairs to get past a hold.
+Before writing intent or changing Docker, source, Git or config, `finish` and `finish-qa` require API 1
+`host-readers`. Runtime-free fixture removal requires it when removing source. New finishes that remove source
+also require `dependency-hard-links`. To check both capabilities, run
+`fight-tooling discover active 1 host-readers,dependency-hard-links` with the same launcher.
+If an unfinished operation's saved pair lacks `host-readers`, the new caller holds it without changing the
+intent. Resume only from a safe checkout of the original compatible caller revision, with the original arguments
+and exact recorded pair. If the original caller or pair cannot be restored, retain the remaining state for inspection.
+Reading back a completed retirement and ordinary `down` do not add this capability requirement.
 The PHP tooling installation does not register the separate HTTPS supplier. Keep its existing discovery and
 explicit routing, certificate and trust operations.
 
 The required GitHub **Build** job uses the pinned Agent OS `setup-fight-tooling` action to install tooling into a
-private store on its hosted Linux x86-64 runner. The repository Actions variable `FIGHT_TOOLING_KIT` can select an
-approved immutable `johnnickell/fight-agent-os` release instead of the supplier's stable channel. When set, it
-contains exactly three string fields:
+private store on its hosted Linux x86-64 runner. Agent OS owns the installer and default stable channel. Keep the
+approved exact `FIGHT_TOOLING_KIT` override for the pilot. Without an override the action uses the supplier's
+stable channel; if that channel is not promoted, setup stops. The override is one JSON object with exactly these
+three string fields from the immutable `johnnickell/fight-agent-os` release:
 
 | Field | Value |
 | --- | --- |
@@ -38,21 +50,23 @@ contains exactly three string fields:
 | `commit` | Full 40-character commit SHA that the tag resolves to |
 | `manifest_sha256` | SHA-256 of the `VERIFY-SHA256SUMS` file bytes |
 
-This workflow qualifies fresh GitHub Build runs only. **Re-run jobs** on an existing run cannot restore the
-original kit: the pinned action refuses another attempt without its original selection. It does not install a
-replacement kit. A subsequent PR head update triggers a fresh Build; verify that run against the new head. The
-workflow has no manual dispatch for an unchanged head.
+The action verifies the literal source commit, immutable release, manifest bytes and required assets. It installs
+and verifies the exact Linux pair without setting an active default. Ordinary Build is independent: a retry selects
+and verifies tooling again from the override or channel offered to that attempt, without looking up a prior
+checkpoint. Only jobs that resume previous effects opt into the supplier's linked setup and need `actions: read`.
+They must recover the original selection or stop, not switch to independent setup to get past a hold.
 
-The action checks the literal source commit, verifies the release and platform proof, installs without changing
-an active default, and verifies the discovered API, capabilities and Linux identity. Symfony uses that launcher and
-pair for gate-only preparation and the canonical gate. Before starting the application stack, a disposable smoke
-check calls the installed file guard against stopped containers. It verifies that an unrelated bind is allowed
-and exact, parent and alias binds to a protected file are held. It does not start a container or exercise source
-retirement.
+Symfony uses the verified launcher's directory as `FIGHT_TOOLING_STORE` and runs `./bin/runtime selection` as a
+native smoke check. The [canonical gate selects a lane](BUILD.md#choose-the-verification-lane). The selector
+capability is optional: without it, the gate reports why it ran full checks. Before full hosted preparation, the
+file-guard smoke checks stopped containers: it allows a disjoint bind and holds exact, parent and alias binds to
+a protected file. It does not start a container or exercise source retirement. Planning-only runs skip the smoke
+and all application preparation.
 
-Verify the logged source revision, action pin, runner identity, release and provider/CLI identities, file-guard
-result, canonical gate and Unit artifact on the exact authorized PR head targeting `develop`. Local proof does not
-replace the hosted run.
+For pilot evidence on the exact authorized PR head to `develop`, verify the source revision, action pin, run and
+attempt, runner identity, release, pair, provider and PHP CLI identities, native smoke and actual gate lane.
+Full Build must also show the file-guard result and Unit-only artifact; planning-only Build must show the skipped
+checks and no Unit upload. Local proof and runs at an earlier pin do not qualify this workflow.
 
 ## Planned AccessControl rollout
 
@@ -88,7 +102,8 @@ after a binding is removed. Set `HTTPS_PORT` explicitly for simultaneous unenrol
 loopback port with `./bin/runtime docker compose ps`. See [local account setup](LOCAL_ACCOUNT.md) for pinned
 dependencies, migration, private services and explicit trust. Startup never imports data, DNS or trust from main.
 
-From the selected isolated checkout prepare dependencies/runtime with:
+For planning-only work start with `./bin/build` before any application setup. When full application
+verification is needed, use the selected isolated checkout to prepare its dependencies and runtime:
 
 ```sh
 ./bin/prepare --gate-only
@@ -182,15 +197,16 @@ retry `down` or the original command. Gate-only preparation builds only `api`, s
 upgrade for both tags. An unlabeled tag without a matching container, including a legacy build-only tag, is
 still unresolved: retain it and inspect its provenance. A matching project name or locator is not proof.
 
-A normal `bin/build` first runs offline planning validation freshly. The checkout-local `var/build.json` points
+A normal `bin/build` runs offline planning validation freshly. A proved planning-only result checks whitespace
+without creating an application lock, writing a receipt or changing the application cache. In the full lane,
+the checkout-local `var/build.json` points
 to the original successful full-gate receipt and log under ignored `.runs/build/`. Reuse requires identical
 source, installed dependencies/lockfile, governing instructions and generated artifacts, plus unchanged
 original evidence. Database contents/schema/identity, containers, runtime tools and inherited environment
 values are not fingerprinted or queried for cache reuse. Docker inspect mount entries are
 ordered by their unique container destination before hashing; their full contents remain covered, as do
-container IDs, start times, images and configuration. Equivalent map enumeration order is not runtime drift. Ordinary planning record Markdown is
-excluded from application inputs; planning conventions, agent instructions, ADRs, templates and executable
-planning inputs remain covered. Symlink targets and bytes/modes are covered. Missing, changed or unreadable
+container IDs, start times, images and configuration. Equivalent map enumeration order is not runtime drift. Known planning records and generated Markdown views are excluded from application inputs; planning conventions,
+agent instructions, ADRs, templates and executable planning inputs remain covered. Symlink targets and bytes/modes are covered. Missing, changed or unreadable
 evidence cannot qualify a hit. Concurrent builds refuse the same checkout's lock.
 
 A cache hit skips build preparation, including dependency installation/update and image builds.
@@ -265,15 +281,23 @@ evidence in the canonical checkout before the first shutdown effect. If that wri
 Docker. Once recorded, selected Docker teardown does not need a write into generated settings. If settings
 are unwritable or source is held, retain settings, source and Git registration and fix only the reported hold.
 
-Before source or config removal, finish checks complete configured Docker mount and host-reader inventories.
-Active readers, nested Git work, aliases, foreign owners, unknown storage, overlapping paths and unresolved
-running binds can hold removal. An unqualified parent mount also holds removal; the provider does not
+Before source or config removal, finish checks configured paths from the complete Docker inventory before
+and after the shared Agent OS host-reader scan. The scan reports the operation and whether `source` or
+`generated-config` is held. Clear an active reader or restore target visibility, then repeat the same operation.
+Nested Git work, aliases, foreign owners, unknown storage, overlapping paths and unresolved running binds can
+also hold removal. An unqualified parent mount also holds removal; the provider does not
 currently qualify a legacy masked-parent mount. The tool never asks a peer to attest to its own mounts.
 Finish inspects effective pre/post-remove hooks in both canonical and target contexts. Only absent hooks or
 the exact repository Docker-down hook qualify. Unknown or changed hooks hold source after Docker teardown.
 
-On macOS and Linux, finish checks the source tree's metadata and makes one native recursive removal of the
-qualified source. Before teardown and before recording a removable start, managed Codex finish checks the linked
+On macOS and Linux, finish checks the source tree's metadata and checks it again after the final configured-path
+and reader checks, before native recursive removal. In a disposable feature delivery or QA checkout, only the
+exact `client/node_modules/` and `vendor/` directories qualify as dependency output for hard-link checks, and
+only if neither the admitted commit nor the Git index tracks a path at or under that root. Symfony checks file
+type, ownership and filesystem. Agent OS must account for every name of a hard-linked regular file within the
+same install root; it does not combine roots or follow symlinks. Unaccounted links, hard links outside these
+roots, and special files still hold source. Managed Codex finish keeps the single-link rule throughout. Before
+teardown and before recording a removable start, managed Codex finish checks the linked
 Git pointer, index and every tracked path against publication. It reads the actual file bytes or symlink targets,
 so a clean `git status` alone is not enough. Removal stays on the filesystem and unlinks symlinks without touching
 their targets.

@@ -9,8 +9,7 @@ gaps in the task evidence; use **aligned**, **gap**, **scoped exception** or **u
 
 From the selected checkout, follow [Build preparation](BUILD.md#preparation-and-isolation). On a fresh gate-only
 checkout, copy `.env.example` to `.env` if absent and run `./bin/prepare --gate-only`. Do not share vendor files
-or start the full account stack for the PHP gate. Run `./bin/planning-check` for planning and `./bin/build` for
-the full gate. Use the focused commands below only for iteration, diagnosis or missing evidence; do not rerun
+or start the full account stack for the PHP gate. Run `./bin/build` for the applicable gate. Use the focused commands below only for iteration, diagnosis or missing evidence; do not rerun
 passing phases just to report them again.
 
 | Rule | Command, inputs and expected result |

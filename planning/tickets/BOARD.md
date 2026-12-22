@@ -24,7 +24,7 @@ Do not start a second TASK because its ID sorts earlier.
 
 ## Now
 
-No additional TASK is selected. After tooling, prepare fresh PostgreSQL installs ([TASK-00044](../tasks/00044-TASK.md)) before bootstrap cutover ([TASK-00043](../tasks/00043-TASK.md)). TASK-00043 owns the Symfony wiring fix identified by the [package-pair assessment](../tasks/00048-TASK.md#migration-handoff-for-task-00043).
+No additional TASK is selected. Prepare fresh PostgreSQL installs ([TASK-00044](../tasks/00044-TASK.md)) before bootstrap cutover ([TASK-00043](../tasks/00043-TASK.md)). TASK-00043 owns the Symfony wiring fix identified by the [package-pair assessment](../tasks/00048-TASK.md#migration-handoff-for-task-00043).
 
 Current delivery reconciliation (2026-10-26): PRs #15, #19, #20, #21, #22, #23 and #25 are verified MERGED into
 `develop` and integrated in base `89bc37b067efb3743bc4220adbfb5e99b6839615`. No merge action remains for these
@@ -106,7 +106,7 @@ approved scope.
 <!-- planning:waiting -->
 | Order | Record | Parent | Status | Blockers / gates | PR |
 | --- | --- | --- | --- | --- | --- |
-| 3 | [TASK-00049 — Adopt fight-project for new Symfony work and preserve existing runtimes](../tasks/00049-TASK.md) | — | ready-for-agent | [TASK-00040 — Adopt shared PHP tools and verified Docker retirement in Symfony](../tasks/00040-TASK.md); execution authorization missing; unfinished TASK-00040 | — |
+| 3 | [TASK-00049 — Adopt fight-project for new Symfony work and preserve existing runtimes](../tasks/00049-TASK.md) | — | ready-for-agent | [TASK-00040 — Adopt shared PHP tools and verified Docker retirement in Symfony](../tasks/00040-TASK.md); execution authorization missing | — |
 | 7 | [TASK-00044 — Move fresh Symfony account installs to PostgreSQL](../tasks/00044-TASK.md) | [TICKET-00017 — Preserve account data and first-admin setup with Doctrine ORM](00017-TICKET.md) | ready-for-agent | [TASK-00016 — Move account persistence to Doctrine ORM without weakening writes](../tasks/00016-TASK.md); execution authorization missing | — |
 | 10 | [TASK-00043 — Qualify and adopt atomic Super Admin bootstrap in Symfony](../tasks/00043-TASK.md) | [TICKET-00017 — Preserve account data and first-admin setup with Doctrine ORM](00017-TICKET.md) | ready-for-agent | [TASK-00048 — Qualify Common 2 and AccessControl together in Symfony](../tasks/00048-TASK.md); execution authorization missing | — |
 | 11 | [TASK-00030 — Complete the Symfony HTTP adapter conventions](../tasks/00030-TASK.md) | [TICKET-00022 — Make Symfony HTTP contracts explicit without changing the wire](00022-TICKET.md) | ready-for-agent | —; execution authorization missing | — |
@@ -127,7 +127,7 @@ approved scope.
 <!-- planning:human -->
 | Order | Record | Parent | Status | Blockers / gates | PR |
 | --- | --- | --- | --- | --- | --- |
-| 1 | [TASK-00040 — Adopt shared PHP tools and verified Docker retirement in Symfony](../tasks/00040-TASK.md) | — | ready-for-human | — | — |
+| — | None | — | — | — | — |
 <!-- /planning:human -->
 
 ## Needs Info
@@ -135,7 +135,7 @@ approved scope.
 <!-- planning:info -->
 | Order | Record | Parent | Status | Blockers / gates | PR |
 | --- | --- | --- | --- | --- | --- |
-| 2 | [TASK-00042 — Replace Symfony ingress inventory reads and guard enrolled finish](../tasks/00042-TASK.md) | — | needs-info | [TASK-00040 — Adopt shared PHP tools and verified Docker retirement in Symfony](../tasks/00040-TASK.md); execution authorization missing; unfinished TASK-00040 | — |
+| 2 | [TASK-00042 — Replace Symfony ingress inventory reads and guard enrolled finish](../tasks/00042-TASK.md) | — | needs-info | [TASK-00040 — Adopt shared PHP tools and verified Docker retirement in Symfony](../tasks/00040-TASK.md); execution authorization missing | — |
 | 21 | [TASK-00021 — Publish approved account events and refresh authorized views](../tasks/00021-TASK.md) | [TICKET-00020 — Refresh account views through private Mercure events](00020-TICKET.md) | needs-info | [TASK-00020 — Qualify private Mercure subscriptions before publishing account data](../tasks/00020-TASK.md); execution authorization missing; unfinished TASK-00020 | — |
 | — | [TASK-00036 — Retire the Symfony file backlog at hosted activation](../tasks/00036-TASK.md) | — | needs-info | [TASK-00032 — Allow guarded Symfony finish outside the shared API mount](../tasks/00032-TASK.md); execution authorization missing | — |
 <!-- /planning:info -->
@@ -159,6 +159,7 @@ approved scope.
 | 1 | [TASK-00028 — Qualify the Symfony PHP standards on a real entry point](../tasks/00028-TASK.md) | — | done | — | https://github.com/johnnickell/project-symfony/pull/65 |
 | 1 | [TASK-00029 — Refactor Symfony HTTP, console, mail and persistence adapters](../tasks/00029-TASK.md) | [TICKET-00021 — Align the Symfony starter adapters with Fight conventions](00021-TICKET.md) | done | — | https://github.com/johnnickell/project-symfony/pull/66 |
 | 1 | [TASK-00038 — Verify Symfony teardown and distinguish missing binds from unreadable paths](../tasks/00038-TASK.md) | — | wontfix | — | — |
+| 1 | [TASK-00040 — Adopt shared PHP tools and verified Docker retirement in Symfony](../tasks/00040-TASK.md) | — | done | — | https://github.com/johnnickell/project-symfony/pull/95 |
 | 1 | [TASK-00041 — Refresh Symfony Docker CLI and FPM to PHP 8.5.14](../tasks/00041-TASK.md) | — | done | — | https://github.com/johnnickell/project-symfony/pull/89 |
 | 2 | [TASK-00002 — Codify Symfony Engineering and Independent Review Guidance](../tasks/00002-TASK.md) | [T-00009 — Establish Engineering and Independent Review Standards](00009-TICKET.md) | done | — | https://github.com/johnnickell/project-symfony/pull/19 |
 | 2 | [TASK-00032 — Allow guarded Symfony finish outside the shared API mount](../tasks/00032-TASK.md) | — | done | — | https://github.com/johnnickell/project-symfony/pull/83 |

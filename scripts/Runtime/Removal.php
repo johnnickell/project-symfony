@@ -12,6 +12,7 @@ use RuntimeException;
 final class Removal
 {
     private const DOWN_HOOK = '{{ primary_worktree_path }}/bin/down --worktree {{ worktree_path }}';
+    private const array DEPENDENCY_ROOTS = ['client/node_modules', 'vendor'];
 
     public static function finish(string $root, Checkout $checkout, Docker $docker, string $oid, string $outcome, string $pr): int
     {
@@ -185,6 +186,7 @@ final class Removal
             Native::require($recovery['phase'] !== 'complete' || ($entry === null && $source === null && $configRoot === null),
                 'The original retirement is complete; replacement paths or registrations will not be retired');
         }
+        $operation = $qaBranch === null ? 'finish' : 'finish-qa';
         $qaVolumeNames = [];
         if ($qaBranch !== null) {
             $standard = Checkout::identity($path);
@@ -208,7 +210,8 @@ final class Removal
             // Without a locator there is no authority to stop a runtime or delete a ref.
             $docker->requireRetired($qaVolumeNames);
             if ($configRoot !== null) {
-                self::checkConfigConsumers($checkout, 'Runtime, source and registration absent; no source or Git changes in this attempt');
+                self::requireHostReaders($operation, retry: false);
+                self::checkConfigConsumers($checkout, $operation, 'Runtime, source and registration absent; no source or Git changes in this attempt');
             }
             Native::require(!in_array($path, array_column($entries(), 'path'), true) && !Native::exists($path)
                 && Native::canonical($path) === $path && self::checkFinishConfig($checkout) === $configRoot,
@@ -221,6 +224,20 @@ final class Removal
             echo Native::json([...$absent, 'already_absent' => true, 'branch_outcome' => $qaBranch === null ? 'not_observed' : 'retained',
                 ...($qaBranch === null ? [] : ['ref' => 'refs/heads/'.$qaBranch, 'retained_oid' => $oid])])."\n";
             return 0;
+        }
+        // Refuse before writing intent or changing Docker, source, Git or config; complete readback needs no host scan.
+        if (($recovery['phase'] ?? null) !== 'complete') {
+            self::requireHostReaders($operation, retry: $recovery !== null);
+        }
+        // The launcher already selected the saved exact pair on recovery. Older saved pairs keep strict admission.
+        $confinedLinks = in_array('dependency-hard-links', Provider::CAPABILITIES, true);
+        if ($source !== null && ($recovery === null || $confinedLinks)) {
+            try {
+                Provider::require(1, ['dependency-hard-links']);
+            } catch (RuntimeException $error) {
+                throw new RuntimeException($error->getMessage().'. For a new finish, select a verified compatible Agent OS pair; '
+                    .'see docs/engineering/LOCAL_TOOLING.md.', previous: $error);
+            }
         }
         $record = $checkout->locatorRecord();
         $started = $recovery !== null ? ($recovery['phase'] !== 'down' ? $recovery : null) : ($record['finish'] ?? null);
@@ -274,6 +291,10 @@ final class Removal
             'Original linked Git administration or local ref changed');
         $targetEnv = $source !== null && !Native::exists($path.'/.git')
             ? array_replace(getenv(), ['GIT_DIR' => $admin, 'GIT_WORK_TREE' => $path]) : null;
+        $checkTree = static function () use ($path, $source, $admin, $oid, $codex, $confinedLinks): void {
+            $roots = !$codex && $confinedLinks ? self::disposableDependencyRoots($path, $admin, $oid) : [];
+            SourceProtection::deliveryTree($path, $source['device'], dependencyRoots: $roots);
+        };
         $verifyDelivery = static function (): void {};
         $evidence = null;
         if ($qaBranch === null) {
@@ -329,7 +350,7 @@ final class Removal
         }
         if ($source !== null) {
             SourceProtection::deliveryMounts($path, $main, $mountRoot);
-            SourceProtection::deliveryTree($path, $source['device']);
+            $checkTree();
         }
         if ($qaBranch !== null) {
             if ($runner !== $main) {
@@ -343,7 +364,7 @@ final class Removal
             'Selected Docker teardown completed; generated config is not writable. Source and Git registration retained: '.$state);
         $docker->requireRetired($qaVolumeNames);
         Provider::require(1, ['consumer-recheck', 'configured-mounts']);
-        self::checkConfigConsumers($checkout, 'Runtime retired; no source or Git changes in this attempt', allowMissing: $configRoot === null);
+        self::checkConfigConsumers($checkout, $operation, 'Runtime retired; no source or Git changes in this attempt', allowMissing: $configRoot === null);
         if ($qaBranch === null) {
             Native::require(self::survivingOutcome($outcome, $retirementTargets) === $evidence, 'Required outcome changed: '.$outcome);
         }
@@ -367,7 +388,8 @@ final class Removal
                 'Source directory identity or exact spelling changed: '.$path);
             $docker->requireOriginalRuntime($recovery['runtime'], $discard, $selectedVolumes);
             $docker->requireRetired($qaVolumeNames);
-            SourceProtection::checkConsumers($path, $main, alsoProtect: $configRoot === null ? [] : [$state]);
+            SourceProtection::checkConsumers($path, $main, $operation, alsoProtect: $configRoot === null ? [] : [$state]);
+            $checkTree(); // Inventory again after the final configured-path and reader checks.
             $recheck(true, true, true);
             Native::require(SourceProtection::deliveryRoot($path) === $source && FinishRecovery::read($main, $path) === $recovery,
                 'Source or retirement intent changed before native removal');
@@ -411,7 +433,7 @@ final class Removal
         Native::require(self::checkFinishConfig($checkout) === $configRoot,
             'Source and registration absent; generated config directory changed: '.$state);
         if ($configRoot !== null) {
-            self::checkConfigConsumers($checkout, 'Runtime, source and registration absent');
+            self::checkConfigConsumers($checkout, $operation, 'Runtime, source and registration absent');
         }
         $recheck(false, false, $qaBranch !== null);
         foreach ([$state.'/down.json', $state.'/override.yaml', $locator] as $file) {
@@ -553,6 +575,29 @@ final class Removal
             'Unexpected contents in generated QA down configuration; retain it');
     }
 
+    /** @return list<string> */
+    private static function disposableDependencyRoots(string $path, string $admin, string $oid): array
+    {
+        $roots = array_fill_keys(self::DEPENDENCY_ROOTS, true);
+        $git = ['git', '--no-optional-locks', '--no-replace-objects', '--git-dir='.$admin, '--work-tree='.$path];
+        $env = array_replace(getenv(), ['GIT_INDEX_FILE' => $admin.'/index', 'GIT_NO_LAZY_FETCH' => '1']);
+        foreach ([['ls-files', '--cached', '-z'], ['ls-tree', '-r', '--full-tree', '--name-only', '-z', $oid]] as $command) {
+            [$exit, $out, $error] = Native::process([...$git, ...$command], $path, $env, capture: true);
+            Native::require($exit === 0 && $error === '' && ($out === '' || str_ends_with($out, "\0")),
+                'Cannot qualify disposable dependency output against the original commit and index');
+            foreach (explode("\0", rtrim($out, "\0")) as $file) {
+                $tracked = strtolower($file); // Conservatively exclude case aliases, also on case-insensitive hosts.
+                foreach (array_keys($roots) as $root) {
+                    if ($tracked !== '' && (Native::beneath($tracked, $root) || Native::beneath($root, $tracked))) {
+                        unset($roots[$root]);
+                    }
+                }
+            }
+        }
+
+        return array_map(static fn (string $root): string => $path.'/'.$root, array_keys($roots));
+    }
+
     private static function qaSource(string $path, ?array $env, bool $retry): void
     {
         $git = static function (array $args) use ($path, $env): string {
@@ -565,19 +610,38 @@ final class Removal
         $git(['diff-files', '--quiet', ...($retry ? ['--diff-filter=ACMRTUXB'] : []), '--']);
         Native::require(preg_match('/(?:\A|\x00)[a-zS] /', $git(['ls-files', '-v', '-z'])) === 0,
             'QA index hides source changes; retain source');
-        Native::require($git(['ls-files', '--others', '--exclude-standard', '-z']) === '', 'Untracked QA output remains; retain source');
-        foreach (explode("\0", $git(['ls-files', '--others', '--ignored', '--exclude-standard', '-z'])) as $file) {
+        if (!$retry) {
+            Native::require($git(['ls-files', '--others', '--exclude-standard', '-z']) === '', 'Untracked QA output remains; retain source');
+        }
+        // Partial removal can delete .gitignore; validate every non-indexed path on an admitted retry.
+        $output = $git(['ls-files', '--others', ...($retry ? [] : ['--ignored', '--exclude-standard']), '-z']);
+        foreach (explode("\0", $output) as $file) {
             Native::require($file === '' || preg_match('~\A(?:vendor|client/node_modules|public/dist|var/(?:cache|log|reports/coverage)|\.phpunit\.cache)/~', $file) === 1
                 || preg_match('~\A(?:\.env(?:\.local)?|config/reference\.php|var/account/(?:admin/mysql-root|mysql-app|(?:csrf|auth|access|delivery)\.key|verified-origin)|var/local-runtime/(?:project|edge\.conf|gateway\.conf|(?:redis|hub-publisher|hub-subscriber)\.key|tls/(?:leaf|key)\.pem|(?:Composer lock install|npm lock install)\.input))\z~D', $file) === 1,
-                'Unknown ignored QA output remains; retain source and inspect ignored Git paths');
+                $retry ? 'Unknown QA output remains after partial removal; retain source and inspect remaining Git paths'
+                    : 'Unknown ignored QA output remains; retain source and inspect ignored Git paths');
         }
     }
 
-    private static function checkConfigConsumers(Checkout $checkout, string $progress, bool $allowMissing = false): void
+    private static function requireHostReaders(string $operation, bool $retry): void
+    {
+        try {
+            Provider::require(1, ['host-readers']);
+        } catch (RuntimeException $error) {
+            $remedy = $retry
+                ? 'Keep the saved intent and pair. Resume from a safe checkout of the original compatible caller revision '
+                    .'with the original arguments and exact recorded provider and PHP CLI; restore the pair from its verified kit if missing.'
+                : 'Select a verified Agent OS pair with API 1 host-readers for this new operation.';
+            throw new RuntimeException($operation.' held: '.$error->getMessage().'. '.$remedy
+                .' See docs/engineering/LOCAL_TOOLING.md.', previous: $error);
+        }
+    }
+
+    private static function checkConfigConsumers(Checkout $checkout, string $operation, string $progress, bool $allowMissing = false): void
     {
         $state = $checkout->state();
         try {
-            SourceProtection::checkConsumers($state, $checkout->main, allowMissing: $allowMissing);
+            SourceProtection::checkConsumers($state, $checkout->main, $operation, allowMissing: $allowMissing, generatedConfig: true);
         } catch (RuntimeException $error) {
             throw new RuntimeException($progress.'. No further changes to generated config at '.$state.': '.$error->getMessage(), previous: $error);
         }
@@ -722,7 +786,9 @@ final class Removal
             Native::require(str_contains($help, $option), 'Installed Worktrunk lacks qualified noninteractive removal support');
         }
         if ($present) {
-            SourceProtection::check($path, $main);
+            $operation = 'remove-runtime-free-fixture';
+            self::requireHostReaders($operation, retry: false);
+            SourceProtection::check($path, $main, $operation);
         }
         $checkSource();
         self::hooks($main, $present ? $path : $main, true);
