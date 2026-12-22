@@ -7,7 +7,7 @@ merged/integrated and request no merge or historical requery. Planning and unrel
 
 ## AccessControl adoption sequence
 
-1. Finish the current tooling coordination. [Qualify the package pair](tasks/00048-TASK.md) before bootstrap. Keep Symfony's [HTTP contract cleanup](tasks/00030-TASK.md) and [private subscription qualification](tasks/00020-TASK.md) separate from product adoption: neither changes account behavior or authorizes publication of account events. [Fresh PostgreSQL setup](tasks/00044-TASK.md) can proceed independently using fixture accounts. None of these records grants execution authority.
+1. Finish the current tooling coordination. Use the [package-pair assessment](tasks/00048-TASK.md#migration-handoff-for-task-00043) to resolve the Symfony wiring blocker in TASK-00043 before bootstrap cutover. Keep Symfony's [HTTP contract cleanup](tasks/00030-TASK.md) and [private subscription qualification](tasks/00020-TASK.md) separate from product adoption: neither changes account behavior or authorizes publication of account events. [Fresh PostgreSQL setup](tasks/00044-TASK.md) can proceed independently using fixture accounts. None of these records grants execution authority.
 2. Make [atomic Super Admin bootstrap](tasks/00043-TASK.md) the first product cutover. Independently qualify the exact installable Fight AccessControl candidate on disposable PostgreSQL. Hand its pin and Symfony qualification evidence to the other starters; they do not need to wait for Symfony to switch its operator procedure. Symfony switches only after its own qualification and the fresh PostgreSQL transition both pass. Existing installs and procedures stay intact until the relevant parity checks pass.
 3. Pair each later use-case adoption with the owning Fight AccessControl implementation. Keep native routes, bindings, persistence and presentation with Symfony. Hold [real account-event publication](tasks/00021-TASK.md) until bootstrap cutover and the matching upstream contracts and event/audience decisions are verified. Change existing behavior only when the replacement qualifies; do not close a local requirement merely because upstream has a plan.
 
@@ -23,8 +23,7 @@ merged/integrated and request no merge or historical requery. Planning and unrel
 | — | [EPIC-00005 — Complete AccessControl for the Symfony project template](epics/00005-EPIC.md) | — | ready-for-agent | — | — |
 <!-- /planning:epics -->
 
-[PRD-00002](specs/00002-PRD.md) remains the continuing legacy authority: the lean Fight Common 1.2 gate is adopted,
-while the separate 2.0 migration remains needs-info. Its status is available in the [legacy index](specs/README.md).
+[PRD-00002](specs/00002-PRD.md) remains the continuing legacy authority for the adopted lean gate. The separate Common 2 migration is not part of the current baseline.
 
 ## Standalone security repair
 
