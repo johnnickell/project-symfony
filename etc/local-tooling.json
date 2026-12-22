@@ -1,5 +1,6 @@
 {
   "project": "project-symfony",
+  "project_lifecycle": "fight-project",
   "gate": [
     "./bin/.build-full"
   ],
