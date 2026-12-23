@@ -59,9 +59,8 @@ final class ManagedStartup
         foreach (['vendor', 'deps', 'dist', 'var/cache/npm'] as $directory) {
             Native::mkdir($output.'/'.$directory);
         }
-        // Nginx's read-only public mount must already have a mountpoint for the generated assets.
-        Native::require(Native::canonical($path.'/public/dist') === $path.'/public/dist', 'Aliased asset mountpoint');
-        Native::mkdir($path.'/public/dist');
+        // Nginx's non-root workers need to traverse the public asset bind, not list or write it.
+        Native::require(chmod($output.'/dist', 0711), 'Cannot make the public asset directory traversable');
         // Compose reads .env for interpolation; Symfony uses Dotenv only when the checkout has that file.
         $runtime = is_file($path.'/.env') ? '' : "APP_RUNTIME_OPTIONS='{\"disable_dotenv\":true}'\n";
         if (!is_file($output.'/runtime.env') || Native::read($output.'/runtime.env') !== $runtime) {

@@ -120,11 +120,6 @@ services:
   server:
     volumes: !override
       - type: bind
-        source: ./public
-        target: /app/public
-        read_only: true
-        bind: { create_host_path: false }
-      - type: bind
         source: ${PROJECT_SYMFONY_OUTPUT:-./var}/symfony/dist
         target: /app/public/dist
         read_only: true

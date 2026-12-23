@@ -126,8 +126,8 @@ this does not configure external credential delivery.
 
 ## Verify the database and apply pending migrations
 
-Managed startup already applies pending migrations. Inspect a managed migration failure with bound `logs`
-and use the [interruption guidance](#inspect-an-interrupted-migration-before-retrying) before repeating `up`.
+Managed startup already applies pending migrations. If a migration fails, follow the
+[interruption guidance](#inspect-an-interrupted-migration-before-retrying) before repeating `up`.
 
 The standalone sequence below verifies the database name and server UUID through both Doctrine and the
 selected `database` service, then runs migrations without restarting. Stop on any mismatch or command failure.
@@ -153,8 +153,16 @@ have separate locations; neither is a reason to recreate the database.
 
 ### Inspect an interrupted migration before retrying
 
-Stop other migration attempts. Recheck the database identity, status and list, then compare the recorded
-versions with the affected file's statements. Inspect the actual schema with read-only commands such as:
+Do not start another migration attempt. For a managed TASK, check bound `logs` and `status` on the
+[original selection](LOCAL_TOOLING.md#managed-task-startup) first. Use `./bin/console` only if `api` is
+already running on that selection: on first startup, `api` waits for the migration to succeed.
+If `api` is unavailable, keep the selected runtime and database as they are and ask the database maintainer
+to review the failure. Do not start a standalone runtime or run the migration through another executor.
+
+If Console is available, use the selected environment (`local` in the examples) to check the database
+name and server UUID with `dbal:run-sql`, and inspect the recorded versions with `doctrine:migrations:status`
+and `doctrine:migrations:list`. The direct database-service check above remains standalone only. Compare
+migration history with the affected file's statements and inspect the schema with read-only commands such as:
 
 ```sh
 ./bin/console --env=local dbal:run-sql --connection=account --force-fetch 'SHOW TABLES'
@@ -163,7 +171,8 @@ versions with the affected file's statements. Inspect the actual schema with rea
 
 MySQL can commit schema changes before Doctrine records a version. If history and schema disagree or the
 outcome is unclear, preserve both and ask the database maintainer for a reviewed repair or restore plan.
-Do not drop tables, edit history or rerun blindly.
+Do not drop tables, edit history or rerun blindly. Resume managed startup with the original bound `up` only
+once it is clear that retrying is safe.
 
 ## Check readiness before using any credentials
 
