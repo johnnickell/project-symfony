@@ -48,19 +48,21 @@ running preparation, build, planning, archive or ingress. These commands need ne
 Planning and archive use local files and Git; they do not need Docker. Application commands still use their
 Symfony runtime. Portable read-only PHP commands can use a compatible system CLI.
 For standalone work on native Linux, select your non-root `APP_UID` and `APP_GID` as described in
-[Build guidance](docs/engineering/BUILD.md#preparation-and-isolation). `./bin/prepare` starts its own checkout
-and runs `./bin/doctor`; `./bin/prepare --gate-only` prepares PHP and locked Composer dependencies without
-starting the local browser stack. Bare `./bin/up` works only from main; bare `./bin/down` still targets main.
-In a registered worktree, always pass `--worktree "$PWD"` to `up` and `down`. Ordinary shutdown preserves all
-named volumes and keys. Main defaults to `project-symfony`; unenrolled worktrees keep their path-derived names.
+[Build guidance](docs/engineering/BUILD.md#preparation-and-isolation). On the standalone path, `./bin/prepare`
+starts its own checkout and runs `./bin/doctor`; `./bin/prepare --gate-only` prepares PHP and locked Composer
+dependencies without starting the local browser stack. Bare `./bin/up` works only from main; bare `./bin/down`
+still targets main. In a standalone linked worktree, pass `--worktree "$PWD"` to these wrappers. Standalone
+shutdown preserves named volumes and keys. Standalone main defaults to `project-symfony`; unenrolled standalone
+worktrees keep their path-derived names.
 If you previously used a hashed main project, [inspect both projects before switching names](docs/engineering/LOCAL_TOOLING.md#adopt-the-main-project-name).
 
 ### Environment and local diagnostics
 
-Both the web entrypoint and the bare Symfony Console use Symfony Runtime and Dotenv. For local Compose, copy
-`.env.example` to `.env` if it is missing; the example selects `APP_ENV=local` and is not loaded automatically.
-Keep `.env` and optional `.env.local` checkout-local and secret-free. For example, set `APP_NAME="My Local Starter"`
-in `.env.local` to choose a local name.
+Both the web entrypoint and the bare Symfony Console use Symfony Runtime and Dotenv. See
+[Build preparation](docs/engineering/BUILD.md#preparation-and-isolation) for setup in your checkout. The standalone
+recipe copies `.env.example` to `.env` to select `APP_ENV=local`; the example is not loaded automatically. A managed
+TASK does not need this copy for startup. Keep `.env` and optional `.env.local` checkout-local and secret-free. For
+example, set `APP_NAME="My Local Starter"` in `.env.local` to choose a local name.
 
 Symfony uses process or server settings first, then dotenv values. For `APP_ENV=local`, it loads `.env` and
 then the optional `.env.local`; it does not load `.env.local.local`. For other environments, it loads `.env`,

@@ -63,9 +63,9 @@ for Docker Desktop file sharing. Hosted preparation selects and logs the runner'
 before building. Do not assume macOS file sharing proves native Linux bind access. Existing root/foreign-owned
 mutable files need their owner's recovery; do not broadly chmod/chown a checkout or run Composer as root.
 
-For separate steps use the same commands. The PHP service is `api`; `./bin/exec` executes there without
-starting services. Use `./bin/runtime docker compose logs --follow` for logs. Follow
-[local tooling](LOCAL_TOOLING.md) for explicit main/worktree selection and guarded removal. Existing project
+The PHP service is `api`; `./bin/exec` executes there without starting services. For logs, use the bound
+`logs` action in a managed TASK. Only standalone or hosted work uses `./bin/runtime docker compose logs --follow`.
+Follow [local tooling](LOCAL_TOOLING.md) for checkout selection and guarded removal. Existing project
 containers must carry this checkout's ownership label and exact source mount; networks/volumes must have
 matching native ownership and no foreign consumers. Unknown legacy resources remain held for their owner.
 
