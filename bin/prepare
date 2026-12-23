@@ -4,6 +4,12 @@ set -euo pipefail
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$DIR/.."
 
+output=$(./bin/exec --runtime-output)
+if [[ -n "$output" ]]; then
+    echo 'Use the original fight-project up command for managed startup.' >&2
+    exit 1
+fi
+
 case "$#:${1-}" in
     0:) ./bin/up --worktree "$PWD" ;;
     1:--gate-only)

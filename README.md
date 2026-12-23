@@ -13,7 +13,9 @@ distribution.
 
 ## Local development
 
-Run these commands from the root of the checkout you want to prepare (main or a registered worktree).
+For a TASK bound to `fight-project`, use [managed TASK startup](docs/engineering/LOCAL_TOOLING.md#managed-task-startup).
+Its readiness check prints the verified loopback origin. Run `./bin/build` from the assigned checkout after
+startup. The commands below are for standalone main or existing standalone work on its original revision.
 
 ```sh
 if [ ! -e .env ]; then cp -n .env.example .env; fi
@@ -84,6 +86,9 @@ recipe-generated bootstrap, Compose database or mail settings.
 
 ### PHP security rebuild
 
+The `bin/runtime` examples below are for standalone recovery on its original installation. For managed work,
+use the bound supplier for lifecycle and inspection, then run the same focused PHP checks in the assigned checkout.
+
 FPM and the container CLI build use [PHP **8.5.14 Bookworm**](https://www.php.net/archive/2026.php#2026-12-17-1),
 pinned by exact tag and immutable multi-platform manifest. The FPM image includes the INI for PHP's separate
 [October 23 precaution](https://www.php.net/archive/2026.php#2026-10-23-1):
@@ -143,9 +148,10 @@ not a deployment or globally clean security claim; no ongoing security gate is i
 The Symfony workspace shell consumes the retained `@fight/react@0.1.0` archive from Agent OS TASK-00598.
 Use the [approved replacement archive](planning/tasks/00009-TASK.md#coordination) with the admin revocation keyboard
 fix. It has the same package name and version as the historical archive, but the bytes and digest differ.
-Place the unmodified archive at `var/cache/account-pack/fight-react-0.1.0.tgz` in each checkout before
-running `./bin/prepare`. It checks the archive and uses the pinned Node 24 service to install from `client/package-lock.json`
-and build. To rebuild with the already installed frontend dependencies, run
+For managed work, follow [managed startup](docs/engineering/LOCAL_TOOLING.md#managed-task-startup) to supply the
+archive and rebuild through the bound `up`. For standalone work on its original installation, place it at
+`var/cache/account-pack/fight-react-0.1.0.tgz` before `./bin/prepare`. The pinned Node 24 service installs from
+`client/package-lock.json` and builds. To rebuild a standalone checkout with its already installed dependencies, run
 `./bin/runtime docker compose run --rm --no-deps -T assets npm run build`.
 
 To rebuild automatically as you edit, run this in a separate terminal from the prepared checkout:

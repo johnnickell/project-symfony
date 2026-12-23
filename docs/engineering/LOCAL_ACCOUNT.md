@@ -256,7 +256,9 @@ read -r -p 'Capture ID from that list: ' capture
 ' "$capture" "$recipient"
 ```
 
-After [stopping the worker](#stop-the-worker-or-run-a-manual-batch) if it is running, stop the stack with
+For a managed TASK, use the original `fight-project` selection to stop the stack and keep its data. See
+[managed TASK retirement](LOCAL_TOOLING.md#managed-task-retirement) for `down`, which discards isolated storage.
+For a standalone stack, after [stopping the worker](#stop-the-worker-or-run-a-manual-batch) if it is running, stop with
 `./bin/down --worktree "$PWD"` (or bare `./bin/down` for main). Named data volumes, TLS and keys stay
 for restart. If shutdown reports an older image, follow the [image upgrade steps](LOCAL_TOOLING.md#two-caches-with-different-lifetimes)
 before removing its containers. [Explicit worktree retirement](LOCAL_TOOLING.md#retire-docker-before-source) is

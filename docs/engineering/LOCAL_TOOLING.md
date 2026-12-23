@@ -27,7 +27,8 @@ an installed exact pair, for example when restoring a known installation without
 New work can use the current compatible default even for an existing checkout. Recording retirement intent binds
 that finish and its retries to the exact provider and CLI pair. Retry with the original arguments; if the pair is
 missing, restore it from its verified kit. Do not edit the recovery record or switch pairs to get past a hold.
-Before writing intent or changing Docker, source, Git or config, `finish` and `finish-qa` require API 1
+These capability checks apply to standalone recovery, not to managed TASK retirement. Before writing intent
+or changing Docker, source, Git or config, standalone `finish` and `finish-qa` require API 1
 `host-readers`. Runtime-free fixture removal requires it when removing source. New finishes that remove source
 also require `dependency-hard-links`. To check both capabilities, run
 `fight-tooling discover active 1 host-readers,dependency-hard-links` with the same launcher.
@@ -76,9 +77,63 @@ and named-form validation exports, separate development and production PHP profi
 scheduler with overlap protection, scalable async Command and Event workers, and authorized post-commit Mercure
 notifications. The commands below describe current tooling, not rollout evidence.
 
+## Managed TASK startup
+
+For a TASK already bound to `fight-project`, keep the original checkout and follow the
+[installed runbook](https://github.com/johnnickell/fight-agent-os/blob/develop/docs/engineering/PROJECT_ENVIRONMENTS.md).
+Use the bound `fight_project` tool in Pi. Do not use standalone commands as a fallback. Existing standalone
+operations keep their original commands, data and recovery records.
+
+Symfony uses the supplied Compose selection. Its startup hook prepares private keys and loopback HTTPS
+configuration. Composer runs without waiting for FPM or MySQL. Migrations wait for Composer and healthy
+MySQL, then check the Console origin before changing the schema. FPM and the optional account worker wait
+for migrations. Assets wait for Composer, and the edge waits for healthy FPM and built assets. The readiness
+hook checks the HTTPS response and asset bytes at that exact loopback origin before recording it.
+`status` and `logs` do not run either hook or enroll a route. [TASK-00042](../../planning/tasks/00042-TASK.md)
+owns shared ingress adoption.
+
+Supply the approved React archive before startup. Use the existing checkout cache input, or set
+`PROJECT_SYMFONY_ACCOUNT_PACK` to the absolute path of a retained copy outside the checkout, so disposable
+QA need not leave a private archive in source. Symfony copies the archive to the selected runtime output;
+Compose keeps generated config, keys, installed dependencies and assets there. A checkout-local `.env`, when
+present, controls the loopback port; choose a free port when stacks run together. Do not reset missing keys
+for a database that already exists.
+
+Main `stop` and `down` preserve data. Isolated `stop` preserves it for restart. Managed `down` treats delivery
+and QA storage as disposable but uses different rules for removing their source. See [managed retirement below](#managed-task-retirement).
+From the assigned TASK checkout, run `./bin/build`, `./bin/doctor`, `./bin/composer`, `./bin/console` and
+`./bin/phpunit` as usual. The wrappers pass the current TASK and exact checkout to the installed `fight-project`
+app commands; they do not prepare or select another runtime. For an older allocation that lacks `exec` and
+`output`, set `PROJECT_SYMFONY_APP_COMMAND` to the verified app-only `bin/project` and use the original
+registration and ingress supplier. Keep all lifecycle calls on the saved executable. Managed main requires an
+explicit `--main` for lifecycle; set `PROJECT_SYMFONY_TARGET=--main` for app wrappers from that same primary
+checkout. Hosted and standalone main use the standalone path by default. Finish historical linked standalone
+work on its original compatible revision. Do not switch a running standalone environment in place.
+
+## Managed TASK retirement
+
+Use the original bound `fight_project down` from outside the assigned checkout. Follow the installed runbook
+and [Agent OS TASK-00832](https://github.com/johnnickell/fight-agent-os/blob/develop/planning/tasks/00832-TASK.md).
+The shared command tears down only the selected containers, networks, disposable volumes and any verified
+route. It then retires the eligible checkout through Worktrunk and removes remaining task settings. Keep Work
+and delivery evidence outside the checkout. For published delivery, verify the exact publication and clean
+checkout first. Use the exact open PR head or verified merged delivery; an open draft qualifies only under an
+explicit cleanup request. Keep the remote branch, main, peers, unpublished work and external/shared resources.
+
+Do not scan the whole engine or require idle peers. Peer mounts, active readers, alias and recursive dependency
+scans, and unrelated-container stability checks are not prerequisites for managed published cleanup. The shared
+command still checks the selected identity, publication and effective removal hooks. On partial failure, repeat
+only the original command on the saved selection; do not run standalone `bin/down`, `finish` or a second remover.
+For disposable QA use the exact authorized checkout and revision under the runbook's separate QA rules;
+retain unexpected ignored files and do not apply the published delivery exception.
+
 ## Select the checkout
 
-Bare `bin/up` works only from the canonical primary checkout. Bare `bin/down` still selects primary from
+The following selection and layout examples describe standalone and hosted operation. Use the original
+compatible checkout revision for standalone linked recovery. For managed TASK status or logs, use the bound
+command above.
+
+For standalone operations, bare `bin/up` works only from the canonical primary checkout. Bare `bin/down` still selects primary from
 any checkout. From an isolated registered worktree, pass the exact path to both commands.
 Tooling, Composer and focused wrappers inside
 that worktree select it automatically. The wrapper selects its Compose files. `COMPOSE_PROJECT_NAME` is an
@@ -198,20 +253,20 @@ upgrade for both tags. An unlabeled tag without a matching container, including 
 still unresolved: retain it and inspect its provenance. A matching project name or locator is not proof.
 
 A normal `bin/build` runs offline planning validation freshly. A proved planning-only result checks whitespace
-without creating an application lock, writing a receipt or changing the application cache. In the full lane,
-the checkout-local `var/build.json` points
-to the original successful full-gate receipt and log under ignored `.runs/build/`. Reuse requires identical
-source, installed dependencies/lockfile, governing instructions and generated artifacts, plus unchanged
-original evidence. Database contents/schema/identity, containers, runtime tools and inherited environment
-values are not fingerprinted or queried for cache reuse. Docker inspect mount entries are
-ordered by their unique container destination before hashing; their full contents remain covered, as do
-container IDs, start times, images and configuration. Equivalent map enumeration order is not runtime drift. Known planning records and generated Markdown views are excluded from application inputs; planning conventions,
+without creating an application lock, writing a receipt or changing the application cache. The full gate uses
+`var/build.json` and `var/build.lock` in the selected application state. Managed work gets that state, the
+installed dependencies and exact Unit report from the supplier's `runtime_output` under `symfony/`. The managed
+receipt and log stay under `symfony/var/build/`; copy required evidence into the canonical TASK run before
+disposable output is retired. Standalone evidence stays under the checkout's ignored `.runs/build/`.
+
+Reuse requires identical source, installed dependency contents and lockfile, governing instructions, exact Unit
+artifact and original evidence. It does not fingerprint database contents, container identity or inherited
+environment. Known planning records and generated Markdown views are excluded from application inputs; planning conventions,
 agent instructions, ADRs, templates and executable planning inputs remain covered. Symlink targets and bytes/modes are covered. Missing, changed or unreadable
 evidence cannot qualify a hit. Concurrent builds refuse the same checkout's lock.
 
-A cache hit skips build preparation, including dependency installation/update and image builds.
-On a miss, configured preparation runs first and its resulting dependency contents become the gate inputs.
-A miss executes the entire existing gate and reports its reason and original exit. `--force` invalidates the
+A cache hit skips fresh application checks. A miss runs the entire gate against the prepared environment and
+reports its reason and exit. The local gate never installs dependencies, builds images or starts services. `--force` invalidates the
 pointer before fresh execution; failures never publish a success. Changing Pi roles or recreating runtime
 services does not invalidate an otherwise qualifying receipt. Old cache formats require one fresh build.
 Report fresh planning separately from the named original application receipt; a cache hit does not provide
@@ -225,7 +280,9 @@ required for this explicitly authorized rollout.
 
 ## Retire Docker before source
 
-Ordinary `down` is not data disposal. After verifying which worktree owns the state and that it may be lost,
+Use this section only for standalone delivery and recovery on the owning installation.
+Use [managed TASK retirement](#managed-task-retirement) for a checkout bound to `fight-project`.
+Standalone ordinary `down` is not data disposal. After verifying which worktree owns the state and that it may be lost,
 explicitly retire its Docker volumes and image tags using the supported worktree wrapper:
 
 ```sh
@@ -320,6 +377,9 @@ empty, owned config directory remains, finish can remove it without inferring or
 after complete retirement is harmless. Main, QA refs, fixtures and ordinary down do not use this delivery exception.
 
 ## Exact-revision application verification checkouts
+
+These are standalone fixture instructions. For managed QA use the installed runbook and the bound disposable
+checkout procedure in [managed TASK retirement](#managed-task-retirement).
 
 Use a separate, explicitly authorized disposable checkout for unpublished application verification. Before
 allocating it, verify the requested commit, that the new path and ref are unused, and that no old runtime or

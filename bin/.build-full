@@ -1,8 +1,0 @@
-#!/usr/bin/env sh
-set -eu
-
-DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-cd "$DIR/.."
-
-# The host gate validates planning before this application-only phase.
-exec ./bin/exec php scripts/build.php

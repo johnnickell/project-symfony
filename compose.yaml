@@ -37,13 +37,13 @@ services:
   cli:
     <<: *php
     profiles: [tools]
-    image: "${FIGHT_PROJECT}-api"
+    image: "${COMPOSE_PROJECT_NAME}-api"
     entrypoint: []
 
   account-worker:
     <<: *php
     profiles: [account-worker]
-    image: "${FIGHT_PROJECT}-api"
+    image: "${COMPOSE_PROJECT_NAME}-api"
     init: true
     entrypoint: ["php", "scripts/console.php", "--env=${APP_ENV:-local}", "--no-debug", "messenger:consume", "scheduler_account_delivery", "--no-interaction"]
     environment:

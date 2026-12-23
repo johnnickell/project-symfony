@@ -28,7 +28,13 @@ verification skips the Docker smoke, application preparation, application checks
 
 ## Preparation and isolation
 
-For full application verification use repository-owned wrappers, not host PHP/Composer or a sibling vendor directory:
+For a TASK bound to `fight-project`, follow [managed TASK startup](LOCAL_TOOLING.md#managed-task-startup).
+From the assigned checkout, run `./bin/build` after the bound `up` reports readiness. The gate and focused
+wrappers use the same checkout through the supplier's `exec` and `output` commands. If the app command cannot
+verify the selection, stop; do not use standalone preparation. Planning-only work stays offline on either path.
+
+For standalone and hosted full application verification use repository-owned wrappers, not host PHP/Composer
+or a sibling vendor directory:
 
 ```sh
 if [ ! -e .env ]; then cp -n .env.example .env; fi
@@ -63,21 +69,14 @@ starting services. Use `./bin/runtime docker compose logs --follow` for logs. Fo
 containers must carry this checkout's ownership label and exact source mount; networks/volumes must have
 matching native ownership and no foreign consumers. Unknown legacy resources remain held for their owner.
 
-Inside a registered linked worktree use:
-
-```sh
-./bin/prepare --gate-only
-./bin/build
-./bin/down --worktree "$PWD"
-```
-
-Only the full developer stack publishes HTTPS on this checkout's loopback `HTTPS_PORT`. Inspect the mapping
+For an existing standalone linked worktree, follow these steps on its original compatible repository revision
+and installation. Only the full developer stack publishes HTTPS on this checkout's loopback `HTTPS_PORT`. Inspect the mapping
 with `./bin/runtime docker compose ps`. The wrapper chooses the checkout and config files. Do not broadly
 change permissions on a private/shared checkout.
 
-Each checkout binds only its own root at `/app`. Its `vendor/`, `var/cache/<tool>` (including Composer and PHPUnit)
-and `var/reports/` remain checkout-specific; wrappers reject symlinked mutable roots and mutable-tree symlinks
-escaping the checkout. Do not share these directories or run concurrent writers within one checkout.
+Each checkout binds only its own root at `/app`. In managed work, the supplier's `runtime_output` holds the Symfony
+`vendor/` and `var/` mounts under `symfony/`. Standalone and hosted operations keep the same container paths, backed
+by the checkout itself. Do not share dependencies, caches or reports between environments or run concurrent writers.
 Composer's explicit `COMPOSER_ROOT_VERSION=dev-develop` avoids root-version Git discovery: a linked worktree's
 host `.git` pointer need not resolve in the container. Git/planning commands stay on the host; never mount the
 common Git directory or add wildcard safe-directory trust to make them work inside the service. The image's
@@ -157,9 +156,10 @@ Kernel. It does not supersede the existing Unit-only coverage or the behavioral 
 
 ## Coverage evidence
 
-The canonical Unit run explicitly writes `var/reports/coverage/unit/clover.xml`, removing that path immediately
-before the run so stale output cannot satisfy the check. `./bin/coverage` and the gate's coverage phase inspect
-that exact path. PHPUnit's shared configuration no longer writes a report for arbitrary suite selections; a
+The canonical Unit run explicitly writes `var/reports/coverage/unit/clover.xml` in the PHP service, removing that
+path first so stale output cannot satisfy the check. `./bin/coverage` and the gate's coverage phase inspect that
+exact path. On the host it is under `<runtime_output>/symfony/` for managed work and under the checkout for
+standalone and hosted work. Copy required managed evidence out before retirement. PHPUnit's shared configuration no longer writes a report for arbitrary suite selections; a
 focused Unit run must request the path explicitly as above. Do not write combined-suite coverage to the Unit path.
 
 Xdebug supplies coverage; PHPUnit retains `requireCoverageMetadata`, `includeUncoveredFiles`, and production

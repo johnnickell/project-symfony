@@ -57,7 +57,13 @@ pending-merge queue or recurring post-merge planning chore. Human merge remains 
 remote heads. Planning checks stay offline.
 
 Publication, current authored/generated handoff synchronization and eligible local resource retirement are
-separate required obligations. Apply the resolved provider's `docs/engineering/LANDING.md` cleanup-only intake,
+separate required obligations. For a Build bound to `fight-project`, use [managed TASK retirement](LOCAL_TOOLING.md#managed-task-retirement)
+after exact delivery verification and outcome recording. Verify selected runtime, source, Git registration,
+local ref and settings separately. Resume the same command for a partial result. Do not run standalone finish
+or add whole-engine inventory, peer mounts, host readers, alias, recursive dependency or unrelated-container
+stability checks to managed published cleanup. QA follows its separate rules.
+
+For standalone work and recovery on its owning installation, apply the resolved provider's `docs/engineering/LANDING.md` cleanup-only intake,
 inventory/preservation, live-consumer, Git/Docker retirement and postcondition/resume sections (TASK-00534 plus
 qualified TASK-00537) with Symfony's gates. Use Symfony's [Docker-first finish](LOCAL_TOOLING.md#retire-docker-before-source)
 for exact proven delivery of an inactive, disposable registered feature worktree in either supported layout,

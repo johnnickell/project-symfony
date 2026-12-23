@@ -2,17 +2,23 @@
   "project": "project-symfony",
   "project_lifecycle": "fight-project",
   "gate": [
-    "./bin/.build-full"
+    "./bin/exec",
+    "php",
+    "scripts/build.php"
   ],
   "outputs": [
-    "var/reports/coverage/unit"
+    "var/reports/coverage/unit/clover.xml"
   ],
   "directories": [
     "var/cache"
   ],
   "environment": {
-    "PROJECT_SYMFONY_CHECKOUT": "{checkout}"
+    "PROJECT_SYMFONY_CHECKOUT": "{checkout}",
+    "PROJECT_SYMFONY_PROJECT": "{project}",
+    "PROJECT_SYMFONY_OUTPUT": "{runtime_output}"
   },
+  "startup": ["./bin/runtime", "managed-startup"],
+  "readiness": ["./bin/runtime", "managed-readiness"],
   "images": [
     "api",
     "server"

@@ -72,6 +72,9 @@ final readonly class Docker
         $owned = [];
         foreach ($containers as $container) {
             $labels = $container['Config']['Labels'] ?? [];
+            Native::require(($labels['com.docker.compose.project.working_dir'] ?? null) !== $this->checkout->path
+                || ($labels[self::OWNER] ?? null) === $this->checkout->path,
+                'Checkout has a Compose runtime outside standalone ownership; use its original executor');
             if (($labels[self::PROJECT] ?? null) !== $this->checkout->project) {
                 continue;
             }

@@ -17,16 +17,38 @@ require_once __DIR__.'/BuildSelection.php';
 /** Symfony owns application inputs, retained Unit coverage and the checkout-local cache pointer. */
 final class BuildGate
 {
-    private const SCHEMA = 3;
+    private const SCHEMA = 4;
     private readonly array $config;
-    private readonly string $pointer;
-    private readonly string $evidence;
+    private string $applicationRoot;
+    private string $pointer;
+    private string $evidence;
 
     public function __construct(private readonly string $root)
     {
         $this->config = json_decode(Native::read($root.'/etc/local-tooling.json'), true, flags: JSON_THROW_ON_ERROR);
-        $this->pointer = $root.'/var/build.json';
-        $this->evidence = $root.'/.runs/build';
+    }
+
+    /** Resolve only after full-lane admission; planning never needs a project command or Docker. */
+    private function selectOutputs(): string
+    {
+        [$exit, $output] = Native::process(['./bin/exec', '--runtime-output'], $this->root, capture: true);
+        Native::require($exit === 0, 'Cannot resolve the application output from the assigned project command');
+        $managed = trim($output) !== '';
+        if ($managed) {
+            $selection = json_decode($output, true, flags: JSON_THROW_ON_ERROR);
+            $path = $selection['runtime_output'] ?? null;
+            Native::require(($selection['checkout'] ?? null) === $this->root && is_string($path)
+                && str_starts_with($path, '/') && Native::canonical($path) === $path && is_dir($path),
+                'The selected runtime output is missing or does not match this checkout; use the original fight-project up');
+            $this->applicationRoot = $path.'/symfony';
+            Native::require(is_dir($this->applicationRoot.'/var'), 'Prepare the selected Symfony runtime before building');
+        } else {
+            $this->applicationRoot = $this->root;
+        }
+        $state = $this->applicationRoot.'/var';
+        $this->pointer = $state.'/build.json';
+        $this->evidence = $managed ? $state.'/build' : $this->root.'/.runs/build';
+        return $state.'/build.lock';
     }
 
     private static function tree(string $path, ?Closure $exclude = null, array $parents = []): string
@@ -75,7 +97,10 @@ final class BuildGate
             }
             return !is_link($path) && is_file($path) && BuildSelection::planningPath($relative);
         };
-        Native::require(is_file($this->root.'/vendor/autoload.php'), 'Installed dependencies are missing');
+        $vendor = $this->applicationRoot.'/vendor';
+        Native::require(is_file($vendor.'/autoload.php'), 'Installed dependencies are missing');
+        $managed = $this->applicationRoot !== $this->root;
+        $dependencies = $managed ? [$vendor, self::tree($vendor)] : null;
         [$exit, $index] = Native::process(['git', 'ls-files', '-z', '--', 'var', ...$outputs], $this->root, capture: true);
         Native::require($exit === 0, 'Cannot read tracked inputs under generated paths');
         $tracked = [];
@@ -85,24 +110,26 @@ final class BuildGate
             }
         }
         ksort($tracked, SORT_STRING);
-        return hash('sha256', Native::json([self::tree($this->root, $exclude), $tracked]));
+        return hash('sha256', Native::json([self::tree($this->root, $exclude), $tracked, $dependencies]));
     }
 
     private function artifacts(): array
     {
         $artifacts = [];
         foreach ($this->config['outputs'] ?? [] as $name) {
-            $artifacts[$name] = self::tree($this->root.'/'.$name);
+            $artifact = $this->applicationRoot.'/'.$name;
+            Native::require(is_file($artifact) && Native::canonical($artifact) === $artifact, 'Missing or aliased artifact: '.$name);
+            $artifacts[$name] = self::tree($artifact);
         }
         return $artifacts;
     }
 
-    private function fingerprint(string $when = ''): ?string
+    private function fingerprint(): ?string
     {
         try {
             return $this->source();
         } catch (RuntimeException | JsonException $error) {
-            printf("Build cache unavailable%s: %s; executing full gate\n", $when, $error->getMessage());
+            printf("Build cache unavailable: %s; executing full gate\n", $error->getMessage());
             return null;
         }
     }
@@ -111,7 +138,7 @@ final class BuildGate
     {
         $pointer = json_decode(Native::read($this->pointer), true, flags: JSON_THROW_ON_ERROR);
         Native::require(($pointer['schema'] ?? null) === self::SCHEMA && is_string($pointer['receipt'] ?? null), 'Invalid original receipt');
-        $receipt = $this->root.'/'.$pointer['receipt'];
+        $receipt = $pointer['receipt'];
         Native::require(realpath($receipt) === $receipt && Native::beneath($receipt, $this->evidence), 'Invalid receipt path');
         $data = json_decode(Native::read($receipt), true, flags: JSON_THROW_ON_ERROR);
         Native::require(is_array($data) && ($data['verification_exit'] ?? null) === 0
@@ -153,7 +180,7 @@ final class BuildGate
         }
         $scope = isset($report['comparison_base']) ? ' ('.$report['comparison_base'].' -> '.$report['candidate'].')' : '';
         echo 'Verification lane: full'.$scope.'. '.($report['fallback'] ?? 'Changes are not limited to eligible planning paths.')."\n";
-        $lockPath = $this->root.'/var/build.lock';
+        $lockPath = $this->selectOutputs();
         foreach ([$lockPath, $this->pointer, $this->evidence] as $path) {
             Native::require(!is_link($path) && Native::canonical($path) === $path, 'Aliased build state: '.$path);
         }
@@ -212,10 +239,6 @@ final class BuildGate
         }
         $this->clearPointer();
         echo 'Build cache miss: '.$reason."\n";
-        if (!$hosted && ($this->config['build_prepare'] ?? []) !== []) {
-            HostProcess::run($this->config['build_prepare'], $this->root);
-            $fingerprint = $this->fingerprint(' after preparation');
-        }
         Native::mkdir($this->evidence);
         $run = $this->evidence.'/'.gmdate('Ymd\THis\Z').'-'.getmypid();
         Native::require(@mkdir($run, 0700), 'Cannot create fresh build evidence directory');
@@ -248,7 +271,7 @@ final class BuildGate
         Native::writePrivate($path, Native::json($receipt, JSON_PRETTY_PRINT)."\n");
         if ($cacheable) {
             Native::writePrivate($this->pointer, Native::json(['schema' => self::SCHEMA,
-                'receipt' => substr($path, strlen($this->root) + 1), 'receipt_sha256' => self::tree($path)])."\n");
+                'receipt' => $path, 'receipt_sha256' => self::tree($path)])."\n");
         }
         echo 'Build receipt: '.$path."\n";
         return $status;

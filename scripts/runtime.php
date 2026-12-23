@@ -6,12 +6,13 @@ use SymfonyStarter\Runtime\Checkout;
 use SymfonyStarter\Runtime\Docker;
 use SymfonyStarter\Runtime\FinishRecovery;
 use SymfonyStarter\Runtime\Ingress;
+use SymfonyStarter\Runtime\ManagedStartup;
 use SymfonyStarter\Runtime\Native;
 use SymfonyStarter\Runtime\Removal;
 use SymfonyStarter\Runtime\Startup;
 
 require_once getenv('FIGHT_PHP_TOOLING').'/bootstrap.php';
-foreach (['Native', 'Checkout', 'Docker', 'Ingress', 'VerifiedOrigin', 'Startup', 'FinishRecovery'] as $component) {
+foreach (['Native', 'VerifiedOrigin', 'ApplicationStartup'] as $component) {
     require_once __DIR__.'/Runtime/'.$component.'.php';
 }
 
@@ -84,12 +85,19 @@ function runRuntime(array $arguments): int
 {
     $root = dirname(__DIR__);
     $action = array_shift($arguments);
+    if (in_array($action, ['managed-startup', 'managed-readiness'], true)) {
+        require_once __DIR__.'/Runtime/ManagedStartup.php';
+        return ManagedStartup::run($root, $action, $arguments);
+    }
+    foreach (['Checkout', 'Docker', 'Ingress', 'Startup', 'FinishRecovery'] as $component) {
+        require_once __DIR__.'/Runtime/'.$component.'.php';
+    }
     $values = match ($action) {
         'up' => ['worktree', 'task'],
         'finish' => ['worktree', 'outcome', 'published-oid', 'pr'],
         'finish-qa' => ['worktree', 'oid'],
         'remove-runtime-free-fixture' => ['root', 'worktree', 'published-oid'],
-        'down', 'inspect', 'docker', 'image-name', 'selection', 'portable-php' => ['worktree'],
+        'down', 'inspect', 'docker', 'selection', 'portable-php' => ['worktree'],
         default => [],
     };
     $flags = match ($action) {
@@ -97,13 +105,13 @@ function runRuntime(array $arguments): int
         'down' => ['volumes'],
         default => [],
     };
-    $help = 'Usage: bin/runtime {up|down|inspect|docker|image-name|finish|finish-qa}';
+    $help = 'Usage: bin/runtime {up|down|inspect|docker|finish|finish-qa}';
     if (in_array($action, ['--help', '-h'], true)) {
         echo $help."\n";
         return 0;
     }
-    Native::require(in_array($action, ['up', 'down', 'inspect', 'docker', 'image-name', 'finish', 'finish-qa', 'selection',
-        'ingress-supplier', 'remove-runtime-free-fixture', 'portable-php'], true), $help);
+    Native::require(in_array($action, ['up', 'down', 'inspect', 'docker', 'finish', 'finish-qa', 'selection',
+        'remove-runtime-free-fixture', 'portable-php'], true), $help);
     $options = [];
     $positionals = [];
     while (($argument = array_shift($arguments)) !== null) {
@@ -133,13 +141,8 @@ function runRuntime(array $arguments): int
     }
     Native::require(match ($action) {
         'docker', 'portable-php' => $positionals !== [],
-        'image-name' => count($positionals) === 1 && preg_match('/\A[a-zA-Z0-9-]*[a-zA-Z0-9][a-zA-Z0-9-]*\z/D', $positionals[0]) === 1,
         default => $positionals === [],
     }, 'Unexpected or missing runtime arguments');
-    if ($action === 'ingress-supplier') {
-        echo Native::json(Ingress::supplier())."\n";
-        return 0;
-    }
     $selector = $options['worktree'] ?? null;
     if ($action === 'remove-runtime-free-fixture') {
         Native::require(isset($options['root'], $options['worktree'], $options['published-oid']), 'Missing exact fixture root, checkout or OID');
@@ -185,10 +188,6 @@ function runRuntime(array $arguments): int
     }
     if ($action === 'selection') {
         echo Native::json(['main' => $checkout->main, 'checkout' => $checkout->path])."\n";
-        return 0;
-    }
-    if ($action === 'image-name') {
-        echo $checkout->project.'-'.$positionals[0]."\n";
         return 0;
     }
     $config = Checkout::config($root);
