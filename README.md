@@ -14,8 +14,9 @@ distribution.
 ## Local development
 
 For a TASK bound to `fight-project`, use [managed TASK startup](docs/engineering/LOCAL_TOOLING.md#managed-task-startup).
-Its readiness check prints the verified loopback origin. Run `./bin/build` from the assigned checkout after
-startup. The commands below are for standalone main or existing standalone work on its original revision.
+After readiness, use the [recorded loopback origin](docs/engineering/LOCAL_ACCOUNT.md#check-readiness-before-using-any-credentials)
+and run `./bin/build` from the assigned checkout. The commands below are for standalone main or existing
+standalone work on its original revision.
 
 ```sh
 if [ ! -e .env ]; then cp -n .env.example .env; fi
@@ -24,7 +25,7 @@ if [ ! -e .env ]; then cp -n .env.example .env; fi
 ./bin/build
 ```
 
-Open only the HTTPS origin printed after startup verifies readiness. An unenrolled checkout uses
+For standalone work, open only the HTTPS origin printed after startup verifies readiness. An unenrolled checkout uses
 `https://<project>.localhost:<port>` with a checkout-owned certificate. An enrolled checkout uses Fight's
 registered origin through a Symfony-owned gateway on the existing Fight ingress bridge. For an enrolled TASK
 worktree, replace `./bin/prepare` above with `./bin/up --worktree "$PWD" --task TASK-NNNNN` (using the actual
@@ -46,7 +47,7 @@ Prerequisites: Docker with Compose `up --wait` support, Bash, Git, OpenSSL, curl
 running preparation, build, planning, archive or ingress. These commands need neither system PHP nor Python.
 Planning and archive use local files and Git; they do not need Docker. Application commands still use their
 Symfony runtime. Portable read-only PHP commands can use a compatible system CLI.
-On native Linux, select your non-root `APP_UID` and `APP_GID` as described in
+For standalone work on native Linux, select your non-root `APP_UID` and `APP_GID` as described in
 [Build guidance](docs/engineering/BUILD.md#preparation-and-isolation). `./bin/prepare` starts its own checkout
 and runs `./bin/doctor`; `./bin/prepare --gate-only` prepares PHP and locked Composer dependencies without
 starting the local browser stack. Bare `./bin/up` works only from main; bare `./bin/down` still targets main.
@@ -154,7 +155,8 @@ archive and rebuild through the bound `up`. For standalone work on its original 
 `client/package-lock.json` and builds. To rebuild a standalone checkout with its already installed dependencies, run
 `./bin/runtime docker compose run --rm --no-deps -T assets npm run build`.
 
-To rebuild automatically as you edit, run this in a separate terminal from the prepared checkout:
+For standalone work only, rebuild automatically as you edit by running this in a separate terminal from the
+prepared checkout:
 
 ```sh
 ./bin/runtime docker compose run --rm --no-deps -T assets npm run watch
@@ -248,12 +250,15 @@ bounded list, not a complete breach check. Documented setup does not authorize t
 ### Invite the first local administrator
 
 After completing [local account readiness](docs/engineering/LOCAL_ACCOUNT.md#check-readiness-before-using-any-credentials),
-write one synthetic email address to
-`var/account/first-admin` with mode `0600`. From this checkout run
+write one synthetic email address with mode `0600` to `account/first-admin` under the
+[selected application `var` directory](docs/engineering/LOCAL_ACCOUNT.md#find-the-selected-application-files).
+That is `<runtime_output>/symfony/var/account/first-admin` for managed work or `var/account/first-admin` in a
+standalone checkout. From the selected checkout run
 `./bin/console --env=local app:account:bootstrap --confirm --no-interaction`. The CLI reserves that exact canonical
 address for this database, installs the scoped managed roles and permissions, and verifies the saved invitation,
-assignment and corresponding audit records. It never sets a password or sends the invitation itself. Start the
-private Mailpit service if you want to capture the synthetic invitation, then run the [optional scheduler](docs/engineering/LOCAL_ACCOUNT.md#schedule-local-email-recovery) or the
+assignment and corresponding audit records. It never sets a password or sends the invitation itself. For
+standalone work, start private Mailpit to capture the synthetic invitation, then use the
+[optional scheduler](docs/engineering/LOCAL_ACCOUNT.md#schedule-local-email-recovery) or the
 [one-shot delivery command](docs/engineering/LOCAL_ACCOUNT.md#stop-the-worker-or-run-a-manual-batch) with the verified origin.
 
 If bootstrap is interrupted, keep the same configured address and rerun the command to reconcile committed work.
@@ -261,7 +266,8 @@ A different address or an unrelated existing account cannot take over the reserv
 another grant or restore authority if the completed account later changes; recovery from a lapsed invitation needs
 its own admitted path. The reserved identity cannot become active before bootstrap completion. The activation
 route is implemented, but the browser journey still requires a verified checkout-owned HTTPS origin.
-Ordinary `./bin/down` preserves the account volume; deleting a volume is a separate operation.
+Standalone `./bin/down` preserves the account volume. For a managed TASK, use the bound `stop` to retain
+it for restart; [managed retirement](docs/engineering/LOCAL_TOOLING.md#managed-task-retirement) discards it.
 
 ## Quality gate
 

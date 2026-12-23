@@ -16,9 +16,17 @@ silently replace installed grants or references. The procedures below still desc
 
 ## Prepare the account services
 
-From the intended checkout, copy `.env.example` to `.env` if needed, place the [verified retained UI archive](../../README.md#build-the-account-frontend-locally),
-and run the normal wrappers. On native Linux, set the [checkout's user and group](BUILD.md#preparation-and-isolation)
-first. Change `HTTPS_PORT` in each concurrent checkout's `.env` or export it for that invocation.
+**Managed TASK:** follow [managed TASK startup](LOCAL_TOOLING.md#managed-task-startup) from the assigned
+checkout. Supply the verified UI archive and set a free `HTTPS_PORT` in that checkout's `.env` if needed.
+Use the original bound `up`. After it reports `services_ready`, get the
+[verified loopback origin](#check-readiness-before-using-any-credentials) from the selected output.
+Use bound `status` and `logs` to inspect failures; [recover through the same owner](BUILD.md#failure-diagnosis).
+Do not switch to standalone preparation. Shared ingress adoption is separate.
+
+**Standalone only:** from the intended checkout, copy `.env.example` to `.env` if needed and place the
+[verified retained UI archive](../../README.md#build-the-account-frontend-locally). On native Linux, set the
+[checkout's user and group](BUILD.md#preparation-and-isolation) first. Change `HTTPS_PORT` in each concurrent
+checkout's `.env` or export it for that invocation.
 
 ```sh
 if [ ! -e .env ]; then cp -n .env.example .env; fi
@@ -27,13 +35,14 @@ HTTPS_PORT=18483 ./bin/prepare
 ./bin/runtime docker compose ps
 ```
 
-Use the command above for an unenrolled checkout. For an enrolled primary use `./bin/up`. For an enrolled
-worktree run `./bin/up --worktree "$PWD" --task TASK-NNNNN` with its actual TASK ID. See
+Use the recipe above for an unenrolled standalone checkout. For an enrolled standalone primary use `./bin/up`.
+For an enrolled standalone worktree run `./bin/up --worktree "$PWD" --task TASK-NNNNN` with its actual TASK ID. See
 [enrollment prerequisites](LOCAL_TOOLING.md#automatic-local-domain-registration) before starting. Account readiness
 uses the same checks in any `APP_ENV`. Enrolled web startup pins debug off and does not load private profiler
 or test routes; use an unenrolled loopback checkout for `dev` diagnostics.
 
-Main defaults to `project-symfony`; unenrolled linked worktrees keep their path-derived `symfony-<hash>` names.
+Standalone main defaults to `project-symfony`; unenrolled standalone worktrees keep their path-derived
+`symfony-<hash>` names.
 [Inspect any former main stack before switching names](LOCAL_TOOLING.md#adopt-the-main-project-name).
 The Compose name is not the enrolled hostname. An unenrolled browser origin is
 `https://<project>.localhost:<port>`; different ports alone do not isolate host-only cookies. New enrolled linked
@@ -68,16 +77,27 @@ authentication and AOF with its own volume; no Symfony account or cache pool use
 
 Startup creates its own keys when missing, prepares pinned services and dependencies, builds the assets, applies
 pending migrations, and waits for FPM and a verified application response. It never sets up an administrator or
-sends mail. To follow logs after readiness, use `./bin/up --logs` on main or
+sends mail. For standalone work only, follow logs after readiness with `./bin/up --logs` on main or
 `./bin/up --worktree "$PWD" --logs` in a registered worktree (add `--task TASK-NNNNN` when enrolled). Ctrl+C stops log follow without shutting down.
-Startup failures do not start log follow. Run `./bin/runtime docker compose ps -a` and the reported diagnostic
-command from the selected checkout. Inspect a failed migration before retrying. Never reset data or replace
-keys to make readiness pass.
+For standalone startup failures, inspect `./bin/runtime docker compose ps -a` and the reported diagnostic
+from the selected checkout. On either path, inspect a failed migration before retrying. Never reset data or
+replace keys to make readiness pass.
 
-Keep `var/account/` and `var/local-runtime/` private. MySQL and the named Doctrine connection use `database`,
-`symfony_account`, and `symfony_app`, with the same `var/account/mysql-app` password file. Local Compose
-and its TLS edge pin those settings to the selected checkout; external database settings are for direct runtimes. The root key `var/account/admin/mysql-root` is for
-MySQL initialization only. If a key is missing for an existing database, restore its original key pair rather
+### Find the selected application files
+
+From a managed checkout, run `./bin/exec --runtime-output` after startup. Confirm that the returned `checkout`
+and `compose_project` match the assignment. Use the returned `runtime_output` with `/symfony/var` appended
+as the host application directory. It is mounted at `/app/var` in PHP; checkout `var/` is not that mount.
+If output selection fails or does not match, stop rather than guessing a path. For standalone work the host
+application directory is `var/` in the selected checkout.
+
+Keep `account/` and `local-runtime/` under that directory private. The first-admin input is
+`account/first-admin`, and the loopback TLS leaf is `local-runtime/tls/leaf.pem`.
+MySQL and the named Doctrine connection use `database`,
+`symfony_account`, and `symfony_app`, with the same `account/mysql-app` password file. Local Compose
+and its TLS edge pin those settings to the selected runtime; external database settings are for direct runtimes.
+The root key `account/admin/mysql-root` is for MySQL initialization only. If a key is missing for an existing
+database, restore its original key pair rather
 than generating replacements. Do not share keys, copy them into dotenv files, mount them in the asset builder,
 or print them in logs. Preserve the corresponding private files when backing up local state.
 
@@ -106,9 +126,11 @@ this does not configure external credential delivery.
 
 ## Verify the database and apply pending migrations
 
-This explicit migration command remains available after startup, without restarting the stack. First verify
-that Doctrine and the selected project's `database` service agree on the database name and server UUID. Stop
-on any mismatch or command failure.
+Managed startup already applies pending migrations. Inspect a managed migration failure with bound `logs`
+and use the [interruption guidance](#inspect-an-interrupted-migration-before-retrying) before repeating `up`.
+
+The standalone sequence below verifies the database name and server UUID through both Doctrine and the
+selected `database` service, then runs migrations without restarting. Stop on any mismatch or command failure.
 
 ```sh
 ./bin/runtime inspect
@@ -147,7 +169,8 @@ Do not drop tables, edit history or rerun blindly.
 
 For enrolled startup, a fresh route check reaches this checkout's private backend through Fight and the Symfony
 TLS gateway. Startup also checks the local CSRF response and served assets at the selected HTTPS origin before
-recording it in `var/account/verified-origin` for the delivery command. For an enrolled origin, use the exact URL printed by
+recording it in `account/verified-origin` under the [selected application directory](#find-the-selected-application-files).
+For an enrolled origin, use the exact URL printed by
 startup with ordinary DNS and certificate verification. For example (replace the origin with the printed one):
 
 ```sh
@@ -155,33 +178,40 @@ origin=https://local.example.com
 curl --disable --noproxy '*' --max-time 3 --fail -o /dev/null "$origin/api/v1/auth/csrf"
 ```
 
-For an unenrolled origin, verify against this checkout's own certificate. Substitute the exact values printed
-by startup:
+For an unenrolled origin, use this runtime's own certificate. For managed work, after `up` reports
+`services_ready`, set `app_var` to the selected absolute `<runtime_output>/symfony/var` path and take the
+host and port from `$app_var/account/verified-origin`. An empty `urls` list does not preclude loopback HTTPS;
+it means there is no shared URL. For standalone work, use `app_var=var` and the exact host and port printed
+by startup. Replace the values in this standalone example:
 
 ```sh
 host=symfony-example.localhost
 port=18483
-curl --noproxy '*' --cacert var/local-runtime/tls/leaf.pem --max-time 3 --fail \
+app_var=var
+curl --noproxy '*' --cacert "$app_var/local-runtime/tls/leaf.pem" --max-time 3 --fail \
   --resolve "$host:$port:127.0.0.1" -o /dev/null "https://$host:$port/api/v1/auth/csrf"
 ```
 
 For an enrolled browser check, use the existing Fight DNS and trust setup without host overrides or TLS bypass.
-For an unenrolled browser check, explicitly trust only `var/local-runtime/tls/leaf.pem` in a local test profile
-using its certificate manager. Check the hostname and your certificate fingerprint before approval:
-`openssl x509 -in var/local-runtime/tls/leaf.pem -noout -fingerprint -sha256 -ext subjectAltName`.
+For an unenrolled browser check, explicitly trust only the selected `leaf.pem` in a local test profile
+using its certificate manager. Check the hostname and certificate fingerprint before approval:
+`openssl x509 -in "$app_var/local-runtime/tls/leaf.pem" -noout -fingerprint -sha256 -ext subjectAltName`.
 Never import `key.pem` or disable verification. Open the exact reported origin and require the Symfony workspace
 and a verified address bar. If your browser cannot trust a single leaf or resolve its `.localhost` hostname, use
 another local test profile or stop and reconcile; do not edit system DNS or use a shared preview for credentials.
 
 For any origin change, stop the checkout and confirm the new origin before explicitly moving the old
-`var/account/verified-origin` binding aside. Existing credential links keep their original origin; choose whether
-to retain the original port before changing it. Do not just overwrite the binding. A TLS certificate expiring or
+`account/verified-origin` binding under the selected application directory aside. Existing credential links
+keep their original origin; choose whether to retain the original port before changing it. Do not just overwrite
+the binding. A TLS certificate expiring or
 missing one half needs explicit replacement or recovery while the stack is down. Ordinary restart never rolls keys.
 
 ## Schedule local email recovery
 
-Start private Mailpit explicitly if you want local credential capture. Start the optional worker from the same
-checkout after verifying readiness above. Normal `prepare` and `up` start neither. The worker uses checkout-owned
+The optional Mailpit and scheduler commands below are for standalone work only. Do not run these
+`bin/runtime docker` commands in a managed TASK. Start private Mailpit explicitly for local credential capture.
+Start the optional worker from the same checkout after verifying readiness above. Normal `prepare` and `up`
+start neither. The worker uses checkout-owned
 MySQL and Mailpit; there is no host listener or Redis job queue. Use the checkout's selected environment in Console
 commands (these examples use `local`).
 
@@ -222,6 +252,7 @@ listener health; rerun the readiness check before delivery if anything changed. 
 
 ## Read captured mail
 
+Use this capture recipe only with the standalone Mailpit setup above.
 [Bootstrap](../../README.md#invite-the-first-local-administrator) or create synthetic work only after readiness.
 
 A batch dispatches at most 25 expired and 25 due entries per kind. Counts do not confirm capture; after

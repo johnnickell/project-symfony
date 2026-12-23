@@ -40,9 +40,19 @@ COPY --from=composer:2.11.3@sha256:5b2137f112f939a92788ceb5e55f54859d9dbf467a440
 
 ARG APP_UID=1000
 ARG APP_GID=1000
+ARG APP_MANAGED_USER
 
-RUN test "$APP_UID" -gt 0 && test "$APP_GID" -gt 0 \
-    && groupadd --gid "$APP_GID" systemuser \
+# A managed host GID can already name a group in Debian (macOS staff is 20).
+RUN set -eu; \
+    if [ -n "${APP_MANAGED_USER:-}" ]; then \
+        case "$APP_MANAGED_USER" in *:*) ;; *) exit 1 ;; esac; \
+        APP_UID=${APP_MANAGED_USER%:*}; APP_GID=${APP_MANAGED_USER#*:}; \
+        set -- --non-unique; \
+    else \
+        set --; \
+    fi; \
+    test "$APP_UID" -gt 0 && test "$APP_GID" -gt 0 \
+    && groupadd "$@" --gid "$APP_GID" systemuser \
     && useradd --uid "$APP_UID" --create-home --shell /bin/bash --gid systemuser systemuser \
     && git config --system --add safe.directory /app
 

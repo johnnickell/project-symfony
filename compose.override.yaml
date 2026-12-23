@@ -26,13 +26,12 @@ services:
   cli:
     <<: *managed-php
     profiles: !reset []
-    pull_policy: never
-    # Composer can build the shared image without creating FPM or MySQL.
+    # Check the cached build against the selected owner even if the image already exists.
+    pull_policy: build
     build:
       context: ./etc/docker/fpm
       args:
-        APP_UID: ${APP_UID:-1000}
-        APP_GID: ${APP_GID:-1000}
+        APP_MANAGED_USER: ${FIGHT_AGENT_OS_DEFAULT_USER:-1000:1000}
     command:
       - sh
       - -ec
