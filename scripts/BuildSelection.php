@@ -64,7 +64,7 @@ final class BuildSelection
         return $report;
     }
 
-    public static function planningPath(string $path): bool
+    private static function planningPath(string $path): bool
     {
         if (in_array($path, ['planning/ROADMAP.md', 'planning/tickets/BOARD.md'], true)) {
             return true;

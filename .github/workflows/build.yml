@@ -31,7 +31,7 @@ jobs:
           subject: ${{ github.event.pull_request.head.sha || github.sha }}
           kit: ${{ vars.FIGHT_TOOLING_KIT }}
           api: '1'
-          capabilities: planning,build,build-workflow,runtime,retirement,consumer-recheck,configured-mounts,protected-files
+          capabilities: planning,runtime,retirement,consumer-recheck,configured-mounts,protected-files
       - name: Verify host tooling and checkout
         env:
           TOOLING_LAUNCHER: ${{ steps.tooling.outputs.launcher }}

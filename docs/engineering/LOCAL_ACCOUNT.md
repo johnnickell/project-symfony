@@ -300,6 +300,6 @@ For a managed TASK, use the original `fight-project` selection to stop the stack
 [managed TASK retirement](LOCAL_TOOLING.md#managed-task-retirement) for `down`, which discards isolated storage.
 For a standalone stack, after [stopping the worker](#stop-the-worker-or-run-a-manual-batch) if it is running, stop with
 `./bin/down --worktree "$PWD"` (or bare `./bin/down` for main). Named data volumes, TLS and keys stay
-for restart. If shutdown reports an older image, follow the [image upgrade steps](LOCAL_TOOLING.md#two-caches-with-different-lifetimes)
+for restart. If shutdown reports an older image, follow the [image upgrade steps](LOCAL_TOOLING.md#docker-build-cache-and-existing-images)
 before removing its containers. [Explicit worktree retirement](LOCAL_TOOLING.md#retire-docker-before-source) is
 different and can delete named volumes. Neither operation should change another checkout.

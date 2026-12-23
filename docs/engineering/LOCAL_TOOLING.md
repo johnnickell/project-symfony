@@ -14,7 +14,7 @@ using `install-tooling --managed` and the supplier's verified kit for your platf
 procedure; select the release through Agent OS. Check the active pair and capabilities with:
 
 ```sh
-"$HOME/.fight-php-tooling/fight-tooling" discover active 1 runtime,ingress,retirement,consumer-recheck,configured-mounts,planning,archive,build,build-workflow
+"$HOME/.fight-php-tooling/fight-tooling" discover active 1 runtime,ingress,retirement,consumer-recheck,configured-mounts,planning,archive
 ```
 
 This check neither starts Docker nor sets up an ingress route. For automatic build selection also check
@@ -163,7 +163,6 @@ verification is needed, use the selected isolated checkout to prepare its depend
 ```sh
 ./bin/prepare --gate-only
 ./bin/build
-./bin/build --force                           # Deliberate fresh application gate
 ./bin/exec php --version
 ./bin/runtime inspect
 ```
@@ -237,7 +236,7 @@ hostname. After a deliberate switch, use the exact HTTPS origin printed by start
 [verify the certificate and browser trust](LOCAL_ACCOUNT.md#check-readiness-before-using-any-credentials) before
 using credentials. Trust in the old leaf and links for the old origin do not transfer to a different hostname.
 
-## Two caches with different lifetimes
+## Docker build cache and existing images
 
 Docker's ordinary shared builder retains downloaded layers and build cache across worktrees. Lifecycle down
 never runs a machine-wide prune, clears a shared builder or force-removes an immutable image ID. Ordinary down
@@ -251,26 +250,6 @@ name). It rebuilds both tags with checkout labels without restarting services or
 retry `down` or the original command. Gate-only preparation builds only `api`, so it does not replace this
 upgrade for both tags. An unlabeled tag without a matching container, including a legacy build-only tag, is
 still unresolved: retain it and inspect its provenance. A matching project name or locator is not proof.
-
-A normal `bin/build` runs offline planning validation freshly. A proved planning-only result checks whitespace
-without creating an application lock, writing a receipt or changing the application cache. The full gate uses
-`var/build.json` and `var/build.lock` in the selected application state. Managed work gets that state, the
-installed dependencies and exact Unit report from the supplier's `runtime_output` under `symfony/`. The managed
-receipt and log stay under `symfony/var/build/`; copy required evidence into the canonical TASK run before
-disposable output is retired. Standalone evidence stays under the checkout's ignored `.runs/build/`.
-
-Reuse requires identical source, installed dependency contents and lockfile, governing instructions, exact Unit
-artifact and original evidence. It does not fingerprint database contents, container identity or inherited
-environment. Known planning records and generated Markdown views are excluded from application inputs; planning conventions,
-agent instructions, ADRs, templates and executable planning inputs remain covered. Symlink targets and bytes/modes are covered. Missing, changed or unreadable
-evidence cannot qualify a hit. Concurrent builds refuse the same checkout's lock.
-
-A cache hit skips fresh application checks. A miss runs the entire gate against the prepared environment and
-reports its reason and exit. The local gate never installs dependencies, builds images or starts services. `--force` invalidates the
-pointer before fresh execution; failures never publish a success. Changing Pi roles or recreating runtime
-services does not invalidate an otherwise qualifying receipt. Old cache formats require one fresh build.
-Report fresh planning separately from the named original application receipt; a cache hit does not provide
-independent Review/QA acceptance or permit publication/merge by itself.
 
 The selected runtime directory contains generated Compose configuration and a locator, not a second resource
 inventory or a worker/PID admission ledger. Application boot never depends on `.runs/`.
@@ -486,11 +465,11 @@ run or confirm a test. Never alter shared ingress or substitute another checkout
 
 ## Maintainer ownership
 
-`etc/local-tooling.json` binds local runtime setup, the gate and artifact paths. Update it whenever
-those contracts change. `scripts/Runtime` owns PHP selection, Compose operations and guarded removal. The native removal policy came
-from Fight Agent OS `scripts/resource_lifecycle` at `cbdf91562b2a5a8afb1c67cb83f24891f52015c5` (2026-11-02).
+`etc/local-tooling.json` declares local runtime setup. `scripts/Runtime` owns PHP selection, Compose operations
+and guarded standalone removal. The native removal policy came from Fight Agent OS `scripts/resource_lifecycle`
+at `cbdf91562b2a5a8afb1c67cb83f24891f52015c5` (2026-11-02).
 The stock host commands use the installed Agent OS API. Symfony still owns its planning records, archive
-eligibility, application gate and cache rules. The optional `scripts/local_tooling/worktrunk.py` compatibility
+eligibility and application checks. The optional `scripts/local_tooling/worktrunk.py` compatibility
 entry is only for existing fixture callers; the stock commands do not use it. Changes require explicit
 comparison and qualification; no private-path dependency, symlink or automatic synchronization is installed.
 Validate these tools directly with native Compose/Worktrunk and normal gates, outside product test suites.
@@ -500,8 +479,7 @@ Local development builds set native `BUILDX_NO_DEFAULT_ATTESTATIONS=1` for the b
 Use `./bin/runtime docker ps` to list all selected-checkout containers and their published ports, including plain-run tool previews. `docker compose ps` lists Compose services only.
 
 Symfony's debug web and test kernels can both overwrite the ignored `config/reference.php` configuration aid.
-It is neither a build input nor a verified output. The gate still fingerprints authored configuration and
-verifies the Unit coverage output.
+It does not affect lane selection and is not a verified output.
 
 ## Automatic local domain registration
 

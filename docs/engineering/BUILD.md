@@ -8,16 +8,16 @@ iteration; they do not replace it. A successful gate is not independent Review, 
 - For work limited to known planning records and generated Markdown views, run `./bin/build` before any
   application setup. With Agent OS API 1 `verification-selection`, the gate checks the complete comparison
   from the merge base with `origin/develop`, including staged, unstaged and untracked inputs. Keep the local
-  comparison ref current; the gate does not fetch. For a different delivery base, run `./bin/build --force`.
+  comparison ref current; the gate does not fetch. For a different delivery base, use `./bin/build --full`
+  to bypass automatic lane selection.
 - If the comparison proves only eligible planning paths changed, the gate runs the read-only planning
   validator and Git whitespace checks. It does not start Docker, install dependencies, prepare a database,
-  enroll ingress, touch the application build cache or run application checks. Planning instructions,
-  templates, executable tools and unknown paths are not eligible.
+  enroll ingress or run application checks. Planning instructions, templates, executable tools and unknown
+  paths are not eligible.
 - Mixed changes, missing or shallow history, unverified paths or a tooling pair without shared selection
   select the full lane. The older pair still runs the checks it supports; install/select a verified capable
-  Agent OS pair to recover automatic selection. Prepare the application once if it is needed and not already
-  ready. The local full lane may reuse a qualifying application receipt; `./bin/build --force` always runs
-  fresh application checks. Neither a planning-only pass nor reuse means the suites executed.
+  Agent OS pair to recover automatic selection. Prepare the application once if needed and not already ready.
+  Every full build runs the application checks, even when the inputs are unchanged.
 
 Hosted Build checks out the exact event head with full history. For a PR it compares the complete change from
 its merge base with the event's target commit; for a push it uses the previous tip only when it is the verified
@@ -114,10 +114,10 @@ For missing coverage capability, rebuild through preparation with `XDEBUG_MODE=c
 
 ## Canonical phases
 
-`bin/build` runs offline, read-only planning once on the managed host CLI. The full lane uses the checkout-local
-lock and can reuse qualifying application evidence under [local tooling](LOCAL_TOOLING.md). `--force` invalidates
-it. On a miss the application gate invokes `scripts/build.php` through guarded `./bin/exec` in the prepared
-`api` service. PHP runs these named, fail-fast phases with streamed tool output:
+`bin/build` runs offline, read-only planning once on the managed host CLI. The full lane then runs
+`scripts/build.php` through guarded `./bin/exec` in the prepared `api` service. The application command
+inherits the caller's output streams and exit status is passed through. The named phases stop at the first
+failure:
 
 1. Prepared runtime and locked dependencies (the same capability inspection used by doctor).
 2. Strict, noninteractive Composer validation, then actual platform requirements.
@@ -191,7 +191,8 @@ screen -dmS <task>-build /bin/zsh -lc './bin/build > /private/tmp/<task>-build.l
 These are placeholders: substitute a unique owned run before execution. Confirm no previous exit file can be
 mistaken for this run. Inspect progress/logs and require the exit file to contain `0`; a foreground timeout, empty
 log or live process is not a build result. Retain owned logs/exits under `.runs/tasks/<TASK-ID>/runs/<run-id>/`.
-Do not stop unrelated sessions or treat interrupted builds as success. Avoid concurrent gates/cache/report users.
+Do not stop unrelated sessions or treat interrupted builds as success. Do not run concurrent gates in the same
+runtime: they write to the same tool caches and Unit report path.
 
 Before commit/PR, refresh authorized planning views with `./bin/planning-check --write`, run the read-only checker,
 `git diff --check`, and the selected gate on the final tree. Inspect owned diffs, actual checks, warnings, omissions

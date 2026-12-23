@@ -16,8 +16,8 @@ The Board retains its stable path; shared skills use the [routing substitution](
 
 Keep verification proportional to the changed behavior. Each added check must cover a concrete risk that
 existing checks do not already cover. Do not duplicate dependency installation, validation, test suites or
-release lanes for unchanged inputs. Reuse qualifying build evidence; run dependency preparation only on a
-cache miss. Validate tooling with its owning commands, without adding tests of wrappers, checks or release
+release lanes for unchanged inputs unless needed to verify a specific risk. The full gate runs application
+checks fresh; reuse qualifying evidence for unchanged behavior and prepare dependencies only when needed. Validate tooling with its owning commands, without adding tests of wrappers, checks or release
 machinery. Investigate flaky failures; do not hide them with retries or accept a warm rerun as proof that a
 clean build works. Expand release certification only for an explicitly approved compatibility requirement.
 
@@ -27,9 +27,9 @@ and the selected record/parents. Apply [shared skill project context](docs/engin
 references; the invocation checkout remains the target. Keep installed skills with their provider, without copies,
 symlinks, global setup or runtime enrollment. Use the installed writing-for-agents skill for instruction changes.
 
-For Docker preparation/teardown, isolated worktrees, guarded source removal and build-cache evidence, follow
+For Docker preparation/teardown, isolated worktrees and guarded source removal, follow
 [local tooling](docs/engineering/LOCAL_TOOLING.md). Use [canonical build selection](docs/engineering/BUILD.md#choose-the-verification-lane)
-to prepare only the applicable checks. `./bin/build --force` deliberately runs fresh application verification. Verify the linked guide's Agent OS tooling capabilities before using host wrappers;
+to prepare only the applicable checks. Verify the linked guide's Agent OS tooling capabilities before using host wrappers;
 never substitute system PHP or a sibling checkout for managed host tooling.
 
 For ingress changes, follow [TASK-00042](planning/tasks/00042-TASK.md). Fight owns the registry and binding

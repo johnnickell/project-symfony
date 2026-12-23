@@ -17,11 +17,6 @@ graphify-out/
 .phpactor.json
 Thumbs.db
 
-# Local gate cache and native worktree configuration
-/var/build.json
-/var/build.lock
-/var/worktrees/
-
 # Checkout-local Symfony environment
 /.env
 ###> symfony/framework-bundle ###
