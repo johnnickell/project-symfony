@@ -1,5 +1,17 @@
 # Roadmap
 
+## Current release priority
+
+Start with [TASK-00044](tasks/00044-TASK.md) for fresh PostgreSQL installs. Then wire Symfony Console in [TASK-00043](tasks/00043-TASK.md).
+
+Use Common v2.0.0 and AccessControl v0.13.0 together in the [BootstrapSuperAdmin implementation](tasks/00043-TASK.md).
+Symfony goes first. Each host tests its native command as it ships. A separate qualification TASK or a
+cross-host evidence report is no longer required. Existing database and authorization boundaries still apply.
+
+Follow the [AccessControl feature sequence](https://github.com/johnnickell/fight-access-control/blob/develop/planning/epics/00022-EPIC.md)
+one operation at a time through v1.0.0. Next come invitations and activation. Create work only for a real gap.
+The Board reflects this reset. Earlier queues and release sequencing below are historical.
+
 [Land closeout](CONVENTIONS.md#publication-closeout) owns exact live subject validation and eligible local retirement.
 The [Board observation](tickets/BOARD.md#now) preserves the historical integration facts.
 PR #15/#19/#20/#21/#22/#23/#25 publication checkpoints are preserved history; those subjects are verified
