@@ -32,7 +32,7 @@ For Docker preparation/teardown, isolated worktrees and guarded source removal, 
 to prepare only the applicable checks. Verify the linked guide's Agent OS tooling capabilities before using host wrappers;
 never substitute system PHP or a sibling checkout for managed host tooling.
 
-For ingress changes, follow [TASK-00042](planning/tasks/00042-TASK.md). Fight owns the registry and binding
+For ingress changes, follow [TASK-00042](https://github.com/johnnickell/project-symfony/blob/fe3f490b8bbd93d336946ed1bc56bd481838544d/planning/tasks/00042-TASK.md). Fight owns the registry and binding
 selection; Symfony owns checkout identity, runtime, gateway and teardown safeguards. Do not add registry
 parsers or version checks, enroll as a side effect of startup, or switch origins when a required supplier or
 binding cannot be verified. Keep intentional unenrollment and independently safe shutdown working. Qualify

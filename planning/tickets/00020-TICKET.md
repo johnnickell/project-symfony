@@ -38,10 +38,9 @@ Use the isolated runtime and hub foundation in [TICKET-00016](00016-TICKET.md). 
 <!-- planning:children -->
 | Order | Record | Parent | Status | Blockers / gates | PR |
 | --- | --- | --- | --- | --- | --- |
-| 20 | [TASK-00020 — Qualify private Mercure subscriptions before publishing account data](../tasks/00020-TASK.md) | [TICKET-00020 — Refresh account views through private Mercure events](00020-TICKET.md) | wontfix | — | — |
-| 21 | [TASK-00021 — Publish approved account events and refresh authorized views](../tasks/00021-TASK.md) | [TICKET-00020 — Refresh account views through private Mercure events](00020-TICKET.md) | wontfix | [TASK-00020 — Qualify private Mercure subscriptions before publishing account data](../tasks/00020-TASK.md) | — |
+| — | None | — | — | — | — |
 <!-- /planning:children -->
 
 ## Progress and closeout
 
-John approved the two-TASK split. [TASK-00020](../tasks/00020-TASK.md) can still qualify private subscriptions with account publication disabled once authorized. [TASK-00021](../tasks/00021-TASK.md) remains on hold for bootstrap cutover and supplier evidence for real account publication, in addition to verified hub expiry. Neither TASK is authorized for execution here.
+John approved the two-TASK split. [TASK-00020](https://github.com/johnnickell/project-symfony/blob/fe3f490b8bbd93d336946ed1bc56bd481838544d/planning/tasks/00020-TASK.md) can still qualify private subscriptions with account publication disabled once authorized. [TASK-00021](https://github.com/johnnickell/project-symfony/blob/fe3f490b8bbd93d336946ed1bc56bd481838544d/planning/tasks/00021-TASK.md) remains on hold for bootstrap cutover and supplier evidence for real account publication, in addition to verified hub expiry. Neither TASK is authorized for execution here.

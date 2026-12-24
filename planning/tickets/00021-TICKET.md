@@ -21,7 +21,7 @@ Make the template's existing workspace and account adapters easier to find and r
 
 ## Scope and exclusions
 
-Align the owned adapter layout, route and HTTP metadata, shell rendering, and repository implementation. Give each HTTP operation an Action and Responder in its feature. Use Symfony's enforced permission declarations for the private OpenAPI 3.1 export and validate explicit input sources without changing admission order. Put ORM queries and locks in concrete repositories and map package-owned grant aggregates without duplicate storage entities or new identity or ordering fields. Keep live authorization and exact, atomic grant replacement. Do not add APIs, MCP or Agent access, change package contracts, redesign first-admin or mail delivery, or broaden environment availability. In-document React navigation remains [TASK-00025](../tasks/00025-TASK.md).
+Align the owned adapter layout, route and HTTP metadata, shell rendering, and repository implementation. Give each HTTP operation an Action and Responder in its feature. Use Symfony's enforced permission declarations for the private OpenAPI 3.1 export and validate explicit input sources without changing admission order. Put ORM queries and locks in concrete repositories and map package-owned grant aggregates without duplicate storage entities or new identity or ordering fields. Keep live authorization and exact, atomic grant replacement. Do not add APIs, MCP or Agent access, change package contracts, redesign first-admin or mail delivery, or broaden environment availability. In-document React navigation remains [TASK-00025](https://github.com/johnnickell/project-symfony/blob/fe3f490b8bbd93d336946ed1bc56bd481838544d/planning/tasks/00025-TASK.md).
 
 ## Acceptance criteria
 
