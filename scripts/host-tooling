@@ -11,10 +11,6 @@ read_pair() {
     [ "${#pair}" -eq 64 ] || return 1
     printf '%s\n' "$pair"
 }
-if [ "$1" = --pair ]; then
-    read_pair
-    exit
-fi
 capabilities=$1
 entry=$2
 shift 2

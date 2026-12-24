@@ -88,10 +88,9 @@ and validators remain authoritative until a separately approved and verified sto
 Use repository-owned `./bin/build`, `./bin/phpunit`, `./bin/composer`, `./bin/console`, `./bin/planning-check`,
 and `./bin/exec`. For full verification, follow [Build preparation](docs/engineering/BUILD.md#preparation-and-isolation)
 for the selected checkout; do not use standalone lifecycle wrappers for a bound TASK.
-`./bin/build` is the single noninteractive local/hosted gate; it is not the
-shared `/skill:build` coordinator, whose explicit invocation has broader work/review/QA/publication authority.
-A proved planning-only comparison needs no application setup. Mixed or unverified inputs select the full lane;
-report the actual lane and distinguish skipped or reused checks from checks that ran.
+`./bin/build` is the single noninteractive local/hosted gate; the shared `/skill:build` coordinates delivery.
+A proved planning-only comparison needs no application setup. Mixed or unverified inputs select the full lane.
+Report the actual lane and distinguish skipped or reused checks from checks that ran.
 
 For a long noninteractive build, use fresh task/run-specific names and paths:
 

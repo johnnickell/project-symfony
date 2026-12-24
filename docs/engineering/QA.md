@@ -32,8 +32,8 @@ isolated services/data. Do not replace another task's stack, use production data
 trust stores implicitly. Disposable local test settings/credentials are permitted within the selected QA scope;
 external credentials/effects and publication need separate authority. Keep secrets out of evidence.
 For a TASK bound to `fight-project`, follow the installed runbook for the exact disposable QA checkout.
-Use [managed TASK retirement](LOCAL_TOOLING.md#managed-task-retirement), not standalone `finish-qa` or the
-published-worktree rules.
+Use [managed TASK retirement](LOCAL_TOOLING.md#managed-task-retirement), not the published-worktree rules.
+Resume any existing standalone fixture on its [original compatible tools](LOCAL_TOOLING.md#recover-historical-standalone-retirement).
 
 Exercise real interfaces with inputs, expected/observed outputs, state/effects, commands and exits. Use safe
 ignored probes where needed, not source patches. Instruction walkthroughs are valid labeled evidence for routing,
