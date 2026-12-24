@@ -1,0 +1,154 @@
+# Managed startup uses this layer. Legacy bin/runtime passes its own explicit file list.
+x-managed-php: &managed-php
+  env_file:
+    - path: ${PROJECT_SYMFONY_OUTPUT:-./var}/symfony/runtime.env
+      required: false
+  volumes:
+    - type: bind
+      source: ${PROJECT_SYMFONY_OUTPUT:-./var}/symfony/vendor
+      target: /app/vendor
+      bind: { create_host_path: false }
+    - type: bind
+      source: ${PROJECT_SYMFONY_OUTPUT:-./var}/symfony/var
+      target: /app/var
+      bind: { create_host_path: false }
+  tmpfs: [/app/.runs/worktrees:ro]
+
+services:
+  api:
+    <<: *managed-php
+    build: !reset null
+    image: ${COMPOSE_PROJECT_NAME}-api
+    pull_policy: never
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  cli:
+    <<: *managed-php
+    profiles: !reset []
+    # Check the cached build against the selected owner even if the image already exists.
+    pull_policy: build
+    build:
+      context: ./etc/docker/fpm
+      args:
+        APP_MANAGED_USER: ${FIGHT_AGENT_OS_DEFAULT_USER:-1000:1000}
+    command:
+      - sh
+      - -ec
+      - |
+        input=$$(sha256sum composer.json composer.lock)
+        receipt=var/cache/composer.input
+        if [ ! -f vendor/autoload.php ] || [ ! -f "$$receipt" ] || [ "$$(cat "$$receipt")" != "$$input" ]; then
+          composer install --no-interaction --prefer-dist --no-progress
+          printf '%s\n' "$$input" > "$$receipt"
+        fi
+
+  migrate:
+    <<: *managed-php
+    extends: { file: compose.yaml, service: cli }
+    profiles: !reset []
+    pull_policy: never
+    depends_on:
+      cli: { condition: service_completed_successfully }
+      database: { condition: service_healthy }
+    command:
+      - sh
+      - -ec
+      - |
+        status=0
+        php scripts/Runtime/check-console-origin.php "$$1" "$$2" >/dev/null 2>&1 || status=$$?
+        case $$status in
+          0) ;;
+          3) printf 'Symfony Console APP_ORIGIN must be %s; check checkout Dotenv settings\n' "$$2" >&2; exit 1 ;;
+          *) printf 'Cannot verify Symfony Console APP_ORIGIN; check checkout Runtime settings\n' >&2; exit 1 ;;
+        esac
+        exec php scripts/console.php "$$1" --no-debug doctrine:migrations:migrate --no-interaction
+      - migrate
+      - --env=${APP_ENV:-local}
+      - https://${COMPOSE_PROJECT_NAME}.localhost:${HTTPS_PORT:-18083}
+
+  account-worker:
+    <<: *managed-php
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  assets:
+    profiles: !reset []
+    user: ${FIGHT_AGENT_OS_DEFAULT_USER:-1000:1000}
+    command:
+      - sh
+      - -ec
+      - |
+        node verify-pack.mjs
+        input=$$(sha256sum package.json package-lock.json)
+        receipt=../var/cache/npm/locked.input
+        if [ ! -f node_modules/.package-lock.json ] || [ ! -f "$$receipt" ] || [ "$$(cat "$$receipt")" != "$$input" ]; then
+          npm ci --cache ../var/cache/npm
+          printf '%s\n' "$$input" > "$$receipt"
+        fi
+        exec npm run build
+    depends_on:
+      cli: { condition: service_completed_successfully }
+    volumes: !override
+      - type: bind
+        source: ./client
+        target: /app/client
+        bind: { create_host_path: false }
+      - type: bind
+        source: ${PROJECT_SYMFONY_OUTPUT:-./var}/symfony/deps
+        target: /app/client/node_modules
+        bind: { create_host_path: false }
+      - type: bind
+        source: ${PROJECT_SYMFONY_OUTPUT:-./var}/symfony/dist
+        target: /app/public/dist
+        bind: { create_host_path: false }
+      - type: bind
+        source: ${PROJECT_SYMFONY_OUTPUT:-./var}/symfony/vendor
+        target: /app/vendor
+        read_only: true
+        bind: { create_host_path: false }
+      - type: bind
+        source: ${PROJECT_SYMFONY_OUTPUT:-./var}/symfony/var/cache/npm
+        target: /app/var/cache/npm
+        bind: { create_host_path: false }
+      - type: bind
+        source: ${PROJECT_SYMFONY_OUTPUT:-./var}/symfony/var/cache/account-pack
+        target: /app/var/cache/account-pack
+        read_only: true
+        bind: { create_host_path: false }
+
+  redis:
+    # Regenerate local-redis.conf on each start; the /data volume stays persistent.
+    tmpfs: [/tmp:mode=1777]
+
+  server:
+    volumes: !override
+      - type: bind
+        source: ${PROJECT_SYMFONY_OUTPUT:-./var}/symfony/dist
+        target: /app/public/dist
+        read_only: true
+        bind: { create_host_path: false }
+      - type: bind
+        source: ${PROJECT_SYMFONY_OUTPUT:-./var}/symfony/var/local-runtime/nginx
+        target: /etc/nginx/conf.d
+        read_only: true
+        bind: { create_host_path: false }
+      - type: bind
+        source: ${PROJECT_SYMFONY_OUTPUT:-./var}/symfony/var/local-runtime/tls
+        target: /run/local-tls
+        read_only: true
+        bind: { create_host_path: false }
+    depends_on:
+      assets: { condition: service_completed_successfully }
+
+secrets:
+  account_root_password:
+    file: ${PROJECT_SYMFONY_OUTPUT:-./var}/symfony/var/account/admin/mysql-root
+  account_database_password:
+    file: ${PROJECT_SYMFONY_OUTPUT:-./var}/symfony/var/account/mysql-app
+  redis_password:
+    file: ${PROJECT_SYMFONY_OUTPUT:-./var}/symfony/var/local-runtime/redis.key
+  hub_publisher:
+    file: ${PROJECT_SYMFONY_OUTPUT:-./var}/symfony/var/local-runtime/hub-publisher.key
+  hub_subscriber:
+    file: ${PROJECT_SYMFONY_OUTPUT:-./var}/symfony/var/local-runtime/hub-subscriber.key

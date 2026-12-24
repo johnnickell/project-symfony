@@ -1,8 +1,41 @@
 #!/usr/bin/env sh
 set -eu
 cd "$(dirname "$0")/.."
-if [ "${1:-}" = --portable-php ]; then
-    shift
-    exec ./bin/runtime portable-php -- "$@"
+checkout=$(pwd -P)
+git_dir=$(git rev-parse --absolute-git-dir)
+git_common=$(git rev-parse --path-format=absolute --git-common-dir)
+target=${PROJECT_SYMFONY_TARGET:-}
+if [ -z "$target" ] && [ "$git_dir" != "$git_common" ]; then
+    branch=$(git symbolic-ref --quiet --short HEAD) || branch=
+    case "$branch" in
+        feature/task-[0-9][0-9][0-9][0-9][0-9]|feature/task-[0-9][0-9][0-9][0-9][0-9]-*|qa/task-[0-9][0-9][0-9][0-9][0-9]/*)
+            target=$(printf '%.10s' "${branch#*/}" | tr '[:lower:]' '[:upper:]') ;;
+        *) echo 'This linked checkout has no managed TASK branch; use the original tools for standalone recovery.' >&2; exit 1 ;;
+    esac
+elif [ -n "$target" ] && { [ "$target" != --main ] || [ "$git_dir" != "$git_common" ]; }; then
+    echo 'PROJECT_SYMFONY_TARGET=--main requires the primary checkout.' >&2
+    exit 1
 fi
-exec ./bin/runtime docker compose exec -T api "$@"
+
+if [ -n "$target" ]; then
+    if [ "${FIGHT_PROJECT_CHECKOUT-$checkout}" != "$checkout" ]; then
+        echo 'The app command must use the assigned checkout.' >&2
+        exit 1
+    fi
+    export FIGHT_PROJECT_CHECKOUT="$checkout"
+    project=${PROJECT_SYMFONY_APP_COMMAND:-fight-project}
+    if [ "${1:-}" = --runtime-output ]; then
+        exec "$project" project-symfony output "$target"
+    fi
+    if [ "${1:-}" = --portable-php ]; then
+        shift
+        set -- php "$@"
+    fi
+    exec "$project" project-symfony exec "$target" api "$@"
+fi
+
+case "${1:-}" in
+    --runtime-output) exit 0 ;;
+    --portable-php) shift; exec ./bin/runtime portable-php -- "$@" ;;
+    *) exec ./bin/runtime docker compose exec -T api "$@" ;;
+esac

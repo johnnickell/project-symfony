@@ -20,11 +20,10 @@ final readonly class Checkout
         public ?array $entry,
         private string $runtimeState,
         public bool $enrolled = false,
-        private bool $retiredState = false,
     ) {
     }
 
-    public static function registrations(string $root, bool $deliveryDetails = false): array
+    private static function registrations(string $root): array
     {
         $entries = [];
         $raw = Native::run(['git', 'worktree', 'list', '--porcelain', '-z'], $root, capture: true);
@@ -39,8 +38,7 @@ final readonly class Checkout
                 $entries[] = [
                     'path' => Native::canonical($fields['worktree']),
                     'branch' => str_starts_with($branch, 'refs/heads/') ? substr($branch, 11) : $branch,
-                    ...($deliveryDetails ? ['registered_path' => $fields['worktree'], 'head' => $fields['HEAD'] ?? '',
-                        'locked' => isset($fields['locked']), 'prunable' => isset($fields['prunable'])] : []),
+                    'registered_path' => $fields['worktree'],
                 ];
             }
         }
@@ -74,9 +72,9 @@ final readonly class Checkout
         return new self($this->main, $this->path, $project, $this->entry, $state, true);
     }
 
-    public static function select(string $root, ?string $selector, bool $main = false, bool $removed = false, bool $finish = false): self
+    public static function select(string $root, ?string $selector, bool $main = false, bool $removed = false): self
     {
-        $entries = self::registrations($root, deliveryDetails: true);
+        $entries = self::registrations($root);
         $safe = $entries[0]['path'];
         Native::require($entries[0]['registered_path'] === $safe, 'Aliased canonical registration refused');
         CheckoutSelection::main($root, $safe);
@@ -119,28 +117,14 @@ final readonly class Checkout
                 }
             }
         }
-        $recovery = $finish ? FinishRecovery::read($safe, $path) : null;
-        if ($entry === null && $recovery !== null) {
-            // The enrolled locator may already be unlinked. Never infer another project on recovery.
-            Native::require(in_array($recovery['project'] ?? null, [self::identity($path), self::fightProject($safe, $path)], true),
-                'Unqualified recorded finish project');
-            $project = $recovery['project'];
-        }
         $state = self::locateState($safe, $path, $project);
-        $retiredState = $entry === null && $recovery !== null && $recovery['phase'] !== 'down' && !Native::exists($state);
-        if ($retiredState) {
-            Native::require(in_array($recovery['state'] ?? null, array_map(static fn (string $root): string => $root.'/'.$project,
-                self::runtimeRegistries($safe)), true), 'Unqualified recorded finish settings path');
-            $state = $recovery['state'];
-        }
-        $checkout = new self($safe, $path, $project, $entry, $state, retiredState: $retiredState);
+        $checkout = new self($safe, $path, $project, $entry, $state);
         $record = $checkout->locatorRecord();
         if ($entry === null && $record !== null) {
             $entry = array_intersect_key($record, array_flip(['path', 'branch']));
         }
 
-        return new self($safe, $path, $project, $entry, $state,
-            ($record['enrolled'] ?? ($retiredState && $project === self::fightProject($safe, $path))) === true, $retiredState);
+        return new self($safe, $path, $project, $entry, $state, ($record['enrolled'] ?? false) === true);
     }
 
     private static function locateState(string $main, string $path, string $project): string
@@ -234,8 +218,7 @@ final readonly class Checkout
     public function state(): string
     {
         $current = self::locateState($this->main, $this->path, $this->project);
-        Native::require($current === $this->runtimeState || ($this->retiredState
-            && !Native::exists($current) && !Native::exists($this->runtimeState)), 'Runtime location changed: '.$this->project);
+        Native::require($current === $this->runtimeState, 'Runtime location changed: '.$this->project);
 
         return $this->runtimeState;
     }
@@ -307,26 +290,14 @@ final readonly class Checkout
         return array_map(static fn (string $key): string => self::resourceName($project, $key), $keys);
     }
 
-    /** Reads the fixture's declared volumes even when its working copy is already gone */
-    public function revisionVolumeKeys(string $oid, string $runner): array
-    {
-        $source = Native::run(['git', 'show', $oid.':compose.yaml'], $this->main, capture: true);
-        $env = array_replace(self::environment(), ['FIGHT_PROJECT' => $this->project, 'HTTPS_PORT' => '18083']);
-
-        return Native::lines(Native::run(['docker', 'compose', '--project-directory', $runner, '--project-name', $this->project,
-            '--env-file', '/dev/null', '--file', '-', '--profile', '*', 'config', '--volumes'], $runner, $env, capture: true, input: $source));
-    }
-
     /** A null recorded-ingress flag means this is not enrolled linked startup */
-    public function compose(array $config, Docker $docker, bool $requireImageLabels, ?bool $recordedIngress = null): array
+    public function compose(Docker $docker, bool $requireImageLabels, ?bool $recordedIngress = null): array
     {
         Native::require(is_dir($this->path), 'Selected source is absent');
         $containers = $docker->guard();
         $docker->ownedImages($containers, $requireImageLabels);
         $locator = $this->locator();
-        $recovery = FinishRecovery::read($this->main, $this->path);
-        Native::require(!isset($this->locatorRecord()['finish']) && ($recovery === null || $recovery['phase'] === 'complete'),
-            'Finish is in progress; resume retirement before preparing this runtime');
+        FinishRecovery::requireIdle($this);
         foreach (['vendor', 'var', 'client/node_modules', 'public/dist'] as $relative) {
             $base = $this->path.'/'.$relative;
             Native::require(!is_link($base) && Native::canonical($base) === $base && (!file_exists($base) || is_dir($base)),
@@ -341,14 +312,9 @@ final readonly class Checkout
         }
         $uid = (string) posix_getuid();
         $gid = (string) posix_getgid();
-        $env = self::environment();
-        $tokens = ['{project}' => $this->project, '{checkout}' => $this->path, '{uid}' => $uid, '{gid}' => $gid];
-        foreach ($config['environment'] ?? [] as $key => $value) {
-            $env[$key] = strtr($value, $tokens);
-        }
-        $env = array_replace($env, [
-            'FIGHT_CHECKOUT' => $this->path, 'FIGHT_PROJECT' => $this->project, 'FIGHT_UID' => $uid,
-            'FIGHT_GID' => $gid, 'FIGHT_WRITER_UID' => $uid, 'FIGHT_WRITER_GID' => $gid,
+        $env = array_replace(self::environment(), [
+            'FIGHT_CHECKOUT' => $this->path, 'FIGHT_PROJECT' => $this->project,
+            'FIGHT_WRITER_UID' => $uid, 'FIGHT_WRITER_GID' => $gid,
         ]);
         if ($this->enrolled) {
             $env['HTTPS_PORT'] = '18083'; // The base mapping is removed below, regardless of loopback settings.
@@ -381,10 +347,6 @@ final readonly class Checkout
                     && Native::canonical($mount['source']) === $this->path) {
                     $settings['tmpfs'] = $this->legacyWorktreeMask();
                 }
-            }
-            if (($config['mount_git'] ?? true) && is_file($this->path.'/.git')) {
-                $common = $this->commonGit();
-                $settings['volumes'] = [['type' => 'bind', 'source' => $common, 'target' => $common, 'read_only' => true]];
             }
             $override[] = '  '.$name.':';
             if ($this->enrolled && $name === 'server') {
@@ -432,11 +394,6 @@ final readonly class Checkout
         }
 
         return [[...$command, '--file', $file], $env, $model, $containers];
-    }
-
-    public function commonGit(): string
-    {
-        return self::gitCommon($this->path);
     }
 
     private static function gitCommon(string $path): string

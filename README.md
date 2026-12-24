@@ -13,7 +13,10 @@ distribution.
 
 ## Local development
 
-Run these commands from the root of the checkout you want to prepare (main or a registered worktree).
+For a TASK bound to `fight-project`, use [managed TASK startup](docs/engineering/LOCAL_TOOLING.md#managed-task-startup).
+After readiness, use the [recorded loopback origin](docs/engineering/LOCAL_ACCOUNT.md#check-readiness-before-using-any-credentials)
+and run `./bin/build` from the assigned checkout. The commands below are for standalone main or existing
+standalone work on its original revision.
 
 ```sh
 if [ ! -e .env ]; then cp -n .env.example .env; fi
@@ -22,7 +25,7 @@ if [ ! -e .env ]; then cp -n .env.example .env; fi
 ./bin/build
 ```
 
-Open only the HTTPS origin printed after startup verifies readiness. An unenrolled checkout uses
+For standalone work, open only the HTTPS origin printed after startup verifies readiness. An unenrolled checkout uses
 `https://<project>.localhost:<port>` with a checkout-owned certificate. An enrolled checkout uses Fight's
 registered origin through a Symfony-owned gateway on the existing Fight ingress bridge. For an enrolled TASK
 worktree, replace `./bin/prepare` above with `./bin/up --worktree "$PWD" --task TASK-NNNNN` (using the actual
@@ -44,20 +47,22 @@ Prerequisites: Docker with Compose `up --wait` support, Bash, Git, OpenSSL, curl
 running preparation, build, planning, archive or ingress. These commands need neither system PHP nor Python.
 Planning and archive use local files and Git; they do not need Docker. Application commands still use their
 Symfony runtime. Portable read-only PHP commands can use a compatible system CLI.
-On native Linux, select your non-root `APP_UID` and `APP_GID` as described in
-[Build guidance](docs/engineering/BUILD.md#preparation-and-isolation). `./bin/prepare` starts its own checkout
-and runs `./bin/doctor`; `./bin/prepare --gate-only` prepares PHP and locked Composer dependencies without
-starting the local browser stack. Bare `./bin/up` works only from main; bare `./bin/down` still targets main.
-In a registered worktree, always pass `--worktree "$PWD"` to `up` and `down`. Ordinary shutdown preserves all
-named volumes and keys. Main defaults to `project-symfony`; unenrolled worktrees keep their path-derived names.
+For standalone work on native Linux, select your non-root `APP_UID` and `APP_GID` as described in
+[Build guidance](docs/engineering/BUILD.md#preparation-and-isolation). On the standalone path, `./bin/prepare`
+starts its own checkout and runs `./bin/doctor`; `./bin/prepare --gate-only` prepares PHP and locked Composer
+dependencies without starting the local browser stack. Bare `./bin/up` works only from main; bare `./bin/down`
+still targets main. In a standalone linked worktree, pass `--worktree "$PWD"` to these wrappers. Standalone
+shutdown preserves named volumes and keys. Standalone main defaults to `project-symfony`; unenrolled standalone
+worktrees keep their path-derived names.
 If you previously used a hashed main project, [inspect both projects before switching names](docs/engineering/LOCAL_TOOLING.md#adopt-the-main-project-name).
 
 ### Environment and local diagnostics
 
-Both the web entrypoint and the bare Symfony Console use Symfony Runtime and Dotenv. For local Compose, copy
-`.env.example` to `.env` if it is missing; the example selects `APP_ENV=local` and is not loaded automatically.
-Keep `.env` and optional `.env.local` checkout-local and secret-free. For example, set `APP_NAME="My Local Starter"`
-in `.env.local` to choose a local name.
+Both the web entrypoint and the bare Symfony Console use Symfony Runtime and Dotenv. See
+[Build preparation](docs/engineering/BUILD.md#preparation-and-isolation) for setup in your checkout. The standalone
+recipe copies `.env.example` to `.env` to select `APP_ENV=local`; the example is not loaded automatically. A managed
+TASK does not need this copy for startup. Keep `.env` and optional `.env.local` checkout-local and secret-free. For
+example, set `APP_NAME="My Local Starter"` in `.env.local` to choose a local name.
 
 Symfony uses process or server settings first, then dotenv values. For `APP_ENV=local`, it loads `.env` and
 then the optional `.env.local`; it does not load `.env.local.local`. For other environments, it loads `.env`,
@@ -83,6 +88,9 @@ keeps its existing PHP configuration, wrappers, API boundary and private MySQL/M
 recipe-generated bootstrap, Compose database or mail settings.
 
 ### PHP security rebuild
+
+The `bin/runtime` examples below are for standalone recovery on its original installation. For managed work,
+use the bound supplier for lifecycle and inspection, then run the same focused PHP checks in the assigned checkout.
 
 FPM and the container CLI build use [PHP **8.5.14 Bookworm**](https://www.php.net/archive/2026.php#2026-12-17-1),
 pinned by exact tag and immutable multi-platform manifest. The FPM image includes the INI for PHP's separate
@@ -143,12 +151,14 @@ not a deployment or globally clean security claim; no ongoing security gate is i
 The Symfony workspace shell consumes the retained `@fight/react@0.1.0` archive from Agent OS TASK-00598.
 Use the [approved replacement archive](planning/tasks/00009-TASK.md#coordination) with the admin revocation keyboard
 fix. It has the same package name and version as the historical archive, but the bytes and digest differ.
-Place the unmodified archive at `var/cache/account-pack/fight-react-0.1.0.tgz` in each checkout before
-running `./bin/prepare`. It checks the archive and uses the pinned Node 24 service to install from `client/package-lock.json`
-and build. To rebuild with the already installed frontend dependencies, run
+For managed work, follow [managed startup](docs/engineering/LOCAL_TOOLING.md#managed-task-startup) to supply the
+archive and rebuild through the bound `up`. For standalone work on its original installation, place it at
+`var/cache/account-pack/fight-react-0.1.0.tgz` before `./bin/prepare`. The pinned Node 24 service installs from
+`client/package-lock.json` and builds. To rebuild a standalone checkout with its already installed dependencies, run
 `./bin/runtime docker compose run --rm --no-deps -T assets npm run build`.
 
-To rebuild automatically as you edit, run this in a separate terminal from the prepared checkout:
+For standalone work only, rebuild automatically as you edit by running this in a separate terminal from the
+prepared checkout:
 
 ```sh
 ./bin/runtime docker compose run --rm --no-deps -T assets npm run watch
@@ -242,12 +252,15 @@ bounded list, not a complete breach check. Documented setup does not authorize t
 ### Invite the first local administrator
 
 After completing [local account readiness](docs/engineering/LOCAL_ACCOUNT.md#check-readiness-before-using-any-credentials),
-write one synthetic email address to
-`var/account/first-admin` with mode `0600`. From this checkout run
+write one synthetic email address with mode `0600` to `account/first-admin` under the
+[selected application `var` directory](docs/engineering/LOCAL_ACCOUNT.md#find-the-selected-application-files).
+That is `<runtime_output>/symfony/var/account/first-admin` for managed work or `var/account/first-admin` in a
+standalone checkout. From the selected checkout run
 `./bin/console --env=local app:account:bootstrap --confirm --no-interaction`. The CLI reserves that exact canonical
 address for this database, installs the scoped managed roles and permissions, and verifies the saved invitation,
-assignment and corresponding audit records. It never sets a password or sends the invitation itself. Start the
-private Mailpit service if you want to capture the synthetic invitation, then run the [optional scheduler](docs/engineering/LOCAL_ACCOUNT.md#schedule-local-email-recovery) or the
+assignment and corresponding audit records. It never sets a password or sends the invitation itself. For
+standalone work, start private Mailpit to capture the synthetic invitation, then use the
+[optional scheduler](docs/engineering/LOCAL_ACCOUNT.md#schedule-local-email-recovery) or the
 [one-shot delivery command](docs/engineering/LOCAL_ACCOUNT.md#stop-the-worker-or-run-a-manual-batch) with the verified origin.
 
 If bootstrap is interrupted, keep the same configured address and rerun the command to reconcile committed work.
@@ -255,7 +268,8 @@ A different address or an unrelated existing account cannot take over the reserv
 another grant or restore authority if the completed account later changes; recovery from a lapsed invitation needs
 its own admitted path. The reserved identity cannot become active before bootstrap completion. The activation
 route is implemented, but the browser journey still requires a verified checkout-owned HTTPS origin.
-Ordinary `./bin/down` preserves the account volume; deleting a volume is a separate operation.
+Standalone `./bin/down` preserves the account volume. For a managed TASK, use the bound `stop` to retain
+it for restart; [managed retirement](docs/engineering/LOCAL_TOOLING.md#managed-task-retirement) discards it.
 
 ## Quality gate
 
@@ -275,4 +289,4 @@ documents preparation, phases, durable Unit evidence and failure diagnosis; [Scr
 ignored evidence and reversible legacy relocation. Independent [Review](docs/engineering/REVIEW.md) and
 [QA](docs/engineering/QA.md) are distinct from a green build and human merge.
 
-See [local Docker, worktree and build-cache operations](docs/engineering/LOCAL_TOOLING.md) for explicit main/worktree selection, guarded teardown and fresh versus reused gate evidence.
+See [local Docker and worktree operations](docs/engineering/LOCAL_TOOLING.md) for explicit checkout selection and guarded teardown, and [canonical verification](docs/engineering/BUILD.md) for build lanes and evidence.

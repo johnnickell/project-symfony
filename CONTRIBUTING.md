@@ -8,19 +8,13 @@ commit directly to `develop`/`main`, and preserve unrelated changes.
 
 ## Development and verification
 
-For planning-only work start with `./bin/build` before setting up Docker. For the full lane, use the
-repository's wrappers:
+For planning-only work start with `./bin/build` before setting up Docker. For the full lane, follow
+[Build preparation](docs/engineering/BUILD.md#preparation-and-isolation) for your selected checkout before
+running `./bin/build`. A bound TASK uses managed startup, not the standalone recipe.
 
-```sh
-./bin/prepare
-./bin/doctor
-./bin/phpunit --testsuite Unit
-./bin/build
-```
-
-[Build guidance](docs/engineering/BUILD.md) describes preparation, current gate mechanics, exact Unit-only coverage,
-artifact limitations and the detached long-build protocol. Focused checks do not replace the applicable gate. Preserve
-required hosted verification separately from local results. Runtime/cache files belong under `var/`, including
+[Build guidance](docs/engineering/BUILD.md) describes the gate, exact Unit-only coverage, artifact limitations
+and the detached long-build protocol. Focused checks do not replace the applicable gate. Preserve required
+hosted verification separately from local results. Runtime/cache files belong under `var/`, including
 `var/cache/<tool>`; [execution scratch](docs/engineering/SCRATCH.md) uses categorized ignored `.runs/` directories.
 
 ## Ownership and delivery

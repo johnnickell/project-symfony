@@ -57,14 +57,16 @@ pending-merge queue or recurring post-merge planning chore. Human merge remains 
 remote heads. Planning checks stay offline.
 
 Publication, current authored/generated handoff synchronization and eligible local resource retirement are
-separate required obligations. Apply the resolved provider's `docs/engineering/LANDING.md` cleanup-only intake,
-inventory/preservation, live-consumer, Git/Docker retirement and postcondition/resume sections (TASK-00534 plus
-qualified TASK-00537) with Symfony's gates. Use Symfony's [Docker-first finish](LOCAL_TOOLING.md#retire-docker-before-source)
-for exact proven delivery of an inactive, disposable registered feature worktree in either supported layout,
-or an explicitly selected managed Codex delivery. There must be no unpublished commits; local edits and ordinary
-untracked files are disposable only under the feature delivery contract. Other
-cleanup retains its existing cleanliness and preservation requirements. Verify filesystem, registration, local ref,
-runtime and generated config separately, and confirm retained data and evidence.
+separate required obligations. For a Build bound to `fight-project`, use [managed TASK retirement](LOCAL_TOOLING.md#managed-task-retirement)
+after exact delivery verification and outcome recording. Verify selected runtime, source, Git registration,
+local ref and settings separately. Resume the same command for a partial result. Do not run standalone finish
+or add whole-engine inventory, peer mounts, host readers, alias, recursive dependency or unrelated-container
+stability checks to managed published cleanup. QA follows its separate rules.
+
+Complete [historical standalone retirement](LOCAL_TOOLING.md#recover-historical-standalone-retirement)
+only with the original compatible caller and tooling pair. Keep that operation's publication, source,
+storage and recovery rules. Verify filesystem, registration, local ref, runtime and generated config
+separately, and confirm retained data and evidence.
 
 Verified merged cleanup-only needs no metadata correction PR or repeated acceptance gate. Discover orphan stacks
 independently of registered worktrees, corroborating paths/source/topology/data ownership rather than names.

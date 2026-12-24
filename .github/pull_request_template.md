@@ -7,7 +7,7 @@
 ## Verification
 
 - Exact candidate/base and working-tree state:
-- Local `./bin/build` lane and result; for application checks, suite counts and Unit-only coverage or the qualifying original receipt:
+- Local `./bin/build` lane and result; if application checks ran, suite counts and Unit-only coverage:
 - Focused checks, warnings, omissions and risks:
 - Hosted checks: actual run/tested commit, or pending/not run with applicable requirement:
 

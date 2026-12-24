@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace SymfonyStarter\Runtime;
 
-use Fight\Tooling\MountGuard;
 use RuntimeException;
 
 final readonly class Docker
@@ -72,6 +71,9 @@ final readonly class Docker
         $owned = [];
         foreach ($containers as $container) {
             $labels = $container['Config']['Labels'] ?? [];
+            Native::require(($labels['com.docker.compose.project.working_dir'] ?? null) !== $this->checkout->path
+                || ($labels[self::OWNER] ?? null) === $this->checkout->path,
+                'Checkout has a Compose runtime outside standalone ownership; use its original executor');
             if (($labels[self::PROJECT] ?? null) !== $this->checkout->project) {
                 continue;
             }
@@ -297,70 +299,17 @@ final readonly class Docker
         return $resources;
     }
 
-    public function retirementIdentity(bool $discard, array $volumeNames): array
-    {
-        $main = $this->checkout->main;
-        $socket = MountGuard::socket($main);
-        $daemon = Native::run(['docker', 'info', '--format', '{{.ID}}'], $main, capture: true);
-        Native::require($daemon !== '', 'Docker daemon identity unavailable');
-        $containers = $this->guard($volumeNames);
-        $resources = [];
-        foreach ($containers as $container) {
-            if (($container['Config']['Labels'][self::PROJECT] ?? null) === $this->checkout->project) {
-                $resources['container:'.$container['Id']] = hash('sha256', Native::json([
-                    $container['State']['StartedAt'], $container['Image'], $container['Mounts'],
-                ]));
-            }
-        }
-        foreach ($this->ownedImages($containers, requireLabels: true) as $tag => [, $image]) {
-            $resources['image:'.$tag] = $image['Id'];
-        }
-        foreach (['network', 'volume'] as $kind) {
-            foreach ($this->ids($kind.'s') as $id) {
-                $value = Native::query(['docker', $kind, 'inspect', $id], $main)[0];
-                if ($discard && $kind === 'volume') {
-                    Native::require(in_array($id, $volumeNames, true) && ($value['Driver'] ?? null) === 'local'
-                        && ($value['Scope'] ?? null) === 'local' && array_key_exists('Options', $value)
-                        && in_array($value['Options'], [null, []], true), 'Unknown or durable QA storage retained: '.$id);
-                }
-                unset($value['Containers']); // Endpoint membership changes during normal retirement.
-                $resources[$kind.':'.$id] = hash('sha256', Native::json($value));
-            }
-        }
-        ksort($resources);
-
-        return ['socket' => $socket, 'daemon' => $daemon, 'resources' => $resources];
-    }
-
-    public function requireOriginalRuntime(array $intent, bool $discard, array $volumeNames): void
-    {
-        $current = $this->retirementIdentity($discard, $volumeNames);
-        Native::require($current['socket'] === $intent['socket'] && $current['daemon'] === $intent['daemon']
-            && array_diff_assoc($current['resources'], $intent['resources']) === [],
-            'Docker endpoint or selected resources changed; original teardown intent cannot authorize them');
-    }
-
-    public function down(bool $discard, ?array $intent = null, array $volumeNames = []): void
+    public function down(bool $discard): void
     {
         $checkout = $this->checkout;
         $main = $checkout->main;
         $state = $checkout->state();
         $locator = $checkout->locator();
-        $containers = $this->guard($volumeNames);
+        FinishRecovery::requireIdle($checkout);
+        $containers = $this->guard();
         Native::require(!$discard || $checkout->isolated(), 'Main volumes are not disposable through worktree retirement');
         $this->ownedImages($containers, requireLabels: true);
-        $recheck = function () use ($intent, $discard, $volumeNames): void {
-            if ($intent === null) {
-                $this->guard($volumeNames);
-            } else {
-                $this->requireOriginalRuntime($intent, $discard, $volumeNames);
-            }
-        };
-        $recheck();
-        if (!empty($this->config['legacy_down'])) {
-            Native::require($intent === null, 'Retirement recovery cannot replay a legacy down hook');
-            Native::run([...$this->config['legacy_down'], $checkout->path], $this->root);
-        }
+        $this->guard();
         if ($discard) {
             echo 'Explicit retirement: deleting named volumes for '.$checkout->project.' at '.$checkout->path."\n";
         }
@@ -368,23 +317,21 @@ final readonly class Docker
             echo 'No runtime resources for project '.$checkout->project."; shared images and caches retained\n";
             return;
         }
-        if ($intent === null) {
-            Native::run(['docker', 'compose', '--project-directory', $main, '--project-name', $checkout->project,
-                '--env-file', '/dev/null', '--file', '-', 'down', '--remove-orphans'], $main, Checkout::environment(),
-                input: Native::json(['services' => (object) [], 'name' => $checkout->project])."\n");
-        }
-        // Finish uses exact admitted IDs, including stopped and non-Compose jobs, with no config writes.
+        Native::run(['docker', 'compose', '--project-directory', $main, '--project-name', $checkout->project,
+            '--env-file', '/dev/null', '--file', '-', 'down', '--remove-orphans'], $main, Checkout::environment(),
+            input: Native::json(['services' => (object) [], 'name' => $checkout->project])."\n");
+        // Preserve cleanup of owned plain-run containers and any remaining selected resources.
         foreach ($this->ids('containers') as $id) {
-            $recheck();
+            $this->guard();
             Native::run(['docker', 'container', 'stop', $id], $main);
-            $recheck();
+            $this->guard();
             if (in_array($id, $this->ids('containers'), true)) {
                 Native::run(['docker', 'container', 'rm', $id], $main);
             }
         }
         foreach ($discard ? ['networks', 'volumes'] : ['networks'] as $kind) {
             foreach ($this->ids($kind) as $resource) {
-                $recheck();
+                $this->guard();
                 Native::run(['docker', substr($kind, 0, -1), 'rm', $resource], $main);
             }
         }
@@ -393,13 +340,13 @@ final readonly class Docker
         }
         if ($discard) {
             foreach ($this->ownedImages([]) as $tag => [, $image]) {
-                $recheck();
+                $this->guard();
                 $current = Native::query(['docker', 'image', 'inspect', $tag], $main)[0];
                 Native::require($current['Id'] === $image['Id'], 'Docker image tag changed; retain it: '.$tag);
                 Native::run(['docker', 'image', 'rm', $tag], $main);
             }
             Native::require($this->images($checkout->project) === [], 'Remaining task image tags');
-            if ($intent === null && !$checkout->enrolled && $checkout->project !== Checkout::identity($checkout->path) && is_file($locator)) {
+            if (!$checkout->enrolled && $checkout->project !== Checkout::identity($checkout->path) && is_file($locator)) {
                 $generated = [$state.'/down.json', $state.'/override.yaml', $locator];
                 $entries = new \FilesystemIterator($state, \FilesystemIterator::SKIP_DOTS);
                 foreach ($entries as $file) {
@@ -414,15 +361,6 @@ final readonly class Docker
         }
         echo ($discard ? 'Runtime retired' : 'Runtime stopped; named volumes, keys and local images retained').
             "; shared images and build caches retained\n";
-    }
-
-    public function requireProjectAbsent(string $project, array $volumeNames): void
-    {
-        $this->requireVolumesAbsent($volumeNames);
-        foreach (self::KINDS as $kind) {
-            Native::require($this->ids($kind, $project) === [], 'Unlocated or alternate project '.$project.' has '.$kind.'; retain them');
-        }
-        Native::require($this->images($project) === [], 'Unlocated or alternate project '.$project.' has image tags; retain them');
     }
 
     public function requireNoAlternateLocators(): void
@@ -450,57 +388,6 @@ final readonly class Docker
                 Native::require($record['path'] !== $checkout->path,
                     'Alternate runtime project '.$entry->getFilename().' still belongs to this checkout; explicitly retire it before finish');
             }
-        }
-    }
-
-    public function requireRetired(array $volumeNames = []): void
-    {
-        $checkout = $this->checkout;
-        $this->requireNoAlternateLocators();
-        $this->requireVolumesAbsent($volumeNames);
-        $resources = $this->resources();
-        Native::require($resources['containers'] === [] && $resources['networks'] === [],
-            'Runtime resources remain; inspect and explicitly retire the named worktree before finish');
-        Native::require($resources['volumes'] === [] && !$this->accountDatabaseExists($checkout->project),
-            'Runtime storage remains; inspect and explicitly retire the named worktree before finish');
-        $projects = [$checkout->project, Checkout::identity($checkout->path), Checkout::fightProject($checkout->main, $checkout->path)];
-        $matchesLabels = static function (array $labels) use ($checkout, $projects): bool {
-            if (in_array($labels[self::PROJECT] ?? null, $projects, true)) {
-                return true;
-            }
-            foreach ([self::OWNER, 'com.docker.compose.project.working_dir'] as $key) {
-                $path = $labels[$key] ?? '';
-                if (str_starts_with($path, '/') && ($path === $checkout->path || realpath($path) === $checkout->path)) {
-                    return true;
-                }
-            }
-
-            return false;
-        };
-        $usedByCheckout = [];
-        $sourceBinds = ['/app' => $checkout->path, '/app/public' => $checkout->path.'/public'];
-        clearstatcache(true);
-        foreach ($this->inventory() as $container) {
-            if ($matchesLabels($container['Config']['Labels'] ?? [])) {
-                $usedByCheckout[$container['Image']] = true;
-            }
-            foreach ($container['Mounts'] as $mount) {
-                $source = $sourceBinds[$mount['Destination']] ?? null;
-                if ($mount['Type'] === 'bind' && $source !== null
-                    && ($mount['Source'] === $source || realpath($mount['Source']) === $source)) {
-                    $usedByCheckout[$container['Image']] = true;
-                }
-            }
-        }
-        // A possible checkout link holds source; none of these signals authorizes deletion.
-        foreach ($this->images() as $tag => [$name, $image]) {
-            Native::require(!in_array($name, $projects, true) && !$matchesLabels($image['Config']['Labels'] ?? [])
-                && !isset($usedByCheckout[$image['Id']]),
-                'Checkout or alternate runtime image remains; explicitly retire its project before finish: '.$tag);
-        }
-        foreach ([['ps', '-a'], ['network', 'ls'], ['volume', 'ls']] as $resource) {
-            $remaining = Native::run(['docker', ...$resource, '-q', '--filter', 'label='.self::OWNER.'='.$checkout->path], $checkout->main, capture: true);
-            Native::require($remaining === '', 'Checkout-owned Docker '.implode(' ', $resource).' resources remain; inspect and explicitly retire their project before finish');
         }
     }
 }

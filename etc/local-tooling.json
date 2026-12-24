@@ -1,22 +1,19 @@
 {
   "project": "project-symfony",
   "project_lifecycle": "fight-project",
-  "gate": [
-    "./bin/.build-full"
-  ],
-  "outputs": [
-    "var/reports/coverage/unit"
-  ],
   "directories": [
     "var/cache"
   ],
   "environment": {
-    "PROJECT_SYMFONY_CHECKOUT": "{checkout}"
+    "PROJECT_SYMFONY_CHECKOUT": "{checkout}",
+    "PROJECT_SYMFONY_PROJECT": "{project}",
+    "PROJECT_SYMFONY_OUTPUT": "{runtime_output}"
   },
+  "startup": ["./bin/runtime", "managed-startup"],
+  "readiness": ["./bin/runtime", "managed-readiness"],
   "images": [
     "api",
     "server"
   ],
-  "portable_php_image": "php:8.5.14-cli-bookworm@sha256:4628c0a657a88435942b7bdc416dbffa1eca7f541b6bb8248dafec190ef0963d",
-  "mount_git": false
+  "portable_php_image": "php:8.5.14-cli-bookworm@sha256:4628c0a657a88435942b7bdc416dbffa1eca7f541b6bb8248dafec190ef0963d"
 }

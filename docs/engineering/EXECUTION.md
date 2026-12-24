@@ -34,9 +34,8 @@ Run focused checks, planning validation when affected, `git diff --check`, and t
 Use [lane selection](BUILD.md#choose-the-verification-lane) before preparing application dependencies or runtime
 for planning-only work. Refresh generated views only when their source edits are authorized. Inspect final/staged
 diffs and source state. Report the actual lane, commands, exits, warnings, omissions and risks. For fresh
-application execution include suite counts and the Unit coverage denominator/driver; identify original receipts
-separately when reusing them.
-A timeout or inherited receipt is not a fresh pass. Keep secrets out of commands, logs and commits.
+application execution include suite counts and the Unit coverage denominator/driver. A timeout or evidence
+from an earlier run is not a fresh pass. Keep secrets out of commands, logs and commits.
 
 Put implementation and verification detail in `.runs/tasks/<TASK-ID>/runs/<run-id>/`; link the exact handoff in
 chat and delegated requests. Do not append new execution/acceptance narratives or create planning records merely

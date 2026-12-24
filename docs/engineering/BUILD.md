@@ -8,16 +8,16 @@ iteration; they do not replace it. A successful gate is not independent Review, 
 - For work limited to known planning records and generated Markdown views, run `./bin/build` before any
   application setup. With Agent OS API 1 `verification-selection`, the gate checks the complete comparison
   from the merge base with `origin/develop`, including staged, unstaged and untracked inputs. Keep the local
-  comparison ref current; the gate does not fetch. For a different delivery base, run `./bin/build --force`.
+  comparison ref current; the gate does not fetch. For a different delivery base, use `./bin/build --full`
+  to bypass automatic lane selection.
 - If the comparison proves only eligible planning paths changed, the gate runs the read-only planning
   validator and Git whitespace checks. It does not start Docker, install dependencies, prepare a database,
-  enroll ingress, touch the application build cache or run application checks. Planning instructions,
-  templates, executable tools and unknown paths are not eligible.
+  enroll ingress or run application checks. Planning instructions, templates, executable tools and unknown
+  paths are not eligible.
 - Mixed changes, missing or shallow history, unverified paths or a tooling pair without shared selection
   select the full lane. The older pair still runs the checks it supports; install/select a verified capable
-  Agent OS pair to recover automatic selection. Prepare the application once if it is needed and not already
-  ready. The local full lane may reuse a qualifying application receipt; `./bin/build --force` always runs
-  fresh application checks. Neither a planning-only pass nor reuse means the suites executed.
+  Agent OS pair to recover automatic selection. Prepare the application once if needed and not already ready.
+  Every full build runs the application checks, even when the inputs are unchanged.
 
 Hosted Build checks out the exact event head with full history. For a PR it compares the complete change from
 its merge base with the event's target commit; for a push it uses the previous tip only when it is the verified
@@ -28,7 +28,13 @@ verification skips the Docker smoke, application preparation, application checks
 
 ## Preparation and isolation
 
-For full application verification use repository-owned wrappers, not host PHP/Composer or a sibling vendor directory:
+For a TASK bound to `fight-project`, follow [managed TASK startup](LOCAL_TOOLING.md#managed-task-startup).
+From the assigned checkout, run `./bin/build` after the bound `up` reports readiness. The gate and focused
+wrappers use the same checkout through the supplier's `exec` and `output` commands. If the app command cannot
+verify the selection, stop; do not use standalone preparation. Planning-only work stays offline on either path.
+
+For standalone and hosted full application verification use repository-owned wrappers, not host PHP/Composer
+or a sibling vendor directory:
 
 ```sh
 if [ ! -e .env ]; then cp -n .env.example .env; fi
@@ -49,35 +55,28 @@ Both run `./bin/doctor`: actual container CLI/FPM PHP 8.5.14, session upload pro
 active Xdebug coverage mode, installed autoload, package versions and provenance against the lock, and real
 platform requirements. This is readiness evidence, not a Unit coverage verdict.
 
-On native Linux, export `APP_UID="$(id -u)" APP_GID="$(id -g)"` before preparation and retain them for every
-wrapper in that session. The FPM image creates its non-root `systemuser` with these numeric IDs so CLI and FPM
-can write the checkout's own `vendor/` and `var/` without changing host ownership or permissions. Both IDs must
-be positive and available in the base image. The defaults remain 1000:1000 for Docker Desktop file sharing;
-do not assume its macOS permission translation proves native Linux bind access. Hosted preparation selects
-and logs the runner's IDs and checkout ownership before building. Existing root/foreign-owned mutable files
-still require their owner's recovery; do not broadly chmod/chown a checkout or run Composer as root.
+Managed preparation uses the UID and GID supplied by `fight-project` for PHP and asset writers. No manual ID
+exports are needed; the PHP image uses those IDs for its non-root `systemuser`. For standalone preparation
+on native Linux, export `APP_UID="$(id -u)" APP_GID="$(id -g)"` and retain them for every wrapper in that
+session. Standalone IDs must be positive and available in the base image; the defaults remain `1000:1000`
+for Docker Desktop file sharing. Hosted preparation selects and logs the runner's IDs and checkout ownership
+before building. Do not assume macOS file sharing proves native Linux bind access. Existing root/foreign-owned
+mutable files need their owner's recovery; do not broadly chmod/chown a checkout or run Composer as root.
 
-For separate steps use the same commands. The PHP service is `api`; `./bin/exec` executes there without
-starting services. Use `./bin/runtime docker compose logs --follow` for logs. Follow
-[local tooling](LOCAL_TOOLING.md) for explicit main/worktree selection and guarded removal. Existing project
+The PHP service is `api`; `./bin/exec` executes there without starting services. For logs, use the bound
+`logs` action in a managed TASK. Only standalone or hosted work uses `./bin/runtime docker compose logs --follow`.
+Follow [local tooling](LOCAL_TOOLING.md) for checkout selection and guarded removal. Existing project
 containers must carry this checkout's ownership label and exact source mount; networks/volumes must have
 matching native ownership and no foreign consumers. Unknown legacy resources remain held for their owner.
 
-Inside a registered linked worktree use:
-
-```sh
-./bin/prepare --gate-only
-./bin/build
-./bin/down --worktree "$PWD"
-```
-
-Only the full developer stack publishes HTTPS on this checkout's loopback `HTTPS_PORT`. Inspect the mapping
+For an existing standalone linked worktree, follow these steps on its original compatible repository revision
+and installation. Only the full developer stack publishes HTTPS on this checkout's loopback `HTTPS_PORT`. Inspect the mapping
 with `./bin/runtime docker compose ps`. The wrapper chooses the checkout and config files. Do not broadly
 change permissions on a private/shared checkout.
 
-Each checkout binds only its own root at `/app`. Its `vendor/`, `var/cache/<tool>` (including Composer and PHPUnit)
-and `var/reports/` remain checkout-specific; wrappers reject symlinked mutable roots and mutable-tree symlinks
-escaping the checkout. Do not share these directories or run concurrent writers within one checkout.
+Each checkout binds only its own root at `/app`. In managed work, the supplier's `runtime_output` holds the Symfony
+`vendor/` and `var/` mounts under `symfony/`. Standalone and hosted operations keep the same container paths, backed
+by the checkout itself. Do not share dependencies, caches or reports between environments or run concurrent writers.
 Composer's explicit `COMPOSER_ROOT_VERSION=dev-develop` avoids root-version Git discovery: a linked worktree's
 host `.git` pointer need not resolve in the container. Git/planning commands stay on the host; never mount the
 common Git directory or add wildcard safe-directory trust to make them work inside the service. The image's
@@ -86,27 +85,39 @@ worker or browser-facing listener.
 
 ### Failure diagnosis
 
-- Missing/running-service errors: inspect the selected project with `./bin/runtime docker compose ps -a` and logs, then run
-  `./bin/prepare`. The gate, `./bin/exec` and `./bin/doctor` never silently start services.
-- Project/mount/network refusal: inspect exact registration/resource ownership and retain ambiguous resources for their owner. Choose an unused `HTTPS_PORT`; never stop another checkout to recover a port.
-- Pinned-base/pull/build failure: restore registry/network access and retry explicit preparation. Never remove the
-  digest or fall back to an older PHP image. FPM health failure: inspect `./bin/runtime docker compose logs api`.
+**Managed TASK:** use `status` and `logs` on the [original bound selection](LOCAL_TOOLING.md#managed-task-startup)
+for missing services, preparation failures, or unhealthy FPM. Fix the reported problem in that checkout only.
+If setup or an image rebuild is needed (including missing Xdebug coverage capability), repeat the bound `up`.
+After readiness, use `./bin/doctor` to check PHP and coverage capability before retrying the gate. If the
+selection or ownership is unclear, stop and reconcile it. Do not use `bin/runtime docker`, `bin/prepare` or
+`bin/up` as a recovery path.
+
+**Standalone or hosted:** for missing services, use `./bin/runtime docker compose ps -a` and logs, then run the
+appropriate `./bin/prepare` mode above. For unhealthy FPM, inspect `./bin/runtime docker compose logs api`.
+For missing coverage capability, rebuild through preparation with `XDEBUG_MODE=coverage`, then rerun
+`./bin/doctor`. Historical standalone work stays on its original compatible revision and installation.
+
+**Either path:** the gate, `./bin/exec` and `./bin/doctor` never start services.
+
+- Project/mount/network refusal: inspect exact registration and resource ownership. Leave ambiguous resources
+  for their owner. Choose an unused `HTTPS_PORT`; never stop another checkout to recover a port.
+- Pinned-base/pull/build failure: restore registry or network access and retry preparation through the owning
+  path above. Never remove the digest or fall back to an older PHP image.
 - HTTPS permission errors: inspect checkout directory/public-file permissions for Nginx workers. Recreate an owned
   disposable checkout with ordinary permissions rather than changing private/shared source permissions blindly.
 - Composer/install/platform failure: inspect the first failing package/extension or filesystem permission. Preserve
   `composer.lock`; do not use update, ignore-platform flags or sibling dependencies as recovery. Missing/mismatched
   installed dependencies require explicit preparation before retrying the gate.
-- Coverage capability failure: rebuild with `./bin/up`, ensure `XDEBUG_MODE=coverage`, then rerun `./bin/doctor`.
-  Diagnose Unit failures with the focused command above. Missing or malformed Unit evidence cannot pass.
+- Unit failure: diagnose with the focused Unit command above. Missing or malformed Unit evidence cannot pass.
 - A named `[build] FAIL` stops immediately with the command's nonzero status. Read the preceding tool output;
   later phases have not run. A retained report from an earlier/failed run is not a new successful verdict.
 
 ## Canonical phases
 
-`bin/build` runs offline, read-only planning once on the managed host CLI. The full lane uses the checkout-local
-lock and can reuse qualifying application evidence under [local tooling](LOCAL_TOOLING.md). `--force` invalidates
-it. On a miss the application gate invokes `scripts/build.php` through guarded `./bin/exec` in the prepared
-`api` service. PHP runs these named, fail-fast phases with streamed tool output:
+`bin/build` runs offline, read-only planning once on the managed host CLI. The full lane then runs
+`scripts/build.php` through guarded `./bin/exec` in the prepared `api` service. The application command
+inherits the caller's output streams and exit status is passed through. The named phases stop at the first
+failure:
 
 1. Prepared runtime and locked dependencies (the same capability inspection used by doctor).
 2. Strict, noninteractive Composer validation, then actual platform requirements.
@@ -157,9 +168,10 @@ Kernel. It does not supersede the existing Unit-only coverage or the behavioral 
 
 ## Coverage evidence
 
-The canonical Unit run explicitly writes `var/reports/coverage/unit/clover.xml`, removing that path immediately
-before the run so stale output cannot satisfy the check. `./bin/coverage` and the gate's coverage phase inspect
-that exact path. PHPUnit's shared configuration no longer writes a report for arbitrary suite selections; a
+The canonical Unit run explicitly writes `var/reports/coverage/unit/clover.xml` in the PHP service, removing that
+path first so stale output cannot satisfy the check. `./bin/coverage` and the gate's coverage phase inspect that
+exact path. On the host it is under `<runtime_output>/symfony/` for managed work and under the checkout for
+standalone and hosted work. Copy required managed evidence out before retirement. PHPUnit's shared configuration no longer writes a report for arbitrary suite selections; a
 focused Unit run must request the path explicitly as above. Do not write combined-suite coverage to the Unit path.
 
 Xdebug supplies coverage; PHPUnit retains `requireCoverageMetadata`, `includeUncoveredFiles`, and production
@@ -179,7 +191,8 @@ screen -dmS <task>-build /bin/zsh -lc './bin/build > /private/tmp/<task>-build.l
 These are placeholders: substitute a unique owned run before execution. Confirm no previous exit file can be
 mistaken for this run. Inspect progress/logs and require the exit file to contain `0`; a foreground timeout, empty
 log or live process is not a build result. Retain owned logs/exits under `.runs/tasks/<TASK-ID>/runs/<run-id>/`.
-Do not stop unrelated sessions or treat interrupted builds as success. Avoid concurrent gates/cache/report users.
+Do not stop unrelated sessions or treat interrupted builds as success. Do not run concurrent gates in the same
+runtime: they write to the same tool caches and Unit report path.
 
 Before commit/PR, refresh authorized planning views with `./bin/planning-check --write`, run the read-only checker,
 `git diff --check`, and the selected gate on the final tree. Inspect owned diffs, actual checks, warnings, omissions
