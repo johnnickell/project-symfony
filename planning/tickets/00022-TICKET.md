@@ -2,7 +2,7 @@
 id: TICKET-00022
 epic: EPIC-00005
 title: Make Symfony HTTP contracts explicit without changing the wire
-status: ready-for-agent
+status: wontfix
 approved: yes
 blocked_by:
 ---
@@ -21,7 +21,7 @@ Follow up on [TASK-00029](../tasks/00029-TASK.md) under [EPIC-00005](../epics/00
 
 ## Scope and exclusions
 
-Align owned HTTP Actions, Responders, input handling, routes and local Symfony compiler passes. Keep the existing private OpenAPI 3.1 contract and public form allowlist. No new endpoint, frontend generator or React navigation change, package upgrade, persistence or schema change, release or deployment. [TASK-00025](../tasks/00025-TASK.md) remains the owner of in-document navigation.
+Align owned HTTP Actions, Responders, input handling, routes and local Symfony compiler passes. Keep the existing private OpenAPI 3.1 contract and public form allowlist. No new endpoint, frontend generator or React navigation change, package upgrade, persistence or schema change, release or deployment. [TASK-00025](https://github.com/johnnickell/project-symfony/blob/fe3f490b8bbd93d336946ed1bc56bd481838544d/planning/tasks/00025-TASK.md) remains the owner of in-document navigation.
 
 ## Acceptance criteria
 
@@ -38,9 +38,9 @@ Align owned HTTP Actions, Responders, input handling, routes and local Symfony c
 <!-- planning:children -->
 | Order | Record | Parent | Status | Blockers / gates | PR |
 | --- | --- | --- | --- | --- | --- |
-| 11 | [TASK-00030 — Complete the Symfony HTTP adapter conventions](../tasks/00030-TASK.md) | [TICKET-00022 — Make Symfony HTTP contracts explicit without changing the wire](00022-TICKET.md) | ready-for-agent | —; execution authorization missing | — |
+| — | None | — | — | — | — |
 <!-- /planning:children -->
 
 ## Progress and closeout
 
-[TASK-00030](../tasks/00030-TASK.md) records the requested top-priority revision. No execution authorization is recorded here.
+[TASK-00030](https://github.com/johnnickell/project-symfony/blob/fe3f490b8bbd93d336946ed1bc56bd481838544d/planning/tasks/00030-TASK.md) records the requested top-priority revision. No execution authorization is recorded here.

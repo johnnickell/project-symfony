@@ -79,7 +79,7 @@ configuration. Composer runs without waiting for FPM or MySQL. Migrations wait f
 MySQL, then check the Console origin before changing the schema. FPM and the optional account worker wait
 for migrations. Assets wait for Composer, and the edge waits for healthy FPM and built assets. The readiness
 hook checks the HTTPS response and asset bytes at that exact loopback origin before recording it.
-`status` and `logs` do not run either hook or enroll a route. [TASK-00042](../../planning/tasks/00042-TASK.md)
+`status` and `logs` do not run either hook or enroll a route. [TASK-00042](https://github.com/johnnickell/project-symfony/blob/fe3f490b8bbd93d336946ed1bc56bd481838544d/planning/tasks/00042-TASK.md)
 owns shared ingress adoption.
 
 Supply the approved React archive before startup. Use the existing checkout cache input, or set
