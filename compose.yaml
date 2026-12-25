@@ -2,10 +2,10 @@ x-php: &php
   working_dir: /app
   environment: &local-account-database
     ACCOUNT_DATABASE_HOST: database
-    ACCOUNT_DATABASE_PORT: "3306"
+    ACCOUNT_DATABASE_PORT: "5432"
     ACCOUNT_DATABASE_NAME: symfony_account
     ACCOUNT_DATABASE_USER: symfony_app
-    ACCOUNT_DATABASE_PASSWORD_FILE: /app/var/account/mysql-app
+    ACCOUNT_DATABASE_PASSWORD_FILE: /app/var/account/postgres-app
   volumes:
     - ./:/app
     - ./etc/docker/fpm/local.ini:/usr/local/etc/php/conf.d/local.ini:ro
@@ -73,23 +73,32 @@ services:
         condition: service_healthy
 
   database:
-    image: mysql:8.4.13@sha256:dda33f32f0a2dce4cdbf3ffc3ea4db2a99d8f3fa4f22ad41986995f5b9fa46e5
+    image: postgres:17.12-bookworm@sha256:40865bc877a289da75963d97d72b59633f639fc5af7a4e856bfa3714cae5b536
     restart: unless-stopped
-    command: ["--transaction-isolation=READ-COMMITTED", "--default-time-zone=+00:00"]
+    entrypoint:
+      - sh
+      - -ec
+      - |
+        if [ ! -s "$$PGDATA/PG_VERSION" ]; then
+          # Read the host-owned, private file before the native entrypoint switches users.
+          ACCOUNT_PASSWORD=$$(cat /run/secrets/account_database_password)
+          export ACCOUNT_PASSWORD
+        fi
+        exec docker-entrypoint.sh "$$@"
+      - postgres-entrypoint
+    command: ["postgres", "-c", "cluster_name=${COMPOSE_PROJECT_NAME}", "-c", "timezone=UTC"]
     environment:
-      MYSQL_ROOT_PASSWORD_FILE: /run/secrets/account_root_password
-      MYSQL_ROOT_HOST: localhost
-      MYSQL_DATABASE: symfony_account
-      MYSQL_USER: symfony_app
-      MYSQL_PASSWORD_FILE: /run/secrets/account_database_password
+      POSTGRES_PASSWORD_FILE: /run/secrets/account_root_password
+      POSTGRES_INITDB_ARGS: "--locale=C --encoding=UTF8"
     secrets:
       - account_root_password
       - account_database_password
     healthcheck:
       <<: *health
-      test: ["CMD-SHELL", "MYSQL_PWD=$$(cat /run/secrets/account_database_password) mysql --protocol=TCP --host=127.0.0.1 --user=symfony_app --database=symfony_account --batch --skip-column-names --execute='SELECT 1'"]
+      test: ["CMD-SHELL", "PGPASSWORD=$$(cat /run/secrets/account_database_password) psql -h 127.0.0.1 -U symfony_app -d symfony_account -Atc 'SELECT 1' | grep -qx 1"]
     volumes:
-      - account-database:/var/lib/mysql
+      - account-postgres:/var/lib/postgresql/data
+      - ./etc/docker/postgres/account.sh:/docker-entrypoint-initdb.d/account.sh:ro
     networks:
       - account-network
 
@@ -173,9 +182,9 @@ services:
 
 secrets:
   account_root_password:
-    file: ./var/account/admin/mysql-root
+    file: ./var/account/admin/postgres-admin
   account_database_password:
-    file: ./var/account/mysql-app
+    file: ./var/account/postgres-app
   redis_password:
     file: ./var/local-runtime/redis.key
   hub_publisher:
@@ -184,7 +193,7 @@ secrets:
     file: ./var/local-runtime/hub-subscriber.key
 
 volumes:
-  account-database:
+  account-postgres:
   redis-data:
   hub-data:
   mail-data:

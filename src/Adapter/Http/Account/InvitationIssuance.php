@@ -243,7 +243,7 @@ final readonly class InvitationIssuance
         ], JSON_THROW_ON_ERROR);
 
         return $this->connection->fetchOne(
-            'SELECT 1 FROM account_audit WHERE JSON_CONTAINS(evidence, CAST(? AS JSON)) LIMIT 1',
+            'SELECT 1 FROM account_audit WHERE evidence @> CAST(? AS JSONB) LIMIT 1',
             [$expected]
         ) !== false;
     }

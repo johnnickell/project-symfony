@@ -58,7 +58,7 @@ final readonly class DoctrineUserRepository extends BaseRepository implements Us
     public static function roleIsAssigned(Connection $connection, RoleId $roleId): bool
     {
         return $connection->fetchOne(
-            'SELECT 1 FROM account_user WHERE JSON_CONTAINS(role_ids, JSON_QUOTE(?)) LIMIT 1',
+            'SELECT 1 FROM account_user WHERE jsonb_exists(role_ids, ?) LIMIT 1',
             [$roleId->toString()]
         ) !== false;
     }

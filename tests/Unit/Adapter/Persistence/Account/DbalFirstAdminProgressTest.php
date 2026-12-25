@@ -51,7 +51,7 @@ final class DbalFirstAdminProgressTest extends TestCase
         $connection->expects($this->once())->method('insert')->with('account_first_admin', self::anything())
             ->willReturnCallback(static function (string $table, array $row) use ($progress, $order): int {
                 $order->append('persist');
-                $progress->persisted = $row + ['completed' => 0];
+                $progress->persisted = $row + ['completed' => false];
 
                 return 1;
             });
@@ -89,7 +89,7 @@ final class DbalFirstAdminProgressTest extends TestCase
      * Verifies exact invitation generation and role assignment before recording completion
      */
     #[DataProvider('completionOutcomes')]
-    public function testCompletesOnlyAuditedAssignment(int $completed, bool $audited): void
+    public function testCompletesOnlyAuditedAssignment(bool $completed, bool $audited): void
     {
         $at = new DateTimeImmutable();
         $reservation = new FirstAdminReservation(
@@ -143,10 +143,10 @@ final class DbalFirstAdminProgressTest extends TestCase
 
             return $audited ? 1 : false;
         });
-        $connection->expects($this->exactly((int) ($completed === 0 && $audited)))->method('update');
+        $connection->expects($this->exactly((int) (!$completed && $audited)))->method('update');
         $subject = new DbalFirstAdminProgress($connection, $users);
         self::assertTrue($subject->invited($reservation, $grant));
-        if ($completed === 0 && !$audited) {
+        if (!$completed && !$audited) {
             $this->expectExceptionMessage('First administrator assignment is not confirmed.');
         }
 
@@ -156,12 +156,12 @@ final class DbalFirstAdminProgressTest extends TestCase
     /**
      * Supplies completed, audited and unproven assignment cases
      *
-     * @return iterable<string, array{int, bool}>
+     * @return iterable<string, array{bool, bool}>
      */
     public static function completionOutcomes(): iterable
     {
-        yield 'already complete' => [1, false];
-        yield 'confirmed' => [0, true];
-        yield 'missing audit' => [0, false];
+        yield 'already complete' => [true, false];
+        yield 'confirmed' => [false, true];
+        yield 'missing audit' => [false, false];
     }
 }

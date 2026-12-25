@@ -144,7 +144,7 @@ final readonly class DoctrineRefreshSessionRepository extends BaseRepository imp
         $history = StoredRefreshSession::history($row['used_digests']);
         if (!$replacement->isRevoked()) {
             try {
-                $this->indexDigest($replacement);
+                $this->connection->transactional(fn () => $this->indexDigest($replacement));
             } catch (UniqueConstraintViolationException) {
                 return false;
             }

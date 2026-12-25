@@ -119,7 +119,7 @@ final readonly class DoctrineRoleRepository extends BaseRepository implements Ro
     public function getContainingPermission(PermissionId $id): array
     {
         return array_map(self::hydrate(...), $this->connection->fetchAllAssociative(
-            'SELECT * FROM account_role WHERE JSON_CONTAINS(permission_ids, JSON_QUOTE(?)) ORDER BY id',
+            'SELECT * FROM account_role WHERE jsonb_exists(permission_ids, ?) ORDER BY id',
             [$id->toString()]
         ));
     }
@@ -187,8 +187,10 @@ final readonly class DoctrineRoleRepository extends BaseRepository implements Ro
                 r.revision = :revision, r.permissionIds = :permission_ids WHERE r.id = :id
             DQL;
         try {
-            $this->manager->createQuery($dql)
-                ->setParameters(array_intersect_key($after, $mutable + ['id' => true]))->execute();
+            $this->connection->transactional(function () use ($dql, $after, $mutable): void {
+                $this->manager->createQuery($dql)
+                    ->setParameters(array_intersect_key($after, $mutable + ['id' => true]))->execute();
+            });
         } catch (UniqueConstraintViolationException) {
             return false;
         }

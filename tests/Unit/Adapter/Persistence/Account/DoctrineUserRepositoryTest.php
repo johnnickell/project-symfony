@@ -494,7 +494,7 @@ final class DoctrineUserRepositoryTest extends TestCase
             StoredUser::state($assigned)
         ));
         $connection->expects($this->once())->method('fetchOne')->with(
-            $this->stringContains('JSON_CONTAINS'),
+            $this->stringContains('jsonb_exists'),
             [self::ROLE]
         )->willReturn(1);
         $connection->expects($this->once())->method('executeStatement')->with(

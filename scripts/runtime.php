@@ -213,6 +213,9 @@ function runRuntime(array $arguments): int
             'Existing database uses project '.$former.'; reconcile both stacks before changing names. Inspect from main: '
             .'COMPOSE_PROJECT_NAME='.$former.' ./bin/runtime inspect; COMPOSE_PROJECT_NAME='.Checkout::MAIN_PROJECT.' ./bin/runtime inspect');
     }
+    if ($fullStartup || $composeStartup) {
+        $docker->requireVolumesAbsent([$checkout->project.'_account-database']);
+    }
     if ($fullStartup) {
         if ($checkout->isolated()) {
             $legacy = Checkout::fightProject($checkout->main, $checkout->path);
@@ -244,7 +247,7 @@ function runRuntime(array $arguments): int
                 'Legacy support network remains; use ordinary ./bin/down for this checkout before starting the two-network stack');
         }
         $startup->start($model['services']['server'], $containers,
-            in_array($checkout->project.'_account-database', $docker->ids('volumes'), true), $docker, $ingress, $gateway);
+            in_array($checkout->project.'_account-postgres', $docker->ids('volumes'), true), $docker, $ingress, $gateway);
     }
     if (isset($options['logs'])) {
         Native::execute([...$command, 'logs', '--follow'], $checkout->path, $env);

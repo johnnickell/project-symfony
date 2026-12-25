@@ -150,8 +150,10 @@ final readonly class DoctrinePermissionRepository extends BaseRepository impleme
             UPDATE $record p SET p.name = :name, p.tier = :tier, p.updatedAt = :updated_at WHERE p.id = :id
             DQL;
         try {
-            $this->manager->createQuery($dql)
-                ->setParameters(array_intersect_key($after, $mutable + ['id' => true]))->execute();
+            $this->connection->transactional(function () use ($dql, $after, $mutable): void {
+                $this->manager->createQuery($dql)
+                    ->setParameters(array_intersect_key($after, $mutable + ['id' => true]))->execute();
+            });
         } catch (UniqueConstraintViolationException) {
             return false;
         }
@@ -218,7 +220,7 @@ final readonly class DoctrinePermissionRepository extends BaseRepository impleme
      */
     private function hasRoleReference(PermissionId $id, bool $ordinaryOnly = false): bool
     {
-        $sql = 'SELECT 1 FROM account_role WHERE JSON_CONTAINS(permission_ids, JSON_QUOTE(?))';
+        $sql = 'SELECT 1 FROM account_role WHERE jsonb_exists(permission_ids, ?)';
         $params = [$id->toString()];
         if ($ordinaryOnly) {
             $sql .= ' AND NOT (managed = 1 AND name = ?)';

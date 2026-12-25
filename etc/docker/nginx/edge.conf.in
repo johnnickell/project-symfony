@@ -73,10 +73,10 @@ server {
         fastcgi_param APP_ORIGIN @ORIGIN@;
         # The local edge uses only the checkout-owned Compose database.
         fastcgi_param ACCOUNT_DATABASE_HOST database;
-        fastcgi_param ACCOUNT_DATABASE_PORT 3306;
+        fastcgi_param ACCOUNT_DATABASE_PORT 5432;
         fastcgi_param ACCOUNT_DATABASE_NAME symfony_account;
         fastcgi_param ACCOUNT_DATABASE_USER symfony_app;
-        fastcgi_param ACCOUNT_DATABASE_PASSWORD_FILE /app/var/account/mysql-app;
+        fastcgi_param ACCOUNT_DATABASE_PASSWORD_FILE /app/var/account/postgres-app;
         fastcgi_pass api:9000;
     }
 }

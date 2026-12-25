@@ -28,7 +28,7 @@ final class DbalCatalog
         // The reference reads use the latest committed rows without locking Users or taking a stale snapshot.
         $sql = <<<'SQL'
             SELECT id FROM account_catalog_fence
-            WHERE id = 1 AND @@transaction_isolation = 'READ-COMMITTED' FOR UPDATE
+            WHERE id = 1 AND current_setting('transaction_isolation') = 'read committed' FOR UPDATE
             SQL;
         if ($connection->fetchOne($sql) === false) {
             throw new LogicException('The account catalog requires its fence row and READ COMMITTED isolation.');

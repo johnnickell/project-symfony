@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Adapter\Persistence\Account;
 
-use App\Adapter\Persistence\Account\CanonicalEmail;
 use App\Adapter\Persistence\Account\GrantGeneration;
 use App\Adapter\Persistence\Account\GrantMapping;
 use App\Adapter\Persistence\Account\StoredActivationGrant;
@@ -43,7 +42,6 @@ use ValueError;
  */
 #[CoversClass(DoctrineActivationGrantRepository::class)]
 #[CoversClass(StoredActivationGrant::class)]
-#[CoversClass(CanonicalEmail::class)]
 #[CoversClass(GrantGeneration::class)]
 #[CoversClass(GrantMapping::class)]
 #[CoversClass(GrantValueType::class)]
@@ -182,6 +180,7 @@ final class DoctrineActivationGrantRepositoryTest extends TestCase
         $connection = $this->createMock(Connection::class);
         $connection->method('isTransactionActive')->willReturn(true);
         $queries = [];
+        $connection->method('transactional')->willReturnCallback(static fn(callable $write): mixed => $write());
         $connection->expects($this->exactly(2))->method('executeQuery')->willReturnCallback(
             function (string $sql, array $parameters) use ($user, &$queries): Result {
                 self::assertSame([$user->getId()->toString()], $parameters);
@@ -224,6 +223,7 @@ final class DoctrineActivationGrantRepositoryTest extends TestCase
         self::assertFalse($repository->addSuccessor($new));
 
         $terminal = $this->writer($user, $grant->revoke(self::at()));
+        $terminal->method('transactional')->willReturnCallback(static fn(callable $write): mixed => $write());
         $terminal->expects($this->exactly(2))->method('insert')->willReturnOnConsecutiveCalls(
             $this->throwException($this->createStub(UniqueConstraintViolationException::class)),
             1

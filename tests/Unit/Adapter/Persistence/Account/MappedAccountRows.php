@@ -4,14 +4,13 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Adapter\Persistence\Account;
 
-use App\Adapter\Persistence\Account\CanonicalEmail;
 use App\Adapter\Persistence\Account\GrantGeneration;
 use App\Adapter\Persistence\Account\GrantMapping;
 use App\Adapter\Persistence\Repository\Account\DoctrineRefreshSessionRepository;
 use App\Adapter\Persistence\Repository\Account\DoctrineUserRepository;
 use Closure;
 use Doctrine\DBAL\Connection;
-use Doctrine\DBAL\Platforms\MySQLPlatform;
+use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
 use Doctrine\DBAL\Result;
 use Doctrine\ORM\EntityManager;
 use Doctrine\ORM\Mapping\Driver\SimplifiedXmlDriver;
@@ -53,7 +52,7 @@ trait MappedAccountRows
      */
     private function mappedManager(Connection&Stub $connection, bool $grants = false): EntityManager
     {
-        $connection->method('getDatabasePlatform')->willReturn(new MySQLPlatform());
+        $connection->method('getDatabasePlatform')->willReturn(new PostgreSQLPlatform());
         $config = ORMSetup::createConfiguration(true);
         $driver = new MappingDriverChain();
         $driver->addDriver(new SimplifiedXmlDriver([
@@ -65,7 +64,6 @@ trait MappedAccountRows
 
         $config->setMetadataDriverImpl($driver);
         $config->enableNativeLazyObjects(true);
-        $config->addCustomStringFunction('CANONICAL_EMAIL', CanonicalEmail::class);
         $config->addCustomNumericFunction('GRANT_GENERATION', GrantGeneration::class);
 
         return new EntityManager($connection, $config);

@@ -22,7 +22,7 @@ use LogicException;
 /**
  * Class DoctrineGrantRepository
  *
- * Shares only the MySQL grant-generation and delivery persistence used by both grant repositories.
+ * Shares only the account grant-generation and delivery persistence used by both grant repositories.
  *
  * @template T of ActivationGrant|PasswordResetGrant
  * @phpstan-type WorkRow array{
@@ -98,7 +98,7 @@ abstract readonly class DoctrineGrantRepository extends BaseRepository
     {
         $query = $this->recoverable()
             ->innerJoin(UserRecord::class, 'u', 'ON', 'u.id = r.userId')
-            ->andWhere('r.expiresAt > :at AND CANONICAL_EMAIL(u.email) = d.email')
+            ->andWhere('r.expiresAt > :at AND LOWER(u.email) = d.email')
             ->andWhere($eligibility)
             ->andWhere("((d.status = 'claimed' AND d.leaseUntil <= :at)
                 OR (d.status <> 'claimed' AND d.dueAt <= :at))");
@@ -158,7 +158,7 @@ abstract readonly class DoctrineGrantRepository extends BaseRepository
     protected function appendGeneration(array $state): bool
     {
         try {
-            $this->insert($state);
+            $this->connection()->transactional(fn () => $this->insert($state));
         } catch (UniqueConstraintViolationException) {
             return false;
         }
@@ -216,7 +216,7 @@ abstract readonly class DoctrineGrantRepository extends BaseRepository
     }
 
     /**
-     * Clears delivery material before terminalizing authority, as required by the MySQL check constraint
+     * Clears delivery material before terminalizing authority, as required by the database check constraint
      *
      * @param array<string, int|string|null> $state
      */

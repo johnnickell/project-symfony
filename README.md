@@ -84,7 +84,7 @@ follow the Web Debug Toolbar link to the profiler. It keeps only timing and memo
 not request or response details, logs, SQL, commands, API traffic or other workspace routes. Outside that
 private loopback mode, web debug is off; even `dev` or `test` dotenv selection does not load the profiler or
 fixture routes. Flex records official recipe versions in `symfony.lock`; the starter
-keeps its existing PHP configuration, wrappers, API boundary and private MySQL/Mailpit rather than using
+keeps its existing PHP configuration, wrappers, API boundary and private PostgreSQL/Mailpit rather than using
 recipe-generated bootstrap, Compose database or mail settings.
 
 ### PHP security rebuild
@@ -187,7 +187,7 @@ policies. A separate host-owned table can enable `search` on its `TablePolicy` a
 ### Private local services
 
 Only the unenrolled Nginx edge publishes a host port, bound to loopback. Nginx, PHP, assets, Mercure and optional Mailpit share the checkout's
-app network. PHP also joins the internal account network with MySQL and Redis; Nginx never joins it. Redis is
+app network. PHP also joins the internal account network with PostgreSQL and Redis; Nginx never joins it. Redis is
 opt-in, and account publication is disabled. Startup applies existing account migrations but does not create a user or send mail.
 See [local account setup](docs/engineering/LOCAL_ACCOUNT.md) for explicit migration, administration and mail capture.
 

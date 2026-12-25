@@ -182,11 +182,13 @@ final readonly class ApplicationStartup
         $this->privateFile($owner);
         Native::require(trim(Native::read($owner)) === $this->project,
             'Local keys already belong to another project; restore the original project name');
-        $rootKey = $account.'/admin/mysql-root';
-        $appKey = $account.'/mysql-app';
+        $rootKey = $account.'/admin/postgres-admin';
+        $appKey = $account.'/postgres-app';
+        Native::require(!Native::exists($account.'/admin/mysql-root') && !Native::exists($account.'/mysql-app'),
+            'Legacy MySQL credentials remain; use a fresh checkout and retain its original state');
         $present = (int) Native::exists($rootKey) + (int) Native::exists($appKey);
         Native::require($present === 2 || ($present === 0 && !$hasDatabase),
-            'Missing MySQL key pair; reconcile the original credentials before startup');
+            'Missing PostgreSQL key pair; reconcile the original credentials before startup');
         foreach ([$rootKey, $appKey, ...array_map(static fn (string $name): string => $account.'/'.$name.'.key', ['csrf', 'auth', 'access', 'delivery']),
             ...array_map(static fn (string $name): string => $state.'/'.$name.'.key', ['redis', 'hub-publisher', 'hub-subscriber'])] as $key) {
             if (!Native::exists($key)) {

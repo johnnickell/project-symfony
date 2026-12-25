@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Adapter\Persistence\Account;
 
-use App\Adapter\Persistence\Account\CanonicalEmail;
 use App\Adapter\Persistence\Account\GrantGeneration;
 use App\Adapter\Persistence\Account\GrantMapping;
 use App\Adapter\Persistence\Account\StoredPasswordResetGrant;
@@ -49,7 +48,6 @@ use PHPUnit\Framework\TestCase;
 #[UsesClass(BaseRepository::class)]
 #[UsesClass(DoctrineUserRepository::class)]
 #[UsesClass(StoredUser::class)]
-#[UsesClass(CanonicalEmail::class)]
 #[UsesClass(GrantGeneration::class)]
 #[UsesClass(GrantValueType::class)]
 final class DoctrinePasswordResetGrantRepositoryTest extends TestCase
@@ -200,6 +198,7 @@ final class DoctrinePasswordResetGrantRepositoryTest extends TestCase
         $connection = $this->createMock(Connection::class);
         $connection->method('isTransactionActive')->willReturn(true);
         $reads = [];
+        $connection->method('transactional')->willReturnCallback(static fn(callable $write): mixed => $write());
         $connection->expects($this->exactly(2))->method('executeQuery')->willReturnCallback(
             function (string $sql, array $parameters) use (&$reads, $user): Result {
                 self::assertSame([$user->getId()->toString()], $parameters);
@@ -237,6 +236,7 @@ final class DoctrinePasswordResetGrantRepositoryTest extends TestCase
         $stale = GrantFixture::alter($grant, ['authority' => $authority]);
         $connection = $this->createMock(Connection::class);
         $connection->method('isTransactionActive')->willReturn(true);
+        $connection->method('transactional')->willReturnCallback(static fn(callable $write): mixed => $write());
         $connection->expects($this->exactly(5))->method('executeQuery')->willReturnCallback($this->projectionSequence(
             StoredUser::state($user),
             StoredUser::state($user),
@@ -272,6 +272,7 @@ final class DoctrinePasswordResetGrantRepositoryTest extends TestCase
             StoredUser::state($user),
             StoredPasswordResetGrant::state($current)
         ));
+        $connection->method('transactional')->willReturnCallback(static fn(callable $write): mixed => $write());
         $connection->expects($this->once())->method('insert')->willReturn(1);
         $connection->expects($this->never())->method('executeStatement');
         $repository = $this->repository($connection);

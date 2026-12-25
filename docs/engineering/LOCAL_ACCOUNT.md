@@ -16,6 +16,11 @@ silently replace installed grants or references. The procedures below still desc
 
 ## Prepare the account services
 
+Use a fresh PostgreSQL installation. Its Compose volume is `<project>_account-postgres`. MySQL volumes
+(`<project>_account-database`), credentials and databases stay with the original checkout and revision.
+If startup finds those resources for this selection, use a fresh checkout. Keep the old installation and
+its unfinished bootstrap state intact. There is no import, in-place upgrade or reset procedure.
+
 **Managed TASK:** follow [managed TASK startup](LOCAL_TOOLING.md#managed-task-startup) from the assigned
 checkout. Supply the verified UI archive and set a free `HTTPS_PORT` in that checkout's `.env` if needed.
 Use the original bound `up`. After it reports `services_ready`, get the
@@ -64,7 +69,7 @@ Checkout app network:       Nginx -- FastCGI --> PHP-FPM
                             PHP   -- SMTP -----> Mailpit
                             Assets job writes public/dist for Nginx
 
-Internal account network:   PHP-FPM and PHP CLI --> MySQL, optional Redis
+Internal account network:   PHP-FPM and PHP CLI --> PostgreSQL, optional Redis
                             Nginx is not connected
 ```
 
@@ -93,13 +98,12 @@ application directory is `var/` in the selected checkout.
 
 Keep `account/` and `local-runtime/` under that directory private. The first-admin input is
 `account/first-admin`, and the loopback TLS leaf is `local-runtime/tls/leaf.pem`.
-MySQL and the named Doctrine connection use `database`,
-`symfony_account`, and `symfony_app`, with the same `account/mysql-app` password file. Local Compose
-and its TLS edge pin those settings to the selected runtime; external database settings are for direct runtimes.
-The root key `account/admin/mysql-root` is for MySQL initialization only. If a key is missing for an existing
-database, restore its original key pair rather
-than generating replacements. Do not share keys, copy them into dotenv files, mount them in the asset builder,
-or print them in logs. Preserve the corresponding private files when backing up local state.
+PostgreSQL and the named Doctrine connections use `database` on port `5432`, the
+`symfony_account` database and the `symfony_app` role. Compose and its edge pin them to this checkout.
+PHP reads the role password from `account/postgres-app`. The PostgreSQL service reads
+`account/admin/postgres-admin` for its separate administrator. If a password file is missing for an
+existing PostgreSQL volume, restore the original files. Keep keys out of dotenv, asset builds and logs,
+and preserve the corresponding private files when backing up local state.
 
 ## Configure direct HTTPS
 
@@ -112,7 +116,7 @@ rejecting the request for that reason alone. The web entrypoint pins debug off u
 loopback edge enables diagnostics. Do not set the edge's `LOCAL_PRIVATE_DIAGNOSTICS` parameter on a separate
 runtime.
 
-Supply a migrated MySQL account database. Set `ACCOUNT_DATABASE_HOST`, `ACCOUNT_DATABASE_PORT`,
+Supply a dedicated PostgreSQL database, provisioned on an empty schema. Set `ACCOUNT_DATABASE_HOST`, `ACCOUNT_DATABASE_PORT`,
 `ACCOUNT_DATABASE_NAME`, `ACCOUNT_DATABASE_USER` and `ACCOUNT_DATABASE_PASSWORD_FILE` to match that runtime.
 The account store and rate admission use separate connections to the same database. Point
 `ACCOUNT_CSRF_KEY_FILE`, `ACCOUNT_AUTH_KEY_FILE` and `ACCOUNT_SIGNING_KEY_FILE` at private runtime files;
@@ -126,53 +130,35 @@ this does not configure external credential delivery.
 
 ## Verify the database and apply pending migrations
 
-Managed startup already applies pending migrations. If a migration fails, follow the
-[interruption guidance](#inspect-an-interrupted-migration-before-retrying) before repeating `up`.
-
-The standalone sequence below verifies the database name and server UUID through both Doctrine and the
-selected `database` service, then runs migrations without restarting. Stop on any mismatch or command failure.
+Managed and standalone startup verify that native Console points to the selected PostgreSQL
+database, public schema and Compose cluster name before applying migrations. Check the result
+from the same assigned checkout:
 
 ```sh
-./bin/runtime inspect
-./bin/runtime docker compose exec -T database sh -ec '
-  MYSQL_PWD=$(cat "$MYSQL_PASSWORD_FILE") mysql --protocol=TCP --host=127.0.0.1 \
-    --user="$MYSQL_USER" --database="$MYSQL_DATABASE" --batch \
-    --execute="SELECT DATABASE(), @@server_uuid"
-'
-./bin/console --env=local dbal:run-sql --connection=account 'SELECT DATABASE(), @@server_uuid'
+./bin/console --env=local dbal:run-sql --connection=account "SELECT current_database(), current_schema(), current_setting('cluster_name'), current_setting('server_version'), current_setting('transaction_isolation')"
 ./bin/console --env=local doctrine:migrations:status
 ./bin/console --env=local doctrine:migrations:list
-./bin/console --env=local doctrine:migrations:migrate --no-interaction
-./bin/console --env=local doctrine:migrations:status
+./bin/console --env=local dbal:run-sql --connection=account --force-fetch "SELECT tablename FROM pg_catalog.pg_tables WHERE schemaname = current_schema() ORDER BY tablename"
 ```
 
-The last status should report `New` and `Executed Unavailable` both zero. The files in
-[`database/migrations/`](../../database/migrations/) preserve their `App\Migrations` classes and history.
-No migration runs on HTTP boot. [ORM XML mappings](../../database/schema/) and [explicit seeds](../../database/seeds/)
-have separate locations; neither is a reason to recreate the database.
+The database is `symfony_account`, the schema is `public` and the cluster name is the selected Compose
+project. The migration list contains the PostgreSQL baseline, with `New` and `Executed Unavailable` both
+zero after startup. An HTTP login with a synthetic fixture created through the same account store confirms
+the app and Console agree. Compare the resulting account session and admission records through Console.
+
+For direct HTTPS, confirm the database and schema with the database maintainer before running
+`./bin/console --env=local doctrine:migrations:migrate --no-interaction`. Use the actual application
+environment in place of `local` where applicable. An existing MySQL store or a PostgreSQL schema belonging
+to another runtime is ineligible. Only [PostgreSQL migrations](../../database/postgresql/) are loaded.
+The [historical MySQL migration files](../../database/migrations/) preserve the old migration history.
 
 ### Inspect an interrupted migration before retrying
 
-Do not start another migration attempt. For a managed TASK, check bound `logs` and `status` on the
-[original selection](LOCAL_TOOLING.md#managed-task-startup) first. Use `./bin/console` only if `api` is
-already running on that selection: on first startup, `api` waits for the migration to succeed.
-If `api` is unavailable, keep the selected runtime and database as they are and ask the database maintainer
-to review the failure. Do not start a standalone runtime or run the migration through another executor.
-
-If Console is available, use the selected environment (`local` in the examples) to check the database
-name and server UUID with `dbal:run-sql`, and inspect the recorded versions with `doctrine:migrations:status`
-and `doctrine:migrations:list`. The direct database-service check above remains standalone only. Compare
-migration history with the affected file's statements and inspect the schema with read-only commands such as:
-
-```sh
-./bin/console --env=local dbal:run-sql --connection=account --force-fetch 'SHOW TABLES'
-./bin/console --env=local dbal:run-sql --connection=account --force-fetch 'SHOW CREATE TABLE account_audit'
-```
-
-MySQL can commit schema changes before Doctrine records a version. If history and schema disagree or the
-outcome is unclear, preserve both and ask the database maintainer for a reviewed repair or restore plan.
-Do not drop tables, edit history or rerun blindly. Resume managed startup with the original bound `up` only
-once it is clear that retrying is safe.
+For a managed TASK, check bound `logs` and `status` on the
+[original selection](LOCAL_TOOLING.md#managed-task-startup). FPM waits for the migration on first startup.
+If it is unavailable, keep the selected runtime and ask the database maintainer to review the failure.
+If FPM is available, use the read-only schema and history commands above. Preserve the database and
+recorded versions if the result is unclear. Resume with the original bound `up` after resolving the failure.
 
 ## Check readiness before using any credentials
 
@@ -221,7 +207,7 @@ The optional Mailpit and scheduler commands below are for standalone work only. 
 `bin/runtime docker` commands in a managed TASK. Start private Mailpit explicitly for local credential capture.
 Start the optional worker from the same checkout after verifying readiness above. Normal `prepare` and `up`
 start neither. The worker uses checkout-owned
-MySQL and Mailpit; there is no host listener or Redis job queue. Use the checkout's selected environment in Console
+PostgreSQL and Mailpit; there is no host listener or Redis job queue. Use the checkout's selected environment in Console
 commands (these examples use `local`).
 
 ```sh

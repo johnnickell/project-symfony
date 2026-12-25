@@ -291,6 +291,7 @@ final class DbalCatalogTest extends TestCase
         );
         $attempt = 0;
         $duplicate = $this->createStub(UniqueConstraintViolationException::class);
+        $connection->method('transactional')->willReturnCallback(static fn(callable $write): mixed => $write());
         $connection->expects($this->exactly(2))->method('executeStatement')->with(
             $this->stringContains('UPDATE account_role'),
             ['ROLE_RENAMED', '2026-12-02 12:00:00.123456', $renamed->getRevision()->toString(), '[]', self::ROLE]
@@ -377,13 +378,14 @@ final class DbalCatalogTest extends TestCase
         $connection = $this->createMock(Connection::class);
         $connection->method('isTransactionActive')->willReturn(true);
         $connection->method('fetchOne')->willReturnCallback(
-            static fn(string $sql): int|false => str_contains($sql, 'JSON_CONTAINS') ? false : 1
+            static fn(string $sql): int|false => str_contains($sql, 'jsonb_exists') ? false : 1
         );
         $connection->method('executeQuery')->willReturnCallback(
             fn(): Result => $this->databaseResult(self::permissionRow($permission))
         );
         $attempt = 0;
         $duplicate = $this->createStub(UniqueConstraintViolationException::class);
+        $connection->method('transactional')->willReturnCallback(static fn(callable $write): mixed => $write());
         $connection->expects($this->exactly(3))->method('executeStatement')->willReturnCallback(
             static function (string $sql, array $parameters) use (&$attempt, $duplicate): int {
                 if (++$attempt === 3) {

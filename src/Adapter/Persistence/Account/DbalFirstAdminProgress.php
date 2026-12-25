@@ -8,6 +8,7 @@ use App\Application\Account\FirstAdminProgress;
 use App\Application\Account\FirstAdminReservation;
 use Closure;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\ParameterType;
 use Fight\AccessControl\Domain\AccessControl\ActivationGrant\ActivationGrant;
 use Fight\AccessControl\Domain\AccessControl\Audit\AuditAction;
 use Fight\AccessControl\Domain\AccessControl\Audit\SystemId;
@@ -61,12 +62,12 @@ final readonly class DbalFirstAdminProgress implements FirstAdminProgress
                     throw new LogicException('First administrator is reserved for another identity.');
                 }
 
-                /** @var array{user_id: string, invite_message: string, assign_message: string, completed: 0|1} $row */
+                /** @var array{user_id: string, invite_message: string, assign_message: string, completed: bool} $row */
                 return new FirstAdminReservation(
                     UserId::fromString($row['user_id']),
                     MessageId::fromString($row['invite_message']),
                     MessageId::fromString($row['assign_message']),
-                    $row['completed'] === 1
+                    $row['completed'] === true
                 );
             }
 
@@ -118,7 +119,7 @@ final readonly class DbalFirstAdminProgress implements FirstAdminProgress
                 'SELECT email, completed FROM account_first_admin WHERE id = ? AND user_id = ? AND assign_message = ?',
                 array_values($key)
             );
-            if ($row !== false && $row['completed'] === 1) {
+            if ($row !== false && $row['completed'] === true) {
                 return;
             }
 
@@ -134,7 +135,12 @@ final readonly class DbalFirstAdminProgress implements FirstAdminProgress
                 throw new LogicException('First administrator assignment is not confirmed.');
             }
 
-            $this->connection->update('account_first_admin', ['completed' => 1], $key);
+            $this->connection->update(
+                'account_first_admin',
+                ['completed' => true],
+                $key,
+                ['completed' => ParameterType::BOOLEAN]
+            );
         });
     }
 
@@ -154,7 +160,7 @@ final readonly class DbalFirstAdminProgress implements FirstAdminProgress
         ], JSON_THROW_ON_ERROR);
 
         return $this->connection->fetchOne(
-            'SELECT 1 FROM account_audit WHERE JSON_CONTAINS(evidence, CAST(? AS JSON)) LIMIT 1',
+            'SELECT 1 FROM account_audit WHERE evidence @> CAST(? AS JSONB) LIMIT 1',
             [$expected]
         ) !== false;
     }

@@ -316,7 +316,7 @@ final class UserAdministrationTest extends TestCase
                 $locks[] = 'catalog';
             }
 
-            return !str_contains($sql, 'JSON_CONTAINS') || $otherAdmin ? 1 : false;
+            return !str_contains($sql, 'jsonb_exists') || $otherAdmin ? 1 : false;
         });
         $connection->method('executeQuery')->willReturnCallback(
             function (string $sql, array $params) use ($unlocked, &$locks): Result {

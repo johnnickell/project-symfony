@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-use App\Adapter\Persistence\Account\CanonicalEmail;
 use App\Adapter\Persistence\Account\GrantGeneration;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
 
@@ -15,7 +14,6 @@ return static function (ContainerConfigurator $container): void {
         'orm'  => [
             'auto_mapping' => false,
             'dql'          => [
-                'string_functions'  => ['CANONICAL_EMAIL' => CanonicalEmail::class],
                 'numeric_functions' => ['GRANT_GENERATION' => GrantGeneration::class]
             ],
             'mappings'     => [

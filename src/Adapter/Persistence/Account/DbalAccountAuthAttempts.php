@@ -41,22 +41,24 @@ final readonly class DbalAccountAuthAttempts
 
             $now = $this->clock->now()->getTimestamp();
             $this->connection->executeStatement(
-                'DELETE FROM account_auth_attempt WHERE expires_at <= ? LIMIT 32',
+                <<<'SQL'
+                    DELETE FROM account_auth_attempt WHERE bucket IN (
+                        SELECT bucket FROM account_auth_attempt WHERE expires_at <= ?
+                        ORDER BY expires_at, bucket LIMIT 32 FOR UPDATE SKIP LOCKED
+                    )
+                    SQL,
                 [$now]
             );
             ksort($buckets, SORT_STRING);
             $this->connection->transactional(function (Connection $connection) use ($buckets, $now, $window): void {
                 foreach ($buckets as $key => $limit) {
-                    $connection->executeStatement(
-                        <<<'SQL'
-                            INSERT INTO account_auth_attempt (bucket, attempts, expires_at) VALUES (?, ?, ?)
-                            ON DUPLICATE KEY UPDATE bucket = bucket
-                            SQL,
-                        [$key, '[]', $now]
-                    );
                     $json = $connection->fetchOne(
-                        'SELECT attempts FROM account_auth_attempt WHERE bucket = ? FOR UPDATE',
-                        [$key]
+                        <<<'SQL'
+                            INSERT INTO account_auth_attempt (bucket, attempts, expires_at) VALUES (?, '[]', ?)
+                            ON CONFLICT (bucket) DO UPDATE SET bucket = EXCLUDED.bucket
+                            RETURNING attempts
+                            SQL,
+                        [$key, $now]
                     );
                     $attempts = $this->activeAttempts($json, $now - $window);
                     if (count($attempts) >= $limit) {

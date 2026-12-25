@@ -199,6 +199,7 @@ final class DoctrineRefreshSessionRepositoryTest extends TestCase
         $connection = $this->createMock(Connection::class);
         $connection->method('isTransactionActive')->willReturn(true);
         $connection->method('executeQuery')->willReturnCallback($this->projectionSequence(self::row()));
+        $connection->method('transactional')->willReturnCallback(static fn(callable $write): mixed => $write());
         $connection->expects($this->once())->method('insert')->with('account_refresh_digest', [
             'digest'     => $credential->digest(),
             'session_id' => self::ID
@@ -260,6 +261,7 @@ final class DoctrineRefreshSessionRepositoryTest extends TestCase
             self::row(),
             self::row()
         ));
+        $connection->method('transactional')->willReturnCallback(static fn(callable $write): mixed => $write());
         $connection->expects($this->never())->method('executeStatement');
         $connection->expects($this->once())->method('insert')->willThrowException(
             $this->createStub(UniqueConstraintViolationException::class)

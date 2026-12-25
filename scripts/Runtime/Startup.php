@@ -84,13 +84,14 @@ final readonly class Startup
 
     private function migrate(ApplicationStartup $app, bool $enrolled): void
     {
-        echo "Startup phase: Console account origin configuration\n";
+        echo "Startup phase: Console account origin and PostgreSQL selection\n";
         // Match bin/console's api service and the web environment; keep Dotenv errors private.
         $environment = '--env='.$app->appEnv;
         [$exit] = Native::process([...$this->command, 'exec', '-T', 'api', 'php',
-            'scripts/Runtime/check-console-origin.php', $environment, $app->origin], $this->checkout->path,
+            'scripts/Runtime/check-console-target.php', $environment, $app->origin, $this->checkout->project], $this->checkout->path,
             $this->env, capture: true, timeout: 30);
         Native::require($exit !== 3, 'Symfony Console APP_ORIGIN must be '.$app->origin.'; check checkout Dotenv settings');
+        Native::require($exit !== 4, 'Symfony Console must select the checkout-owned PostgreSQL account store');
         Native::require($exit === 0, 'Cannot verify Symfony Console APP_ORIGIN; inspect the local Symfony Runtime and Dotenv configuration');
         $this->phase('account migrations (not account setup)',
             ['exec', '-T', 'api', 'php', 'scripts/console.php', $environment,

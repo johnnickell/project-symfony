@@ -29,7 +29,10 @@ final readonly class Docker
 
     public function accountDatabaseExists(string $project): bool
     {
-        return $this->existingVolumes([Checkout::resourceName($project, 'account-database')]) !== [];
+        return $this->existingVolumes([
+            Checkout::resourceName($project, 'account-database'),
+            Checkout::resourceName($project, 'account-postgres'),
+        ]) !== [];
     }
 
     private function existingVolumes(array $names): array
@@ -90,7 +93,10 @@ final readonly class Docker
         foreach (['volumes', 'networks'] as $kind) {
             $ids = $this->ids($kind);
             if ($kind === 'volumes') {
-                $unqualified = array_diff([...$volumeNames, Checkout::resourceName($this->checkout->project, 'account-database')], $ids);
+                $unqualified = array_diff([...$volumeNames,
+                    Checkout::resourceName($this->checkout->project, 'account-database'),
+                    Checkout::resourceName($this->checkout->project, 'account-postgres'),
+                ], $ids);
                 $foreign = $this->existingVolumes($unqualified);
                 Native::require($foreign === [], 'Unknown/foreign project volume; retain it: '.implode(', ', $foreign));
             }
@@ -308,6 +314,9 @@ final readonly class Docker
         FinishRecovery::requireIdle($checkout);
         $containers = $this->guard();
         Native::require(!$discard || $checkout->isolated(), 'Main volumes are not disposable through worktree retirement');
+        if ($discard) {
+            $this->requireVolumesAbsent([Checkout::resourceName($checkout->project, 'account-database')]);
+        }
         $this->ownedImages($containers, requireLabels: true);
         $this->guard();
         if ($discard) {
