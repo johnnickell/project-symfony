@@ -77,14 +77,14 @@ git status --porcelain=v1
   the bounded file as an `EmailAddress`. The caller boundary is the trusted local operator, not an authenticated
   HTTP user; confirmation is not authentication. No HTTP route or OpenAPI operation is expected.
 - **Scoped exception — more than one dispatch.** [`FirstAdmin::invite()`](../../src/Application/Account/FirstAdmin.php)
-  coordinates distinct committed steps, not one ordinary create. [`DbalFirstAdminProgress::reserve()`](../../src/Adapter/Persistence/Account/DbalFirstAdminProgress.php)
+  coordinates distinct committed steps, not one ordinary create. [`DbalFirstAdminProgress::reserve()`](../../src/Adapter/Persistence/Access/DbalFirstAdminProgress.php)
   fences and persists the typed `UserId` and message IDs before dispatch (or reloads the reservation). `FirstAdmin`
   passes that same `UserId` into `InvitePendingUser` and verifies persisted invitation and audit evidence before
   conditionally dispatching `AssignRoleToUser`. Both commands use the injected configured `CommandBus`; neither
   calls a handler directly. Completion checks the assignment and its audit evidence. Reruns reconcile the same
   reservation rather than repeat completed steps. Package delivery is separate. Inspect
   [`FirstAdminTest`](../../tests/Unit/Adapter/Account/FirstAdminTest.php) and
-  [`DbalFirstAdminProgressTest`](../../tests/Unit/Adapter/Persistence/Account/DbalFirstAdminProgressTest.php)
+  [`DbalFirstAdminProgressTest`](../../tests/Unit/Adapter/Persistence/Access/DbalFirstAdminProgressTest.php)
   for admission, correlation and resume behavior. Keep typed ID allocation under the reservation fence.
 - **Aligned in this slice — inward dependencies.** `FirstAdmin` coordinates through injected ports and public
   package types. The persistence adapter depends on its inward `FirstAdminProgress` contract, not the reverse.

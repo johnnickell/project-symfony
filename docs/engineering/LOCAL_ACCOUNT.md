@@ -16,8 +16,9 @@ silently replace installed grants or references. The procedures below still desc
 
 ## Prepare the account services
 
-Use a fresh PostgreSQL installation. Its Compose volume is `<project>_account-postgres`. MySQL volumes
-(`<project>_account-database`), credentials and databases stay with the original checkout and revision.
+Use a fresh PostgreSQL installation. Its Compose volume is `<project>_database`. Earlier volumes
+(`<project>_account-database` for MySQL and `<project>_account-postgres` for the previous PostgreSQL
+layout), credentials and databases stay with their original checkout and revision.
 If startup finds those resources for this selection, use a fresh checkout. Keep the old installation and
 its unfinished bootstrap state intact. There is no import, in-place upgrade or reset procedure.
 
@@ -69,7 +70,7 @@ Checkout app network:       Nginx -- FastCGI --> PHP-FPM
                             PHP   -- SMTP -----> Mailpit
                             Assets job writes public/dist for Nginx
 
-Internal account network:   PHP-FPM and PHP CLI --> PostgreSQL, optional Redis
+Internal data network:   PHP-FPM and PHP CLI --> PostgreSQL, optional Redis
                             Nginx is not connected
 ```
 
@@ -99,9 +100,9 @@ application directory is `var/` in the selected checkout.
 Keep `account/` and `local-runtime/` under that directory private. The first-admin input is
 `account/first-admin`, and the loopback TLS leaf is `local-runtime/tls/leaf.pem`.
 PostgreSQL and the named Doctrine connections use `database` on port `5432`, the
-`symfony_account` database and the `symfony_app` role. Compose and its edge pin them to this checkout.
-PHP reads the role password from `account/postgres-app`. The PostgreSQL service reads
-`account/admin/postgres-admin` for its separate administrator. If a password file is missing for an
+`symfony` database and the `symfony_app` role. Compose and its edge pin them to this checkout.
+PHP reads the role password from `database/postgres-app`. The PostgreSQL service reads
+`database/admin/postgres-admin` for its separate administrator. If a password file is missing for an
 existing PostgreSQL volume, restore the original files. Keep keys out of dotenv, asset builds and logs,
 and preserve the corresponding private files when backing up local state.
 
@@ -116,9 +117,9 @@ rejecting the request for that reason alone. The web entrypoint pins debug off u
 loopback edge enables diagnostics. Do not set the edge's `LOCAL_PRIVATE_DIAGNOSTICS` parameter on a separate
 runtime.
 
-Supply a dedicated PostgreSQL database, provisioned on an empty schema. Set `ACCOUNT_DATABASE_HOST`, `ACCOUNT_DATABASE_PORT`,
-`ACCOUNT_DATABASE_NAME`, `ACCOUNT_DATABASE_USER` and `ACCOUNT_DATABASE_PASSWORD_FILE` to match that runtime.
-The account store and rate admission use separate connections to the same database. Point
+Supply a dedicated PostgreSQL database, provisioned on an empty schema. Set `DATABASE_HOST`, `DATABASE_PORT`,
+`DATABASE_NAME`, `DATABASE_USER` and `DATABASE_PASSWORD_FILE` to match that runtime.
+The application and account rate admission use separate connections to the same database. Point
 `ACCOUNT_CSRF_KEY_FILE`, `ACCOUNT_AUTH_KEY_FILE` and `ACCOUNT_SIGNING_KEY_FILE` at private runtime files;
 keep the same keys across processes serving the same installation. Keep secrets out of dotenv and logs.
 Run migrations explicitly through the Console; an HTML response does not establish account readiness.
@@ -135,15 +136,15 @@ database, public schema and Compose cluster name before applying migrations. Che
 from the same assigned checkout:
 
 ```sh
-./bin/console --env=local dbal:run-sql --connection=account "SELECT current_database(), current_schema(), current_setting('cluster_name'), current_setting('server_version'), current_setting('transaction_isolation')"
+./bin/console --env=local dbal:run-sql --connection=application "SELECT current_database(), current_schema(), current_setting('cluster_name'), current_setting('server_version'), current_setting('transaction_isolation')"
 ./bin/console --env=local doctrine:migrations:status
 ./bin/console --env=local doctrine:migrations:list
-./bin/console --env=local dbal:run-sql --connection=account --force-fetch "SELECT tablename FROM pg_catalog.pg_tables WHERE schemaname = current_schema() ORDER BY tablename"
+./bin/console --env=local dbal:run-sql --connection=application --force-fetch "SELECT tablename FROM pg_catalog.pg_tables WHERE schemaname = current_schema() ORDER BY tablename"
 ```
 
-The database is `symfony_account`, the schema is `public` and the cluster name is the selected Compose
+The database is `symfony`, the schema is `public` and the cluster name is the selected Compose
 project. The migration list contains the PostgreSQL baseline, with `New` and `Executed Unavailable` both
-zero after startup. An HTTP login with a synthetic fixture created through the same account store confirms
+zero after startup. An HTTP login with a synthetic fixture created through the application database confirms
 the app and Console agree. Compare the resulting account session and admission records through Console.
 
 For direct HTTPS, confirm the database and schema with the database maintainer before running

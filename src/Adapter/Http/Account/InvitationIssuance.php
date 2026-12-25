@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace App\Adapter\Http\Account;
 
 use App\Adapter\Http\Security\Account\ProtectedAccountAccess;
-use App\Adapter\Persistence\Account\DbalCatalog;
-use App\Adapter\Persistence\Account\GuardedAccountCommit;
+use App\Adapter\Persistence\Access\DbalCatalog;
+use App\Adapter\Persistence\Access\GuardedAccountCommit;
 use App\Application\Account\HumanAccountPolicy;
 use Closure;
 use Doctrine\DBAL\Connection;
@@ -161,7 +161,7 @@ final readonly class InvitationIssuance
 
         if (!$assigning) {
             $reserved = $this->connection->fetchOne(
-                'SELECT 1 FROM account_first_admin WHERE id = 1 AND completed = FALSE AND email = ?',
+                'SELECT 1 FROM first_admin_bootstraps WHERE id = 1 AND completed = FALSE AND email = ?',
                 [$email->canonical()]
             );
             if ($reserved !== false || $this->users->getByEmail($email) !== null) {
@@ -243,7 +243,7 @@ final readonly class InvitationIssuance
         ], JSON_THROW_ON_ERROR);
 
         return $this->connection->fetchOne(
-            'SELECT 1 FROM account_audit WHERE evidence @> CAST(? AS JSONB) LIMIT 1',
+            'SELECT 1 FROM audit_records WHERE evidence @> CAST(? AS JSONB) LIMIT 1',
             [$expected]
         ) !== false;
     }

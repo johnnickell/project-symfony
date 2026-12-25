@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <doctrine-mapping xmlns="http://doctrine-project.org/schemas/orm/doctrine-mapping">
-    <entity name="App\Adapter\Persistence\Account\UserRecord" table="account_user" read-only="true">
-        <indexes><index name="account_user_created" columns="created_at,id"/></indexes>
+    <entity name="App\Adapter\Persistence\Access\UserRecord" table="users" read-only="true">
+        <indexes><index name="users_created" columns="created_at,id"/></indexes>
         <id name="id" type="ascii_string" length="36" column-definition="VARCHAR(36) COLLATE &quot;C&quot;"/>
         <field name="email" type="string" length="254" column-definition="VARCHAR(254) COLLATE &quot;C&quot; NOT NULL"/>
         <field name="pendingEmail" column="pending_email" type="string" length="254" nullable="true" column-definition="VARCHAR(254) COLLATE &quot;C&quot;"/>

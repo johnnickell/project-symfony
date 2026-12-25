@@ -35,7 +35,7 @@ return static function (array $context): Application {
         }
 
         // Doctrine initializes migration metadata before it checks or runs the baseline.
-        $account = $container->get('doctrine')->getConnection('account');
+        $account = $container->get('doctrine')->getConnection('application');
         if ($account->fetchOne('SELECT current_schema()') !== 'public') {
             throw new RuntimeException('The PostgreSQL account migration requires the public schema.');
         }
@@ -48,7 +48,7 @@ return static function (array $context): Application {
         }
 
         $metadata = new TableMetadataStorage($account, new AlphabeticalComparator());
-        if (in_array('account_catalog_fence', $relations, true)
+        if (in_array('catalog_fences', $relations, true)
             && $metadata->getExecutedMigrations()->hasMigration(new Version(Version20261225155833::class))) {
             return;
         }

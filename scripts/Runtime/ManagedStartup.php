@@ -39,12 +39,12 @@ final class ManagedStartup
             Native::require(Native::run(['docker', ...$inventory, '--filter', 'label=io.fight.checkout='.$path,
                 '--quiet'], $path, capture: true) === '', 'Standalone runtime resources remain; use their original tools');
         }
-        $database = $model['volumes']['account-postgres']['name'] ?? '';
-        Native::require($database === $project.'_account-postgres' && empty($model['volumes']['account-postgres']['external']),
+        $database = $model['volumes']['database']['name'] ?? '';
+        Native::require($database === $project.'_database' && empty($model['volumes']['database']['external']),
             'Symfony requires a private Compose database volume');
         $volumes = Native::lines(Native::run(['docker', 'volume', 'ls', '--format', '{{.Name}}'], $path, capture: true));
-        Native::require(!in_array($project.'_account-database', $volumes, true),
-            'Legacy MySQL storage remains; use a fresh checkout and retain the original volume');
+        Native::require(array_intersect([$project.'_account-database', $project.'_account-postgres'], $volumes) === [],
+            'Previous MySQL or PostgreSQL storage remains; use a fresh checkout and retain the original volume');
         $archive = '/var/cache/account-pack/fight-react-0.1.0.tgz';
         $override = getenv('PROJECT_SYMFONY_ACCOUNT_PACK');
         $input = $override === false ? $path.$archive : $override;

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Adapter;
 
 use App\Adapter\DependencyInjection\LazyMessagingServiceVisibilityCompilerPass;
-use App\Adapter\Persistence\Account\GrantMapping;
+use App\Adapter\Persistence\Access\GrantMapping;
 use Fight\Common\Adapter\ServiceContainer\Symfony\CommandFilterCompilerPass;
 use Fight\Common\Adapter\ServiceContainer\Symfony\CommandHandlerCompilerPass;
 use Fight\Common\Adapter\ServiceContainer\Symfony\EventSubscriberCompilerPass;

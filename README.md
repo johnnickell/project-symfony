@@ -74,7 +74,7 @@ ignored storage as described in [local account setup](docs/engineering/LOCAL_ACC
 
 The same login and account API are available in every Symfony environment, including `prod` with `APP_DEBUG=0`.
 Account requests require the configured exact HTTPS origin, private keys and, for persisted operations, a migrated
-account database. See [direct HTTPS configuration](docs/engineering/LOCAL_ACCOUNT.md#configure-direct-https).
+application database. See [direct HTTPS configuration](docs/engineering/LOCAL_ACCOUNT.md#configure-direct-https).
 Fight ingress and Mailpit are optional local tools; neither is needed for login. If you do not use dotenv files,
 set `APP_ENV` in the process environment and set `APP_RUNTIME_OPTIONS='{"disable_dotenv":true}'`.
 This is an application configuration contract, not a production deployment guide.
@@ -187,7 +187,7 @@ policies. A separate host-owned table can enable `search` on its `TablePolicy` a
 ### Private local services
 
 Only the unenrolled Nginx edge publishes a host port, bound to loopback. Nginx, PHP, assets, Mercure and optional Mailpit share the checkout's
-app network. PHP also joins the internal account network with PostgreSQL and Redis; Nginx never joins it. Redis is
+app network. PHP also joins the internal data network with PostgreSQL and Redis; Nginx never joins it. Redis is
 opt-in, and account publication is disabled. Startup applies existing account migrations but does not create a user or send mail.
 See [local account setup](docs/engineering/LOCAL_ACCOUNT.md) for explicit migration, administration and mail capture.
 

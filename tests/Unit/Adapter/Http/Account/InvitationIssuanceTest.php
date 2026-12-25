@@ -11,14 +11,14 @@ use App\Adapter\Http\Responder\Api\Invitation\IssueInvitationResponder;
 use App\Adapter\Http\Security\Account\AccountAuthAttempts;
 use App\Adapter\Http\Security\Account\CookieMutationAdmission;
 use App\Adapter\Http\Security\Account\ProtectedAccountAccess;
-use App\Adapter\Persistence\Account\DbalAccountAuthAttempts;
-use App\Adapter\Persistence\Account\DbalCatalog;
-use App\Adapter\Persistence\Account\GuardedAccountCommit;
-use App\Adapter\Persistence\Repository\Account\DoctrineRefreshSessionRepository;
-use App\Adapter\Persistence\Repository\Account\DoctrineUserRepository;
+use App\Adapter\Persistence\Access\DbalAccountAuthAttempts;
+use App\Adapter\Persistence\Access\DbalCatalog;
+use App\Adapter\Persistence\Access\DoctrineRefreshSessionRepository;
+use App\Adapter\Persistence\Access\DoctrineUserRepository;
+use App\Adapter\Persistence\Access\GuardedAccountCommit;
 use App\Adapter\Persistence\Repository\BaseRepository;
 use App\Application\Account\HumanAccountPolicy;
-use App\Tests\Unit\Adapter\Persistence\Account\MappedAccountRows;
+use App\Tests\Unit\Adapter\Persistence\Access\MappedAccountRows;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Fight\AccessControl\Application\AccessControl\Timing\Service\Clock;
@@ -194,11 +194,11 @@ final class InvitationIssuanceTest extends TestCase
         $db = $this->createStub(Connection::class);
         $db->method('isTransactionActive')->willReturn(true);
         $db->method('fetchOne')->willReturnCallback(static function (string $sql) use ($scenario): int|false {
-            if (str_contains($sql, 'account_first_admin')) {
+            if (str_contains($sql, 'first_admin_bootstraps')) {
                 return $scenario === 'bootstrap reserved' ? 1 : false;
             }
 
-            return !str_contains($sql, 'account_audit') || $scenario !== 'audit missing' ? 1 : false;
+            return !str_contains($sql, 'audit_records') || $scenario !== 'audit missing' ? 1 : false;
         });
         $target = null;
         $uow = $this->createStub(TransactionalUnitOfWork::class);

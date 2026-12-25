@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Adapter\Http\Account;
 
 use App\Adapter\Http\Security\Account\AccountAuthAttempts;
-use App\Adapter\Persistence\Account\DbalFirstAdminProgress;
+use App\Adapter\Persistence\Access\DbalFirstAdminProgress;
 use Fight\AccessControl\Domain\AccessControl\Authorization\AuthenticatedUserPrincipal;
 use Fight\AccessControl\Domain\AccessControl\User\UserId;
 use Fight\AccessControl\Domain\AccessControl\User\UserRepository;

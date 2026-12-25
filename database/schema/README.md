@@ -2,7 +2,7 @@
 
 The XML files describe the ordinary account records, not the full PostgreSQL schema. Their repositories use fresh
 scalar projections to preserve microseconds, JSON membership and credential digests. Grants instead map the
-installed package classes directly through [GrantMapping](../../src/Adapter/Persistence/Account/GrantMapping.php).
+installed package classes directly through [GrantMapping](../../src/Adapter/Persistence/Access/GrantMapping.php).
 Each grant fetch-joins its package delivery on the same row, then detaches both objects so repeated reads see
 current storage. Reset reads run the package's constructor checks, including both issuing authority counters.
 

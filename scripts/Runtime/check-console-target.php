@@ -20,7 +20,7 @@ return static function (array $context): never {
     $kernel = new Kernel($context['APP_ENV'], false);
     try {
         $kernel->boot();
-        $account = $kernel->getContainer()->get('doctrine')->getConnection('account');
+        $account = $kernel->getContainer()->get('doctrine')->getConnection('application');
         $target = $account->fetchAssociative(<<<'SQL'
             SELECT current_database() AS name, current_setting('cluster_name') AS project, current_schema() AS schema
             SQL);
@@ -28,7 +28,7 @@ return static function (array $context): never {
         exit(4);
     }
     exit($target === [
-        'name' => 'symfony_account',
+        'name' => 'symfony',
         'project' => $_SERVER['argv'][3] ?? '',
         'schema' => 'public',
     ] ? 0 : 4);

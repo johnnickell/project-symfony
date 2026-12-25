@@ -27,7 +27,7 @@ final class Version20261225155833 extends AbstractMigration
             'The PostgreSQL account migration requires a fresh schema.'
         );
         $this->addSql(<<<'SQL'
-            CREATE TABLE account_user (
+            CREATE TABLE users (
                 id VARCHAR(36) COLLATE "C" NOT NULL,
                 email VARCHAR(254) COLLATE "C" NOT NULL,
                 pending_email VARCHAR(254) COLLATE "C" NULL,
@@ -44,24 +44,24 @@ final class Version20261225155833 extends AbstractMigration
                 PRIMARY KEY (id)
             )
             SQL);
-        $this->addSql('CREATE INDEX account_user_created ON account_user (created_at, id)');
+        $this->addSql('CREATE INDEX users_created ON users (created_at, id)');
         $this->addSql(<<<'SQL'
-            CREATE TABLE account_user_email_claim (
+            CREATE TABLE user_email_claims (
                 email VARCHAR(254) COLLATE "C" NOT NULL,
                 user_id VARCHAR(36) COLLATE "C" NOT NULL,
                 PRIMARY KEY (email),
-                FOREIGN KEY (user_id) REFERENCES account_user (id)
+                FOREIGN KEY (user_id) REFERENCES users (id)
             )
             SQL);
         $this->addSql(<<<'SQL'
-            CREATE TABLE account_audit (
+            CREATE TABLE audit_records (
                 id VARCHAR(36) COLLATE "C" NOT NULL,
                 evidence JSONB NOT NULL,
                 PRIMARY KEY (id)
             )
             SQL);
         $this->addSql(<<<'SQL'
-            CREATE TABLE account_refresh_session (
+            CREATE TABLE refresh_sessions (
                 id VARCHAR(36) COLLATE "C" NOT NULL,
                 user_id VARCHAR(36) COLLATE "C" NOT NULL,
                 credential_digest VARCHAR(64) COLLATE "C" NOT NULL,
@@ -75,23 +75,23 @@ final class Version20261225155833 extends AbstractMigration
                 revision BIGINT NOT NULL,
                 revoked SMALLINT NOT NULL CHECK (revoked IN (0, 1)),
                 PRIMARY KEY (id),
-                CONSTRAINT account_refresh_session_user_fk FOREIGN KEY (user_id) REFERENCES account_user (id)
+                CONSTRAINT refresh_sessions_user_fk FOREIGN KEY (user_id) REFERENCES users (id)
             )
             SQL);
-        $this->addSql('CREATE INDEX account_refresh_session_owner ON account_refresh_session (user_id, revoked, idle_expires_at)');
+        $this->addSql('CREATE INDEX refresh_sessions_owner ON refresh_sessions (user_id, revoked, idle_expires_at)');
         $this->addSql(<<<'SQL'
-            CREATE TABLE account_refresh_digest (
+            CREATE TABLE refresh_digests (
                 digest VARCHAR(64) COLLATE "C" NOT NULL,
                 session_id VARCHAR(36) COLLATE "C" NOT NULL,
                 PRIMARY KEY (digest),
-                FOREIGN KEY (session_id) REFERENCES account_refresh_session (id)
+                FOREIGN KEY (session_id) REFERENCES refresh_sessions (id)
             )
             SQL);
-        $this->addSql('CREATE TABLE account_catalog_fence (id SMALLINT PRIMARY KEY CHECK (id = 1))');
-        $this->addSql('INSERT INTO account_catalog_fence (id) VALUES (1)');
-        $this->addSql('CREATE TABLE account_role_incarnation (id VARCHAR(36) COLLATE "C" PRIMARY KEY)');
+        $this->addSql('CREATE TABLE catalog_fences (id SMALLINT PRIMARY KEY CHECK (id = 1))');
+        $this->addSql('INSERT INTO catalog_fences (id) VALUES (1)');
+        $this->addSql('CREATE TABLE role_incarnations (id VARCHAR(36) COLLATE "C" PRIMARY KEY)');
         $this->addSql(<<<'SQL'
-            CREATE TABLE account_role (
+            CREATE TABLE roles (
                 id VARCHAR(36) COLLATE "C" PRIMARY KEY,
                 name VARCHAR(255) COLLATE "C" NOT NULL UNIQUE,
                 managed SMALLINT NOT NULL CHECK (managed IN (0, 1)),
@@ -101,9 +101,9 @@ final class Version20261225155833 extends AbstractMigration
                 permission_ids JSONB NOT NULL CHECK (jsonb_typeof(permission_ids) = 'array')
             )
             SQL);
-        $this->addSql('CREATE INDEX account_role_created ON account_role (created_at, id)');
+        $this->addSql('CREATE INDEX roles_created ON roles (created_at, id)');
         $this->addSql(<<<'SQL'
-            CREATE TABLE account_permission (
+            CREATE TABLE permissions (
                 id VARCHAR(36) COLLATE "C" PRIMARY KEY,
                 name VARCHAR(255) COLLATE "C" NOT NULL UNIQUE,
                 managed SMALLINT NOT NULL CHECK (managed IN (0, 1)),
@@ -112,9 +112,9 @@ final class Version20261225155833 extends AbstractMigration
                 updated_at TIMESTAMP(6) WITHOUT TIME ZONE NOT NULL
             )
             SQL);
-        $this->addSql('CREATE INDEX account_permission_created ON account_permission (created_at, id)');
+        $this->addSql('CREATE INDEX permissions_created ON permissions (created_at, id)');
         $this->addSql(<<<'SQL'
-            CREATE TABLE account_password_reset (
+            CREATE TABLE password_reset_grants (
                 generation BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
                 id VARCHAR(36) COLLATE "C" NOT NULL UNIQUE,
                 user_id VARCHAR(36) COLLATE "C" NOT NULL,
@@ -137,15 +137,15 @@ final class Version20261225155833 extends AbstractMigration
                 last_attempt_at TIMESTAMP(6) WITHOUT TIME ZONE NULL,
                 last_outcome_at TIMESTAMP(6) WITHOUT TIME ZONE NULL,
                 last_failure VARCHAR(24) COLLATE "C" NULL,
-                FOREIGN KEY (user_id) REFERENCES account_user (id),
+                FOREIGN KEY (user_id) REFERENCES users (id),
                 CHECK (consumed_at IS NULL OR revoked_at IS NULL),
                 CHECK ((consumed_at IS NULL AND revoked_at IS NULL) OR ciphertext IS NULL)
             )
             SQL);
-        $this->addSql('CREATE INDEX account_reset_latest ON account_password_reset (user_id, generation)');
-        $this->addSql('CREATE INDEX account_reset_expiry ON account_password_reset (expires_at, delivery_id)');
+        $this->addSql('CREATE INDEX password_reset_grants_latest ON password_reset_grants (user_id, generation)');
+        $this->addSql('CREATE INDEX password_reset_grants_expiry ON password_reset_grants (expires_at, delivery_id)');
         $this->addSql(<<<'SQL'
-            CREATE TABLE account_activation (
+            CREATE TABLE activation_grants (
                 generation BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
                 id VARCHAR(36) COLLATE "C" NOT NULL UNIQUE,
                 user_id VARCHAR(36) COLLATE "C" NOT NULL,
@@ -167,17 +167,17 @@ final class Version20261225155833 extends AbstractMigration
                 last_attempt_at TIMESTAMP(6) WITHOUT TIME ZONE NULL,
                 last_outcome_at TIMESTAMP(6) WITHOUT TIME ZONE NULL,
                 last_failure VARCHAR(24) COLLATE "C" NULL,
-                FOREIGN KEY (user_id) REFERENCES account_user (id),
-                CONSTRAINT account_activation_digest UNIQUE (user_id, credential_hash),
+                FOREIGN KEY (user_id) REFERENCES users (id),
+                CONSTRAINT activation_grants_digest UNIQUE (user_id, credential_hash),
                 CHECK (origin IN ('private_invitation', 'registration')),
                 CHECK (consumed_at IS NULL OR revoked_at IS NULL),
                 CHECK ((consumed_at IS NULL AND revoked_at IS NULL) OR ciphertext IS NULL)
             )
             SQL);
-        $this->addSql('CREATE INDEX account_activation_latest ON account_activation (user_id, generation)');
-        $this->addSql('CREATE INDEX account_activation_expiry ON account_activation (expires_at, delivery_id)');
+        $this->addSql('CREATE INDEX activation_grants_latest ON activation_grants (user_id, generation)');
+        $this->addSql('CREATE INDEX activation_grants_expiry ON activation_grants (expires_at, delivery_id)');
         $this->addSql(<<<'SQL'
-            CREATE TABLE account_first_admin (
+            CREATE TABLE first_admin_bootstraps (
                 id SMALLINT NOT NULL PRIMARY KEY CHECK (id = 1),
                 email VARCHAR(254) COLLATE "C" NOT NULL,
                 user_id VARCHAR(36) COLLATE "C" NOT NULL,
@@ -187,13 +187,13 @@ final class Version20261225155833 extends AbstractMigration
             )
             SQL);
         $this->addSql(<<<'SQL'
-            CREATE TABLE account_auth_attempt (
+            CREATE TABLE authentication_attempt_buckets (
                 bucket VARCHAR(64) COLLATE "C" NOT NULL PRIMARY KEY,
                 attempts JSONB NOT NULL,
                 expires_at BIGINT NOT NULL
             )
             SQL);
-        $this->addSql('CREATE INDEX account_auth_attempt_expiry ON account_auth_attempt (expires_at, bucket)');
+        $this->addSql('CREATE INDEX authentication_attempt_buckets_expiry ON authentication_attempt_buckets (expires_at, bucket)');
     }
 
     /**

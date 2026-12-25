@@ -60,7 +60,7 @@ services:
         case $$status in
           0) ;;
           3) printf 'Symfony Console APP_ORIGIN must be %s; check checkout Dotenv settings\n' "$$2" >&2; exit 1 ;;
-          4) printf 'Symfony Console must select the selected checkout PostgreSQL account store\n' >&2; exit 1 ;;
+          4) printf 'Symfony Console must select the checkout-owned PostgreSQL database\n' >&2; exit 1 ;;
           *) printf 'Cannot verify Symfony Console APP_ORIGIN; check checkout Runtime settings\n' >&2; exit 1 ;;
         esac
         exec php scripts/console.php "$$1" --no-debug doctrine:migrations:migrate --no-interaction
@@ -144,10 +144,10 @@ services:
       assets: { condition: service_completed_successfully }
 
 secrets:
-  account_root_password:
-    file: ${PROJECT_SYMFONY_OUTPUT:-./var}/symfony/var/account/admin/postgres-admin
-  account_database_password:
-    file: ${PROJECT_SYMFONY_OUTPUT:-./var}/symfony/var/account/postgres-app
+  database_admin_password:
+    file: ${PROJECT_SYMFONY_OUTPUT:-./var}/symfony/var/database/admin/postgres-admin
+  database_app_password:
+    file: ${PROJECT_SYMFONY_OUTPUT:-./var}/symfony/var/database/postgres-app
   redis_password:
     file: ${PROJECT_SYMFONY_OUTPUT:-./var}/symfony/var/local-runtime/redis.key
   hub_publisher:

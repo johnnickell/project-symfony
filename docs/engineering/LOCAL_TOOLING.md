@@ -211,7 +211,7 @@ COMPOSE_PROJECT_NAME="$old" ./bin/runtime inspect
 COMPOSE_PROJECT_NAME=project-symfony ./bin/runtime inspect
 ```
 
-If the former name still has an account database volume, full startup and wrapped Compose service starts under
+If the former name still has a database volume, full startup and wrapped Compose service starts under
 the new default stop before choosing a database, even when both volumes exist. Inspection and tooling such as
 `./bin/exec` still work on an owned running stack. Compose does not move volumes. To keep using a verified old
 stack, keep its original keys and origin and use `COMPOSE_PROJECT_NAME="$old"` for every wrapper (for example,

@@ -103,17 +103,17 @@ use App\Adapter\Http\Security\Account\CookieMutationAdmission;
 use App\Adapter\Http\Security\Account\FirewallAccountContext;
 use App\Adapter\Http\Security\Account\ProtectedAccountAccess;
 use App\Adapter\Mail\Account\MailpitCredentialDelivery;
-use App\Adapter\Persistence\Account\DbalAccountAuthAttempts;
-use App\Adapter\Persistence\Account\DbalFirstAdminProgress;
-use App\Adapter\Persistence\Account\DoctrineUnitOfWork;
-use App\Adapter\Persistence\Account\GuardedAccountCommit;
-use App\Adapter\Persistence\Repository\Account\DoctrineActivationGrantRepository;
-use App\Adapter\Persistence\Repository\Account\DbalAuditEvidenceRepository;
-use App\Adapter\Persistence\Repository\Account\DoctrinePasswordResetGrantRepository;
-use App\Adapter\Persistence\Repository\Account\DoctrinePermissionRepository;
-use App\Adapter\Persistence\Repository\Account\DoctrineRefreshSessionRepository;
-use App\Adapter\Persistence\Repository\Account\DoctrineRoleRepository;
-use App\Adapter\Persistence\Repository\Account\DoctrineUserRepository;
+use App\Adapter\Persistence\Access\DbalAccountAuthAttempts;
+use App\Adapter\Persistence\Access\DbalFirstAdminProgress;
+use App\Adapter\Persistence\Access\DoctrineUnitOfWork;
+use App\Adapter\Persistence\Access\GuardedAccountCommit;
+use App\Adapter\Persistence\Access\DoctrineActivationGrantRepository;
+use App\Adapter\Persistence\Access\DbalAuditEvidenceRepository;
+use App\Adapter\Persistence\Access\DoctrinePasswordResetGrantRepository;
+use App\Adapter\Persistence\Access\DoctrinePermissionRepository;
+use App\Adapter\Persistence\Access\DoctrineRefreshSessionRepository;
+use App\Adapter\Persistence\Access\DoctrineRoleRepository;
+use App\Adapter\Persistence\Access\DoctrineUserRepository;
 use App\Application\Account\FirstAdmin;
 use App\Application\Account\FirstAdminProgress;
 use App\Application\Account\HumanAccountPolicy;
@@ -198,6 +198,7 @@ use function Symfony\Component\DependencyInjection\Loader\Configurator\service;
 use function Symfony\Component\DependencyInjection\Loader\Configurator\service_closure;
 
 return static function (ContainerConfigurator $container): void {
+    $container->extension('framework', ['scheduler' => true]);
     $container->parameters()->set('env(ACCOUNT_CSRF_KEY_FILE)', '%kernel.project_dir%/var/account/csrf.key');
     $services = $container->services();
     // Account Actions validate the admitted original input themselves, after authorization.
@@ -338,7 +339,7 @@ return static function (ContainerConfigurator $container): void {
         ->factory([service('project.account.bearer_provider'), 'getCurrentPrincipal']);
     $services->alias(AuthenticationContextProvider::class, FirewallAccountContext::class);
 
-    $account = service('doctrine.dbal.account_connection');
+    $account = service('doctrine.dbal.application_connection');
     $manager = service('doctrine.orm.default_entity_manager');
     $services->set(DoctrineUnitOfWork::class)->args([$manager]);
     $services->alias(TransactionalUnitOfWork::class, DoctrineUnitOfWork::class);

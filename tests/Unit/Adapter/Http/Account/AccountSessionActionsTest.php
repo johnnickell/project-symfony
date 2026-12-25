@@ -28,7 +28,7 @@ use App\Adapter\Http\Security\Account\AccountBearerAuthenticator;
 use App\Adapter\Http\Security\Account\AccountCookies;
 use App\Adapter\Http\Security\Account\AccountIdentity;
 use App\Adapter\Http\Security\Account\CookieMutationAdmission;
-use App\Adapter\Persistence\Account\DbalAccountAuthAttempts;
+use App\Adapter\Persistence\Access\DbalAccountAuthAttempts;
 use DateInterval;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <doctrine-mapping xmlns="http://doctrine-project.org/schemas/orm/doctrine-mapping">
-    <entity name="App\Adapter\Persistence\Account\PermissionRecord" table="account_permission" read-only="true">
-        <indexes><index name="account_permission_created" columns="created_at,id"/></indexes>
+    <entity name="App\Adapter\Persistence\Access\PermissionRecord" table="permissions" read-only="true">
+        <indexes><index name="permissions_created" columns="created_at,id"/></indexes>
         <id name="id" type="ascii_string" length="36" column-definition="VARCHAR(36) COLLATE &quot;C&quot;"/>
         <field name="name" type="string" length="255" unique="true" column-definition="VARCHAR(255) COLLATE &quot;C&quot; NOT NULL"/>
         <field name="managed" type="boolean"/>

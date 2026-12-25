@@ -11,7 +11,7 @@ use App\Adapter\Http\Input\Account\AccountAuthOperation;
 use App\Adapter\Http\Security\Account\AccountAuthAttempts;
 use App\Adapter\Http\Security\Account\AccountCookies;
 use App\Adapter\Http\Security\Account\CookieMutationAdmission;
-use App\Adapter\Persistence\Account\DbalAccountAuthAttempts;
+use App\Adapter\Persistence\Access\DbalAccountAuthAttempts;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Fight\AccessControl\Application\AccessControl\Timing\Service\Clock;
@@ -203,7 +203,7 @@ final class AccountAuthInputTest extends TestCase
             array $data,
             array $where
         ) use (&$keys): int {
-            self::assertSame('account_auth_attempt', $table);
+            self::assertSame('authentication_attempt_buckets', $table);
             self::assertSame('[1799999101,1800000000]', $data['attempts']);
             self::assertSame(self::NOW + 900, $data['expires_at']);
             $keys[] = $where['bucket'];
@@ -235,7 +235,7 @@ final class AccountAuthInputTest extends TestCase
         $db->method('fetchOne')->willReturn('[]');
         $key = str_repeat('a', 64);
         $db->expects($this->once())->method('update')->with(
-            'account_auth_attempt',
+            'authentication_attempt_buckets',
             ['attempts' => '[1800000000]', 'expires_at' => 1_800_000_900],
             ['bucket' => hash_hmac('sha256', 'email:test@example.test', $key)]
         );

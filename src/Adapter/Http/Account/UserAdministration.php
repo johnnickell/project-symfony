@@ -156,7 +156,7 @@ final readonly class UserAdministration
 
         $this->superAdmin();
         $sql = <<<'SQL'
-            SELECT 1 FROM account_user
+            SELECT 1 FROM users
             WHERE id <> ? AND state = ? AND jsonb_exists(role_ids, ?) LIMIT 1
             SQL;
         $other = $this->connection->fetchOne($sql, [$user->getId()->toString(), UserState::ACTIVE->value, $adminId]);
