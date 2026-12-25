@@ -2,7 +2,7 @@
 
 ## Current release priority
 
-Start with [TASK-00044](tasks/00044-TASK.md) for fresh PostgreSQL installs. Then wire Symfony Console in [TASK-00043](tasks/00043-TASK.md).
+Fresh PostgreSQL installs were delivered in [TASK-00044](tasks/00044-TASK.md). [TASK-00043](tasks/00043-TASK.md) owns the next Symfony Console cutover and still needs execution authorization.
 
 Use Common v2.0.0 and AccessControl v0.13.0 together in the [BootstrapSuperAdmin implementation](tasks/00043-TASK.md).
 Symfony goes first. Each host tests its native command as it ships. A separate qualification TASK or a
