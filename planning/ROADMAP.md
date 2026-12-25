@@ -2,11 +2,10 @@
 
 ## Current release priority
 
-Fresh PostgreSQL installs were delivered in [TASK-00044](tasks/00044-TASK.md). [TASK-00043](tasks/00043-TASK.md) owns the next Symfony Console cutover and still needs execution authorization.
-
-Use Common v2.0.0 and AccessControl v0.13.0 together in the [BootstrapSuperAdmin implementation](tasks/00043-TASK.md).
-Symfony goes first. Each host tests its native command as it ships. A separate qualification TASK or a
-cross-host evidence report is no longer required. Existing database and authorization boundaries still apply.
+[TASK-00043](tasks/00043-TASK.md) delivers the first native `BootstrapSuperAdmin` implementation with Common
+v2.0.0 and AccessControl v0.13.0 on the fresh PostgreSQL store from [TASK-00044](tasks/00044-TASK.md).
+Use the Symfony implementation as the reference for the other starters. Each host verifies its native command
+as it ships and keeps its database and authorization boundaries.
 
 Follow the [AccessControl feature sequence](https://github.com/johnnickell/fight-access-control/blob/develop/planning/epics/00022-EPIC.md)
 one operation at a time through v1.0.0. Next come invitations and activation. Create work only for a real gap.
@@ -22,7 +21,7 @@ one operation at a time through v1.0.0. Next come invitations and activation. Cr
 | — | [EPIC-00002 — Remediate Symfony HttpFoundation CVE-2026-108082](epics/00002-EPIC.md) | — | done | — | — |
 | — | [EPIC-00003 — Qualify Symfony as a consumer of the shared account frontend](epics/00003-EPIC.md) | — | done | — | — |
 | — | [EPIC-00004 — Adopt Symfony Flex and local web diagnostics](epics/00004-EPIC.md) | — | done | — | — |
-| — | [EPIC-00005 — Complete AccessControl for the Symfony project template](epics/00005-EPIC.md) | — | ready-for-agent | — | — |
+| — | [EPIC-00005 — Complete AccessControl for the Symfony project template](epics/00005-EPIC.md) | — | done | — | — |
 <!-- /planning:epics -->
 
 ## Planning Frontier
