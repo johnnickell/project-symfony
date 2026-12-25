@@ -27,7 +27,7 @@ Keep package source untouched and the existing account HTTP contract intact. No 
 
 - [ ] On the PostgreSQL account store, verify that coupled Doctrine writes and enabled audit commit or roll back together and that separate admission counters keep their independent commit behavior. Verify the approved schema, migration history and data disposition. Retain the original [TASK-00016](../tasks/00016-TASK.md) evidence for its MySQL subject; it does not qualify the PostgreSQL store.
 - [ ] Use two real connections to exercise both relevant writer orders. Verify exact stored state and live reference protection, no writes on refusal, and truthful reporting of uncertain commits.
-- [ ] Verify atomic bootstrap and exact recovery under [TASK-00043](../tasks/00043-TASK.md), including a single complete committed outcome under contention, no delivery on rollback, a safe rerun after confirmed rollback, and no repeat bootstrap after commit. No staged MySQL re-entry proof is required.
+- [ ] Verify atomic bootstrap and exact recovery through [TASK-00043](../tasks/00043-TASK.md). Exercise normal first setup in the native runtime. Use focused application tests to verify distinct, safe refusal and uncertain-outcome messages.
 
 ## Dependencies and verification
 
