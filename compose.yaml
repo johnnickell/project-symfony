@@ -11,6 +11,8 @@ x-php: &php
     - ./etc/docker/fpm/local.ini:/usr/local/etc/php/conf.d/local.ini:ro
   tmpfs:
     - /app/var/database/admin
+    # Keep previous database admin keys hidden in PHP, including standalone gate preparation.
+    - /app/var/account/admin
     - /app/var/local-runtime
   networks:
     - app-network
