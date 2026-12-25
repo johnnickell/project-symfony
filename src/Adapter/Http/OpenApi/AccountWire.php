@@ -49,6 +49,7 @@ final class AccountWire
         'writeOnly' => true
     ];
     public const array CONFIRMED = ['type' => 'boolean', 'enum' => [true]];
+    public const array ROLE_REVISION = ['$ref' => '#/components/schemas/Fight.AccessControl.RoleRevision'];
     public const array UUID = ['type' => 'string', 'format' => 'uuid'];
     public const array PAGE = [
         ['name' => 'page', 'in' => 'query', 'schema' => [

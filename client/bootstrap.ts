@@ -1,5 +1,5 @@
-import { captureActivation, captureReset, discardActivationFragment, discardResetFragment } from '@fight/react/account';
-import { browserThemeEnvironment, prepaintTheme } from '@fight/react/controls';
+import { captureActivation, captureReset, discardActivationFragment, discardResetFragment } from '@fight-systems/react-foundation/account';
+import { browserThemeEnvironment, prepaintTheme } from '@fight-systems/react-foundation/controls';
 
 const discard = () => {
   if (discardActivationFragment(window, location, history) || discardResetFragment(window, location, history)) {

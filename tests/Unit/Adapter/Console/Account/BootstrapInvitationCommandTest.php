@@ -33,6 +33,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Tester\CommandTester;
 
 /**
@@ -52,8 +53,13 @@ final class BootstrapInvitationCommandTest extends TestCase
      * @phpstan-param array<string, string|bool> $options
      */
     #[DataProvider('denials')]
-    public function testAdmission(string $env, array $options, int $exit, string $message): void
-    {
+    public function testAdmission(
+        string $env,
+        array $options,
+        int $exit,
+        ?string $message,
+        int $verbosity = OutputInterface::VERBOSITY_NORMAL
+    ): void {
         $user = UserId::generate();
         $database = $this->createMock(Connection::class);
         $database->expects($this->never())->method('transactional');
@@ -67,17 +73,27 @@ final class BootstrapInvitationCommandTest extends TestCase
             self::ORIGIN
         ));
 
-        self::assertSame($exit, $test->execute($options + ['user-id' => $user->toString()]));
-        self::assertStringContainsString($message, $test->getDisplay());
+        self::assertSame(
+            $exit,
+            $test->execute($options + ['user-id' => $user->toString()], ['verbosity' => $verbosity])
+        );
+        if ($message === null) {
+            self::assertSame('', $test->getDisplay());
+        } else {
+            self::assertStringContainsString($message, $test->getDisplay());
+        }
     }
 
     /**
      * Supplies unsafe or incomplete operator intent
      *
-     * @return iterable<array{string, array<string, string|bool>, int, string}>
+     * @return iterable<array{string, array<string, string|bool>, int, ?string, 4?: int}>
      */
     public static function denials(): iterable
     {
+        yield 'silent output' => [
+            'local', [], Command::INVALID, null, OutputInterface::VERBOSITY_SILENT
+        ];
         yield 'remote environment' => ['prod', [], Command::FAILURE, 'verified local'];
         yield 'two operations' => ['local', ['--retry' => 'a', '--resend' => 'b'], Command::INVALID, 'one exact'];
         yield 'unconfirmed' => ['local', ['--retry' => 'a'], Command::INVALID, 'one exact'];

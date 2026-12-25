@@ -19,7 +19,7 @@ final class ManagedStartup
         $output = $outputRoot.'/symfony';
         Native::require(!Native::exists($path.'/var/local-runtime/project'),
             'This checkout has standalone runtime state; use its original tools before switching');
-        foreach (['/runtime.env', '/dist', '/deps', '/vendor', '/var/cache/account-pack', '/var/cache/npm'] as $suffix) {
+        foreach (['/runtime.env', '/dist', '/deps', '/vendor', '/var/cache/npm'] as $suffix) {
             Native::require(Native::canonical($output.$suffix) === $output.$suffix,
                 'Symfony output must belong to the selected runtime');
         }
@@ -45,17 +45,6 @@ final class ManagedStartup
         $volumes = Native::lines(Native::run(['docker', 'volume', 'ls', '--format', '{{.Name}}'], $path, capture: true));
         Native::require(array_intersect([$project.'_account-database', $project.'_account-postgres'], $volumes) === [],
             'Previous MySQL or PostgreSQL storage remains; use a fresh checkout and retain the original volume');
-        $archive = '/var/cache/account-pack/fight-react-0.1.0.tgz';
-        $override = getenv('PROJECT_SYMFONY_ACCOUNT_PACK');
-        $input = $override === false ? $path.$archive : $override;
-        if ($override !== false || Native::exists($input) || !Native::exists($output.$archive)) {
-            Native::require(Native::canonical($input) === $input && is_file($input), 'Place the retained UI archive at '.$path.$archive);
-            $bytes = Native::read($input);
-            Native::require(!is_link($output.$archive), 'Aliased Symfony runtime archive');
-            if (!is_file($output.$archive) || Native::read($output.$archive) !== $bytes) {
-                Native::writePrivate($output.$archive, $bytes);
-            }
-        }
         $app->configure(in_array($database, $volumes, true));
         foreach (['vendor', 'deps', 'dist', 'var/cache/npm'] as $directory) {
             Native::mkdir($output.'/'.$directory);

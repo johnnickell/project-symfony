@@ -135,18 +135,21 @@ abstract readonly class DoctrineGrantRepository extends BaseRepository
      * @param array<string, int|string|null> $state
      * @param array<string, int|string|null> $successor
      */
-    protected function replaceAndAppend(array $state, array $successor): bool
+    protected function replaceAndAppend(array $state, array $successor, bool $requireUnexpired = false): bool
     {
         try {
-            $this->connection()->transactional(function () use ($state, $successor): void {
-                $this->updateGeneration($state);
+            return $this->connection()->transactional(function () use ($state, $successor, $requireUnexpired): bool {
+                if (!$this->updateGeneration($state, $requireUnexpired)) {
+                    return false;
+                }
+
                 $this->insert($successor);
+
+                return true;
             });
         } catch (UniqueConstraintViolationException) {
             return false;
         }
-
-        return true;
     }
 
     /**
@@ -203,15 +206,20 @@ abstract readonly class DoctrineGrantRepository extends BaseRepository
      *
      * @param array<string, int|string|null> $state
      */
-    private function updateGeneration(array $state): void
+    private function updateGeneration(array $state, bool $requireUnexpired = false): bool
     {
-        $this->updateDelivery($state);
+        if (!$this->updateDelivery($state, $requireUnexpired)) {
+            return false;
+        }
+
         $this->manager->createQuery(<<<DQL
             UPDATE {$this->grant} r SET r.revision = :revision, r.consumedAt = :consumed_at,
                 r.revokedAt = :revoked_at WHERE r.id = :id
             DQL)->setParameters(array_intersect_key($state, array_flip([
             'revision', 'consumed_at', 'revoked_at', 'id'
         ])))->execute();
+
+        return true;
     }
 
     /**
@@ -219,17 +227,33 @@ abstract readonly class DoctrineGrantRepository extends BaseRepository
      *
      * @param array<string, int|string|null> $state
      */
-    private function updateDelivery(array $state): void
+    private function updateDelivery(array $state, bool $requireUnexpired): bool
     {
+        $parameters = array_intersect_key($state, array_flip([
+            'ciphertext', 'due_at', 'status', 'claim_token', 'claimed_at', 'lease_until', 'attempt_count',
+            'last_attempt_at', 'last_outcome_at', 'last_failure', 'delivery_id'
+        ]));
+        if ($requireUnexpired) {
+            $table = $this->manager->getClassMetadata($this->delivery)->getTableName();
+            $changed = $this->connection()->executeStatement(<<<SQL
+                UPDATE $table SET ciphertext = :ciphertext, due_at = :due_at,
+                    status = :status, claim_token = :claim_token, claimed_at = :claimed_at, lease_until = :lease_until,
+                    attempt_count = :attempt_count, last_attempt_at = :last_attempt_at,
+                    last_outcome_at = :last_outcome_at, last_failure = :last_failure
+                WHERE delivery_id = :delivery_id AND expires_at > (clock_timestamp() AT TIME ZONE 'UTC')
+                SQL, $parameters);
+
+            return (int) $changed === 1;
+        }
+
         $this->manager->createQuery(<<<DQL
             UPDATE {$this->delivery} d SET d.encryptedMaterial = :ciphertext, d.dueAt = :due_at,
                 d.status = :status, d.claimToken = :claim_token, d.claimedAt = :claimed_at, d.leaseUntil = :lease_until,
                 d.attemptCount = :attempt_count, d.lastAttemptAt = :last_attempt_at, d.lastOutcomeAt = :last_outcome_at,
                 d.lastFailure = :last_failure WHERE d.id = :delivery_id
-            DQL)->setParameters(array_intersect_key($state, array_flip([
-            'ciphertext', 'due_at', 'status', 'claim_token', 'claimed_at', 'lease_until', 'attempt_count',
-            'last_attempt_at', 'last_outcome_at', 'last_failure', 'delivery_id'
-        ])))->execute();
+            DQL)->setParameters($parameters)->execute();
+
+        return true;
     }
 
     /**

@@ -33,9 +33,11 @@ use Throwable;
  *
  * Inspects one retained bootstrap attempt and admits recovery only for its exact current generation.
  */
-#[AsCommand('access:bootstrap:invitation', 'Inspect or recover the invitation for the retained bootstrap User ID')]
+#[AsCommand(self::NAME, 'Inspect or recover the invitation for the retained bootstrap User ID')]
 final class BootstrapInvitationCommand extends Command
 {
+    public const string NAME = 'access:bootstrap:invitation';
+
     /**
      * Constructs BootstrapInvitationCommand
      */
@@ -71,6 +73,10 @@ final class BootstrapInvitationCommand extends Command
             $output->writeln('Bootstrap invitation inspection requires a verified local account environment.');
 
             return Command::FAILURE;
+        }
+
+        if ($output->isSilent()) {
+            return Command::INVALID;
         }
 
         $retry = $input->getOption('retry');

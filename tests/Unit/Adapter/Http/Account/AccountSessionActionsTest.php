@@ -454,13 +454,14 @@ final class AccountSessionActionsTest extends TestCase
     }
 
     /**
-     * Resolves the target from live bearer authority and treats incorrect current proof as a conflict
+     * Separates current-password field validation from a loss of authenticated User authority
      */
     public function testChangesOnlyCurrentOwnerPassword(): void
     {
         $user = $this->activeUser($this->clock()->now());
         $users = $this->createMock(UserRepository::class);
-        $users->expects($this->exactly(2))->method('getById')->with($user->getId())->willReturn($user);
+        $users->expects($this->exactly(3))->method('getById')->with($user->getId())->willReturn($user, $user, null);
+        $users->expects($this->once())->method('validateRecoveryAuthority')->willReturn(true);
         $users->expects($this->once())->method('replaceAuthenticationAuthority')->willReturn(true);
         $store = $this->createStub(RefreshSessionRepository::class);
         $store->method('getAllActiveByUserId')->willReturn([]);
@@ -483,7 +484,7 @@ final class AccountSessionActionsTest extends TestCase
         );
         $db->method('fetchOne')->willReturn('[]');
         $input = $this->input($db);
-        $remaining = [$principal, $principal];
+        $remaining = [$principal, $principal, $principal];
         $action = new ChangePasswordAction(
             $input,
             static function () use (&$remaining): AuthenticatedUserPrincipal {
@@ -495,8 +496,12 @@ final class AccountSessionActionsTest extends TestCase
         );
         $body = '{"current_password":"current","password":"Replacement1!","password_confirmation":"Replacement1!"}';
         $wrong = $action->handle($this->request(null, str_replace('"current"', '"mistaken"', $body)));
-        self::assertSame(409, $wrong->getStatusCode());
+        self::assertSame(422, $wrong->getStatusCode());
         self::assertSame([], $wrong->headers->getCookies());
+        self::assertSame([
+            'status' => 'fail',
+            'data'   => ['fields' => ['body.current_password' => ['Current password is incorrect.']]]
+        ], json_decode((string) $wrong->getContent(), true, flags: JSON_THROW_ON_ERROR));
         $request = $this->request(self::REFRESH, $body, 'password/change');
         $request->attributes->set('_route', 'account_password_change');
 
@@ -517,6 +522,10 @@ final class AccountSessionActionsTest extends TestCase
         self::assertSame($expectedChargeCount, $chargeCount);
         self::assertSame('{"status":"success","data":{"changed":true}}', $success->getContent());
         self::assertCount(2, $success->headers->getCookies());
+        $lost = $action->handle($this->request(self::REFRESH, $body));
+        self::assertSame(401, $lost->getStatusCode());
+        self::assertSame('Bearer', $lost->headers->get('WWW-Authenticate'));
+        self::assertStringNotContainsString('current_password', (string) $lost->getContent());
         self::assertSame(401, $action->handle($this->request(self::REFRESH, $body))->getStatusCode());
     }
 

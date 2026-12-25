@@ -148,13 +148,11 @@ not a deployment or globally clean security claim; no ongoing security gate is i
 
 ## Build the account frontend locally
 
-The Symfony workspace shell consumes the retained `@fight/react@0.1.0` archive from Agent OS TASK-00598.
-Use the [approved replacement archive](planning/tasks/00009-TASK.md#coordination) with the admin revocation keyboard
-fix. It has the same package name and version as the historical archive, but the bytes and digest differ.
-For managed work, follow [managed startup](docs/engineering/LOCAL_TOOLING.md#managed-task-startup) to supply the
-archive and rebuild through the bound `up`. For standalone work on its original installation, place it at
-`var/cache/account-pack/fight-react-0.1.0.tgz` before `./bin/prepare`. The pinned Node 24 service installs from
-`client/package-lock.json` and builds. To rebuild a standalone checkout with its already installed dependencies, run
+The Symfony workspace shell uses the published `@fight-systems/react-foundation@0.4.0` package.
+The pinned Node 24 service installs the checksummed dependencies in `client/package-lock.json` and
+builds the frontend. Use [managed startup](docs/engineering/LOCAL_TOOLING.md#managed-task-startup) for
+a managed TASK, or `./bin/prepare` for a standalone checkout. To rebuild a prepared standalone checkout
+with its installed dependencies, run
 `./bin/runtime docker compose run --rm --no-deps -T assets npm run build`.
 
 For standalone work only, rebuild automatically as you edit by running this in a separate terminal from the
@@ -169,7 +167,7 @@ its existing HTTPS origin to see changes. No extra port or watcher starts with `
 watching without stopping the stack. Use the one-shot build for TypeScript checks. After dependency changes,
 rerun preparation before starting watch again.
 
-The asset build verifies the archive again, checks public TypeScript exports and writes JavaScript, CSS and the
+The asset build checks public TypeScript exports and writes JavaScript, CSS and the
 Fight mark and favicon to `public/dist/`. The SVGs come unchanged from the installed Fight Common package’s
 [identity assets](https://github.com/johnnickell/fight-common/blob/v2.0.0/docs/identity.md) (MIT, copyright 2026
 John Nickell). The build includes its license as `public/dist/fight-identity-LICENSE.txt`. Open `/` on the

@@ -187,24 +187,14 @@ final readonly class DoctrineActivationGrantRepository extends DoctrineGrantRepo
         }
 
         if ($current->isBootstrap()) {
-            // Take the write lock mode before checking the clock, in addition to the existing row locks.
-            $connection = $this->manager->getConnection();
-            $connection->executeStatement('LOCK TABLE activation_grants IN ROW EXCLUSIVE MODE');
-            $unexpired = $connection->fetchOne(
-                <<<'SQL'
-                SELECT 1 FROM activation_grants
-                WHERE id = ? AND bootstrap AND expires_at > (clock_timestamp() AT TIME ZONE 'UTC')
-                SQL,
-                [$current->getId()->toString()]
-            ) !== false;
-            if (!$unexpired) {
-                return false;
-            }
+            // Acquire the write lock mode before the expiry predicate is evaluated.
+            $this->manager->getConnection()->executeStatement('LOCK TABLE activation_grants IN ROW EXCLUSIVE MODE');
         }
 
         return $this->replaceAndAppend(
             StoredActivationGrant::state($terminalPredecessor),
-            StoredActivationGrant::state($successor)
+            StoredActivationGrant::state($successor),
+            requireUnexpired: $current->isBootstrap()
         );
     }
 

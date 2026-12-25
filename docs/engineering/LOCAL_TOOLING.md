@@ -82,10 +82,8 @@ hook checks the HTTPS response and asset bytes at that exact loopback origin bef
 `status` and `logs` do not run either hook or enroll a route. [TASK-00042](https://github.com/johnnickell/project-symfony/blob/fe3f490b8bbd93d336946ed1bc56bd481838544d/planning/tasks/00042-TASK.md)
 owns shared ingress adoption.
 
-Supply the approved React archive before startup. Use the existing checkout cache input, or set
-`PROJECT_SYMFONY_ACCOUNT_PACK` to the absolute path of a retained copy outside the checkout, so disposable
-QA need not leave a private archive in source. Symfony copies the archive to the selected runtime output;
-Compose keeps generated config, keys, installed dependencies and assets there. A checkout-local `.env`, when
+The assets service installs the public npm dependencies from the client lockfile. Compose keeps generated
+configuration, keys, installed dependencies and assets in the selected runtime output. A checkout-local `.env`, when
 present, controls the loopback port; choose a free port when stacks run together. Do not reset missing keys
 for a database that already exists.
 

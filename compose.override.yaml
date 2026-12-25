@@ -81,7 +81,6 @@ services:
       - sh
       - -ec
       - |
-        node verify-pack.mjs
         input=$$(sha256sum package.json package-lock.json)
         receipt=../var/cache/npm/locked.input
         if [ ! -f node_modules/.package-lock.json ] || [ ! -f "$$receipt" ] || [ "$$(cat "$$receipt")" != "$$input" ]; then
@@ -112,11 +111,6 @@ services:
       - type: bind
         source: ${PROJECT_SYMFONY_OUTPUT:-./var}/symfony/var/cache/npm
         target: /app/var/cache/npm
-        bind: { create_host_path: false }
-      - type: bind
-        source: ${PROJECT_SYMFONY_OUTPUT:-./var}/symfony/var/cache/account-pack
-        target: /app/var/cache/account-pack
-        read_only: true
         bind: { create_host_path: false }
 
   redis:

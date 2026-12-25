@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Adapter\Http\Account;
 
+use Fight\AccessControl\Domain\AccessControl\Permission\PermissionId;
 use Fight\AccessControl\Domain\AccessControl\Permission\Query\GetPermissionById;
 use Fight\AccessControl\Domain\AccessControl\Permission\Query\PermissionView;
 use Fight\AccessControl\Domain\AccessControl\Role\Query\GetRoleById;
@@ -12,6 +13,7 @@ use Fight\AccessControl\Domain\AccessControl\Role\RoleId;
 use Fight\AccessControl\Domain\AccessControl\Role\RoleRevision;
 use Fight\AccessControl\Domain\AccessControl\User\Query\UserView;
 use Fight\Common\Application\Error\Exception\ResourceNotFound;
+use Fight\Common\Application\Error\Exception\StateConflict;
 use Fight\Common\Application\Messaging\Query\QueryBus;
 use LogicException;
 
@@ -71,16 +73,23 @@ final readonly class AccountCatalogReferences
     }
 
     /**
-     * Reads the current Role revision for a permission update
+     * Reads Permission membership at the exact revision the caller confirmed
      */
-    public function roleRevision(RoleId $id): RoleRevision
+    public function roleHasPermission(RoleId $id, RoleRevision $revision, PermissionId $permission): bool
     {
         $role = $this->queries->fetch(new GetRoleById($id));
         if (!$role instanceof RoleView || !$role->getRoleId()->equals($id)) {
             throw new LogicException('Role details are unavailable.');
         }
 
-        return $role->getRevision();
+        if (!$role->getRevision()->equals($revision)) {
+            throw new StateConflict();
+        }
+
+        return array_any(
+            $role->getPermissionIds(),
+            static fn(PermissionId $assigned): bool => $assigned->equals($permission)
+        );
     }
 
     /**

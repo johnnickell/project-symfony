@@ -310,25 +310,24 @@ final class DoctrineActivationGrantRepositoryTest extends TestCase
         $predecessor = self::issue($user, bootstrap: true);
         $successor = self::issue($user, 'different-fixture', bootstrap: $marked);
         $connection = $this->writer($user, $predecessor);
-        $steps = [];
-        $connection->expects($marked ? $this->once() : $this->never())->method('fetchOne')->willReturnCallback(
-            static function (string $sql, array $arguments) use (&$steps, $predecessor, $unexpired): int|false {
-                self::assertStringContainsString('clock_timestamp()', $sql);
-                self::assertSame([$predecessor->getId()->toString()], $arguments);
-                self::assertSame(['lock'], $steps);
-                $steps[] = 'clock';
-
-                return $unexpired ? 1 : false;
-            }
-        );
-        $writes = !$marked ? 0 : ($unexpired ? 3 : 1);
+        $statements = 0;
+        $connection->expects($this->never())->method('fetchOne');
+        $writes = !$marked ? 0 : ($unexpired ? 3 : 2);
         $connection->expects($this->exactly($writes))->method('executeStatement')->willReturnCallback(
-            static function (string $sql) use (&$steps): int {
-                if ($steps === []) {
+            static function (string $sql, array $params = []) use (&$statements, $predecessor, $unexpired): int {
+                if (++$statements === 1) {
                     self::assertSame('LOCK TABLE activation_grants IN ROW EXCLUSIVE MODE', $sql);
-                    $steps[] = 'lock';
-                } else {
-                    self::assertStringStartsWith('UPDATE activation_grants', $sql);
+
+                    return 0;
+                }
+
+                self::assertStringStartsWith('UPDATE activation_grants', $sql);
+                if ($statements === 2) {
+                    self::assertStringContainsString('expires_at > (clock_timestamp()', $sql);
+                    self::assertSame($predecessor->getDelivery()->getId()->toString(), $params['delivery_id']);
+                    self::assertNull($params['ciphertext']);
+
+                    return (int) $unexpired;
                 }
 
                 return 1;
@@ -344,7 +343,6 @@ final class DoctrineActivationGrantRepositoryTest extends TestCase
             $predecessor->revoke(self::at()),
             $successor
         ));
-        self::assertSame($marked ? ['lock', 'clock'] : [], $steps);
     }
 
     /**

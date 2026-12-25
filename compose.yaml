@@ -157,12 +157,11 @@ services:
     image: node:24.23.0-bookworm@sha256:9a870218441ce75f25e49dff2ab2a8eefd47004b77da810b4b51986adf4cffcc
     user: "${FIGHT_WRITER_UID:-1000}:${FIGHT_WRITER_GID:-1000}"
     working_dir: /app/client
-    command: ["sh", "-ec", "node verify-pack.mjs && npm ci --cache ../var/cache/npm && npm run build"]
+    command: ["sh", "-ec", "npm ci --cache ../var/cache/npm && npm run build"]
     volumes:
       - ./client:/app/client
       - ./public/dist:/app/public/dist
       - ./vendor/johnnickell/fight-common:/app/vendor/johnnickell/fight-common:ro
-      - ./var/cache/account-pack:/app/var/cache/account-pack:ro
       - ./var/cache/npm:/app/var/cache/npm
     networks:
       - app-network

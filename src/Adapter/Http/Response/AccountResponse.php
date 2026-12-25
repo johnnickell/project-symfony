@@ -10,9 +10,11 @@ use App\Adapter\Http\Input\Account\NewPasswordRejected;
 use App\Adapter\Http\Security\Account\AccountCookies;
 use Fight\AccessControl\Application\AccessControl\Timing\Service\Clock;
 use Fight\AccessControl\Application\AccessControl\User\Security\TokenSet;
+use Fight\AccessControl\Domain\AccessControl\User\Exception\CurrentPasswordMismatch;
 use Fight\Common\Adapter\Http\Error\SafeHttpErrorPolicy;
 use Fight\Common\Adapter\Http\Error\SafeHttpMetadata;
 use Fight\Common\Adapter\Http\Error\SafeHttpPresentation;
+use Fight\Common\Application\Error\Exception\RuleViolation;
 use SensitiveParameter;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Throwable;
@@ -39,7 +41,11 @@ final readonly class AccountResponse
      */
     public function failure(Throwable $failure, bool $clear = false): JsonResponse
     {
+        $currentPasswordMismatch = $failure instanceof CurrentPasswordMismatch;
         $presentation = match (true) {
+            $currentPasswordMismatch => new SafeHttpPresentation(
+                data: ['fields' => ['body.current_password' => ['Current password is incorrect.']]]
+            ),
             $failure instanceof NewPasswordRejected => new SafeHttpPresentation(
                 data: ['fields' => ['body.password' => [NewPasswordPolicy::RULES['guidance']]]]
             ),
@@ -51,7 +57,8 @@ final readonly class AccountResponse
             ),
             default => null,
         };
-        [$status, $envelope, $headers] = $this->errors->present($failure, $presentation);
+        $category = $currentPasswordMismatch ? new RuleViolation() : $failure;
+        [$status, $envelope, $headers] = $this->errors->present($category, $presentation);
 
         return $this->finish(new JsonResponse($envelope->toArray(), $status, $headers), $clear);
     }
@@ -59,7 +66,7 @@ final readonly class AccountResponse
     /**
      * Returns the scoped acknowledgement without exposing grant or session material
      *
-     * @phpstan-param array{accepted: true}|array{completed: true}|array{changed: true}|null $data
+     * @param array{accepted: true}|array{completed: true}|array{changed: true}|array{revision: string}|null $data
      */
     public function acknowledge(?array $data = null, bool $clear = false): JsonResponse
     {

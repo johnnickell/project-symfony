@@ -51,6 +51,7 @@ use Fight\AccessControl\Domain\AccessControl\Role\Query\RoleView;
 use Fight\AccessControl\Domain\AccessControl\Role\Role;
 use Fight\AccessControl\Domain\AccessControl\Role\RoleId;
 use Fight\AccessControl\Domain\AccessControl\Role\RoleName;
+use Fight\AccessControl\Domain\AccessControl\Role\RoleRevision;
 use Fight\AccessControl\Domain\AccessControl\User\UserId;
 use Fight\Common\Adapter\Http\Error\SafeHttpErrorPolicy;
 use Fight\Common\Application\Error\Exception\PreconditionFailed;
@@ -66,6 +67,7 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
+use RuntimeException;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Throwable;
@@ -101,6 +103,8 @@ final class CustomRoleMutationTest extends TestCase
 
     private const string REVISION = '61cb9549-f18a-4a3e-8ea7-799c1ae52f72:1';
 
+    private const string NEXT_REVISION = '61cb9549-f18a-4a3e-8ea7-799c1ae52f72:2';
+
     private const string ROLE = '5acc39b0-1066-4d67-b6e1-45b628c2222e';
 
     private const string PERMISSION = 'ff4975e9-328d-4339-a044-8b92a87b14d0';
@@ -120,14 +124,16 @@ final class CustomRoleMutationTest extends TestCase
         array $body,
         string $type,
         int $status,
-        ?array $data
+        ?array $data,
+        bool $hasPermission = false
     ): void {
         $actor = self::actor($permission);
         $bus = $this->createMock(CommandBus::class);
         $queries = $this->createMock(QueryBus::class);
-        $view = self::role();
+        $isPermissionMutation = in_array($operation, ['grant', 'revoke'], true);
+        $view = self::role(revision: $isPermissionMutation ? self::REVISION : null, hasPermission: $hasPermission);
         $id = null;
-        $observe = static function (Command $command) use (&$id, $actor, $type, $body, $view): void {
+        $observe = static function (Command $command) use (&$id, $actor, $type, $body): void {
             self::assertInstanceOf($type, $command);
             /** @var RoleCommand $command */
             self::assertTrue($command->getActorId()->equals($actor->getUserId()));
@@ -146,11 +152,11 @@ final class CustomRoleMutationTest extends TestCase
 
             if ($command instanceof GrantPermissionToCustomRole || $command instanceof RevokePermissionFromCustomRole) {
                 self::assertSame(self::PERMISSION, $command->getPermissionId()->toString());
-                self::assertTrue($view->getRevision()->equals($command->getExpectedRevision()));
+                self::assertSame($body['expected_revision'], $command->getExpectedRevision()->toString());
             }
         };
         $action = $this->action(static fn(): AuthenticatedUserPrincipal => $actor, $bus, $queries, $observe);
-        if (in_array($operation, ['rename', 'grant', 'revoke'], true)) {
+        if ($operation === 'rename' || $isPermissionMutation) {
             $queries->expects($this->once())->method('fetch')->with(new GetRoleById($view->getRoleId()))
                 ->willReturn($view);
         } else {
@@ -178,7 +184,7 @@ final class CustomRoleMutationTest extends TestCase
      * Gives the wire intents independently of the production definitions
      *
      * @return iterable<array{string, string, string, array<string, mixed>, class-string<Command>, int,
-     *     array<string, mixed>|null}>
+     *     array<string, mixed>|null, 7?: bool}>
      */
     public static function intents(): iterable
     {
@@ -187,10 +193,15 @@ final class CustomRoleMutationTest extends TestCase
             RenameCustomRole::class, 200, ['role_id' => self::ROLE, 'name' => 'ROLE_NEW', 'managed' => false]];
         yield ['remove', 'DELETE', 'DELETE_ROLES', ['expected_revision' => self::REVISION, 'confirm' => true],
             RemoveCustomRole::class, 200, null];
-        yield ['grant', 'PUT', 'MANAGE_ROLE_PERMISSIONS', ['confirm' => true],
-            GrantPermissionToCustomRole::class, 200, null];
-        yield ['revoke', 'DELETE', 'MANAGE_ROLE_PERMISSIONS', ['confirm' => true],
-            RevokePermissionFromCustomRole::class, 200, null];
+        $confirmed = ['confirm' => true, 'expected_revision' => self::REVISION];
+        yield ['grant', 'PUT', 'MANAGE_ROLE_PERMISSIONS', $confirmed,
+            GrantPermissionToCustomRole::class, 200, ['revision' => self::NEXT_REVISION]];
+        yield ['grant', 'PUT', 'MANAGE_ROLE_PERMISSIONS', $confirmed,
+            GrantPermissionToCustomRole::class, 200, ['revision' => self::REVISION], true];
+        yield ['revoke', 'DELETE', 'MANAGE_ROLE_PERMISSIONS', $confirmed,
+            RevokePermissionFromCustomRole::class, 200, ['revision' => self::NEXT_REVISION], true];
+        yield ['revoke', 'DELETE', 'MANAGE_ROLE_PERMISSIONS', $confirmed,
+            RevokePermissionFromCustomRole::class, 200, ['revision' => self::REVISION]];
     }
 
     /**
@@ -199,20 +210,26 @@ final class CustomRoleMutationTest extends TestCase
      * @phpstan-param array<string, mixed> $body
      */
     #[DataProvider('invalidIntents')]
-    public function testRejectsInvalidIntent(string $operation, string $method, array $body, string $id): void
-    {
+    public function testRejectsInvalidIntent(
+        string $operation,
+        string $method,
+        array $body,
+        string $id,
+        ?string $permission = null
+    ): void {
         $actor = self::actor('CREATE_ROLES', 'UPDATE_ROLES', 'DELETE_ROLES', 'MANAGE_ROLE_PERMISSIONS');
         $bus = $this->createMock(CommandBus::class);
-        $queries = $this->createStub(QueryBus::class);
+        $queries = $this->createMock(QueryBus::class);
+        $queries->expects($this->never())->method('fetch');
         $action = $this->action(static fn(): AuthenticatedUserPrincipal => $actor, $bus, $queries);
 
-        self::assertSame(400, $action(self::request($method, $body), $operation, $id, null)->getStatusCode());
+        self::assertSame(400, $action(self::request($method, $body), $operation, $id, $permission)->getStatusCode());
     }
 
     /**
      * Supplies ambiguous or malformed body fields and malformed target identities
      *
-     * @return iterable<array{string, string, array<string, mixed>, string}>
+     * @return iterable<array{string, string, array<string, mixed>, string, 4?: string}>
      */
     public static function invalidIntents(): iterable
     {
@@ -225,9 +242,13 @@ final class CustomRoleMutationTest extends TestCase
         yield ['rename', 'PATCH', ['name' => 'ROLE_NEW', 'expected_revision' => 'invalid'], self::ROLE];
         yield ['remove', 'DELETE', ['expected_revision' => self::REVISION, 'confirm' => 1], self::ROLE];
         yield ['remove', 'DELETE', ['expected_revision' => self::REVISION, 'confirm' => true], 'invalid'];
-        yield ['grant', 'PUT', ['confirm' => true], self::ROLE];
-        yield ['grant', 'PUT', ['confirm' => false], self::ROLE];
-        yield ['revoke', 'DELETE', ['confirm' => false], self::ROLE];
+        yield ['grant', 'PUT', ['confirm' => true], self::ROLE, self::PERMISSION];
+        yield [
+            'grant', 'PUT', ['confirm' => false, 'expected_revision' => self::REVISION], self::ROLE, self::PERMISSION
+        ];
+        yield ['grant', 'PUT', ['confirm' => true, 'expected_revision' => self::REVISION], self::ROLE];
+        yield ['revoke', 'DELETE', ['confirm' => false, 'expected_revision' => self::REVISION], self::ROLE];
+        yield ['revoke', 'DELETE', ['confirm' => true, 'expected_revision' => 123], self::ROLE, self::PERMISSION];
         yield ['rename', 'PATCH', ['expected_revision' => self::REVISION], self::ROLE];
     }
 
@@ -321,10 +342,38 @@ final class CustomRoleMutationTest extends TestCase
             $this->createMock(CommandBus::class),
             $queries
         );
-        $request = self::request('PUT', ['confirm' => true]);
+        $request = self::request('PUT', ['confirm' => true, 'expected_revision' => self::REVISION]);
         self::assertSame(404, $action($request, 'grant', self::ROLE, self::PERMISSION)->getStatusCode());
         $unrelated = $action($request, 'grant', RoleId::generate()->toString(), self::PERMISSION);
         self::assertSame(500, $unrelated->getStatusCode());
+    }
+
+    /**
+     * A stale view or interrupted dispatch cannot report the request's settled revision
+     */
+    public function testPermissionMutationDoesNotReportAnUnsettledRevision(): void
+    {
+        $actor = self::actor('MANAGE_ROLE_PERMISSIONS');
+        $queries = $this->createMock(QueryBus::class);
+        $role = RoleId::fromString(self::ROLE);
+        $queries->expects($this->exactly(2))->method('fetch')->with(new GetRoleById($role))->willReturn(
+            self::role(revision: self::NEXT_REVISION),
+            self::role(revision: self::REVISION)
+        );
+        $bus = $this->createMock(CommandBus::class);
+        $action = $this->action(
+            static fn(): AuthenticatedUserPrincipal => $actor,
+            $bus,
+            $queries,
+            static fn() => throw new RuntimeException('private dispatch failure')
+        );
+        $body = ['confirm' => true, 'expected_revision' => self::REVISION];
+        $stale = $action(self::request('PUT', $body), 'grant', self::ROLE, self::PERMISSION);
+        self::assertSame(409, $stale->getStatusCode());
+        $interrupted = $action(self::request('DELETE', $body), 'revoke', self::ROLE, self::PERMISSION);
+        self::assertSame(500, $interrupted->getStatusCode());
+        self::assertStringNotContainsString(self::REVISION, (string) $interrupted->getContent());
+        self::assertStringNotContainsString('private', (string) $interrupted->getContent());
     }
 
     /**
@@ -449,13 +498,18 @@ final class CustomRoleMutationTest extends TestCase
     /**
      * Builds a current state distinct from the caller's displayed revision
      */
-    private static function role(?RoleId $id = null): RoleView
+    private static function role(?RoleId $id = null, ?string $revision = null, bool $hasPermission = false): RoleView
     {
-        return RoleView::fromRole(Role::define(
+        $at = new DateTimeImmutable();
+
+        return RoleView::fromRole(Role::reconstitute(
             $id ?? RoleId::fromString(self::ROLE),
             RoleName::fromString('ROLE_NEW'),
-            [],
-            new DateTimeImmutable()
+            $hasPermission ? [PermissionId::fromString(self::PERMISSION)] : [],
+            false,
+            $at,
+            $at,
+            $revision === null ? RoleRevision::initial() : RoleRevision::fromString($revision)
         ));
     }
 

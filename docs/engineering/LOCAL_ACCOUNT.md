@@ -20,14 +20,13 @@ If startup finds those resources for this selection, use a fresh checkout. Keep 
 its unfinished bootstrap state intact. There is no import, in-place upgrade or reset procedure.
 
 **Managed TASK:** follow [managed TASK startup](LOCAL_TOOLING.md#managed-task-startup) from the assigned
-checkout. Supply the verified UI archive and set a free `HTTPS_PORT` in that checkout's `.env` if needed.
+checkout. Set a free `HTTPS_PORT` in that checkout's `.env` if needed.
 Use the original bound `up`. After it reports `services_ready`, get the
 [verified loopback origin](#check-readiness-before-using-any-credentials) from the selected output.
 Use bound `status` and `logs` to inspect failures; [recover through the same owner](BUILD.md#failure-diagnosis).
 Do not switch to standalone preparation. Shared ingress adoption is separate.
 
-**Standalone only:** from the intended checkout, copy `.env.example` to `.env` if needed and place the
-[verified retained UI archive](../../README.md#build-the-account-frontend-locally). On native Linux, set the
+**Standalone only:** from the intended checkout, copy `.env.example` to `.env` if needed. On native Linux, set the
 [checkout's user and group](BUILD.md#preparation-and-isolation) first. Change `HTTPS_PORT` in each concurrent
 checkout's `.env` or export it for that invocation.
 
@@ -208,7 +207,8 @@ original application revision together. The new procedure uses the configured Sy
 
 Write one synthetic address to `account/first-admin` under the
 [selected runtime directory](#find-the-selected-application-files). Keep mode `0600`.
-Use a private terminal and retain the User ID printed before dispatch.
+Use a private terminal and retain the User ID printed before dispatch. The bootstrap command refuses
+`--silent` so the attempt can be reconciled.
 
 ```sh
 ./bin/console --env=local --no-debug access:bootstrap:admin --confirm --no-interaction

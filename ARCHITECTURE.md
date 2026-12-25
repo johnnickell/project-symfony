@@ -159,13 +159,14 @@ Symfony Scheduler → checkout lock → one UTC minute tick ─┴→ bounded lo
     → committed work lookup → package claim → checkout Mailpit → package outcome
 ```
 
-First-administrator bootstrap is a separate, explicitly confirmed Console operation for a trusted local operator. It commits the only
-allowed identity and message IDs in the same transaction as the human-only managed catalog and its audit. The
-catalog fence serializes competing claims. The package then commits the invitation and role assignment separately.
-Before moving on, Symfony checks the persisted User and the package's audit correlation for the exact grant and
-assignment. The reservation remains after success; it cannot be repurposed. There is no HTTP bootstrap, Agent
-binding or policy reconciler. The User write fence rejects the reserved identity's pending-to-active transition
-until bootstrap completion, so package activation cannot commit the consumed grant or first session before then.
+A confirmed local operator runs `access:bootstrap:admin` through native Symfony Console. The shared
+AccessControl handler holds the PostgreSQL catalog fence through one commit for the required managed definitions,
+pending User, both Role memberships, marked activation grant and permanent bootstrap evidence. The record survives
+removal of the original User and grant. Delivery starts after commit. After an uncertain result, the operator
+uses the original User ID with `access:bootstrap:invitation` to check the guarded record and current package
+queries. Recovery acts only on the exact eligible marked generation. Replacement checks expiry in the write
+that first changes the predecessor. Only the local Console exposes bootstrap and its recovery operations.
+
 Protected session routes use independent permissions for self-service and cross-user reads and revocations.
 Revocation rechecks the actor under the catalog, User and current session locks inside the package transaction.
 The administrative package handler also checks the installed managed Role and Permission and an existing target. Session lists sort by creation then ID; they omit owner IDs and unavailable device metadata
@@ -175,8 +176,8 @@ and restricted audit together; successful API responses and the package success 
 Invitation status requires `READ_USERS`; recovery requires `MANAGE_USER_INVITATIONS`. The guarded package
 transaction rechecks the actor under the catalog, User and current session locks and fences the target User.
 Retry only acts on an eligible generation; resend or correction can replace that generation, not the account.
-A pending bootstrap reservation cannot be recovered through HTTP. Status comes from the package query, not a reported delivery
-guess; the worker acts separately. Protected invitation requests use independently committed 60-second rolling
+HTTP status and recovery admit ordinary invitations. The package query reports the persisted delivery status.
+The worker acts separately. Protected invitation requests use independently committed 60-second rolling
 actor budgets, with an additional target budget for recovery.
 
 HTTP issuance checks `INVITE_USERS` and, separately for a confirmed elevated invitation, `ASSIGN_SUPER_ADMIN`.

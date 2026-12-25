@@ -6,6 +6,7 @@ namespace App\Adapter\Http\Responder\Api\Role;
 
 use App\Adapter\Http\OpenApi\AccountWire;
 use App\Adapter\Http\Response\AccountResponse;
+use Fight\AccessControl\Domain\AccessControl\Role\RoleRevision;
 use ProjectTooling\OpenApi\OpenApiResponse;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Throwable;
@@ -27,12 +28,16 @@ final readonly class RevokeCustomRolePermissionResponder
      */
     #[OpenApiResponse(
         'account_role_revoke',
-        null,
+        ['revision' => AccountWire::ROLE_REVISION],
         [...AccountWire::MUTATE, 404],
         special: [409 => AccountWire::ROLE_CONFLICT]
     )]
-    public function respond(?Throwable $result): JsonResponse
+    public function respond(RoleRevision|Throwable $result): JsonResponse
     {
-        return $result === null ? $this->failures->acknowledge() : $this->failures->failure($result);
+        if ($result instanceof Throwable) {
+            return $this->failures->failure($result);
+        }
+
+        return $this->failures->acknowledge(['revision' => $result->toString()]);
     }
 }
