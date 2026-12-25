@@ -149,7 +149,8 @@ the app and Console agree. Compare the resulting account session and admission r
 For direct HTTPS, confirm the database and schema with the database maintainer before running
 `./bin/console --env=local doctrine:migrations:migrate --no-interaction`. Use the actual application
 environment in place of `local` where applicable. An existing MySQL store or a PostgreSQL schema belonging
-to another runtime is ineligible. Only [PostgreSQL migrations](../../database/postgresql/) are loaded.
+to another runtime is ineligible. The migration command checks for an empty schema or the installed
+account baseline before initializing Doctrine migration history. Only [PostgreSQL migrations](../../database/postgresql/) are loaded.
 The [historical MySQL migration files](../../database/migrations/) preserve the old migration history.
 
 ### Inspect an interrupted migration before retrying
