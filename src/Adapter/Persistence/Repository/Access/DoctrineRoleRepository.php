@@ -2,8 +2,10 @@
 
 declare(strict_types=1);
 
-namespace App\Adapter\Persistence\Access;
+namespace App\Adapter\Persistence\Repository\Access;
 
+use App\Adapter\Persistence\Access\AccountCatalogWriteLock;
+use App\Adapter\Persistence\Access\RoleRecord;
 use App\Adapter\Persistence\Repository\BaseRepository;
 use DateTimeImmutable;
 use DateTimeZone;
@@ -36,9 +38,9 @@ final readonly class DoctrineRoleRepository extends BaseRepository implements Ro
     public function __construct(
         private Connection $connection,
         private DoctrinePermissionRepository $permissions,
-        EntityManagerInterface $manager
+        EntityManagerInterface $entityManager
     ) {
-        parent::__construct($manager, RoleRecord::class);
+        parent::__construct($entityManager, RoleRecord::class);
     }
 
     /**
@@ -46,7 +48,7 @@ final readonly class DoctrineRoleRepository extends BaseRepository implements Ro
      */
     public function add(Role $role): void
     {
-        DbalCatalog::lock($this->connection);
+        AccountCatalogWriteLock::lock($this->connection);
         if (!$role->getRevision()->isInitial() || !$this->hasEligibleMembership($role)) {
             throw new RoleConflictException();
         }
@@ -127,7 +129,7 @@ final readonly class DoctrineRoleRepository extends BaseRepository implements Ro
      */
     public function validatePermissionReference(PermissionId $permissionId): bool
     {
-        DbalCatalog::lock($this->connection);
+        AccountCatalogWriteLock::lock($this->connection);
 
         return $this->permissions->getById($permissionId) !== null;
     }
@@ -137,7 +139,7 @@ final readonly class DoctrineRoleRepository extends BaseRepository implements Ro
      */
     public function validateCustomPermissionGrant(Permission $expected): bool
     {
-        DbalCatalog::lock($this->connection);
+        AccountCatalogWriteLock::lock($this->connection);
         $current = $this->permissions->getById($expected->getId());
 
         return $current?->getTier() === PermissionTier::ADMIN_SAFE
@@ -149,7 +151,7 @@ final readonly class DoctrineRoleRepository extends BaseRepository implements Ro
      */
     public function validateCurrent(Role $expected): bool
     {
-        DbalCatalog::lock($this->connection);
+        AccountCatalogWriteLock::lock($this->connection);
 
         return $this->getById($expected->getId())?->hasSameState($expected) === true;
     }
@@ -266,8 +268,8 @@ final readonly class DoctrineRoleRepository extends BaseRepository implements Ro
             'id'             => $role->getId()->toString(),
             'name'           => $role->getName()->toString(),
             'managed'        => (int) $role->isManaged(),
-            'created_at'     => DbalCatalog::timestamp($role->getCreatedAt()),
-            'updated_at'     => DbalCatalog::timestamp($role->getUpdatedAt()),
+            'created_at'     => $role->getCreatedAt()->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s.u'),
+            'updated_at'     => $role->getUpdatedAt()->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s.u'),
             'revision'       => $role->getRevision()->toString(),
             'permission_ids' => json_encode($ids, JSON_THROW_ON_ERROR)
         ];

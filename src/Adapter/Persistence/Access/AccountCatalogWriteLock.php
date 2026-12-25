@@ -4,17 +4,15 @@ declare(strict_types=1);
 
 namespace App\Adapter\Persistence\Access;
 
-use DateTimeImmutable;
-use DateTimeZone;
 use Doctrine\DBAL\Connection;
 use LogicException;
 
 /**
- * Class DbalCatalog
+ * Class AccountCatalogWriteLock
  *
  * Shares the catalog write fence between Role and Permission persistence and bootstrap.
  */
-final class DbalCatalog
+final class AccountCatalogWriteLock
 {
     /**
      * Acquires the catalog fence before any authoritative reference or definition comparison
@@ -42,13 +40,5 @@ final class DbalCatalog
             SQL;
 
         return $connection->fetchOne($sql) !== false;
-    }
-
-    /**
-     * Serializes a catalog timestamp in UTC without truncating microseconds
-     */
-    public static function timestamp(DateTimeImmutable $at): string
-    {
-        return $at->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s.u');
     }
 }

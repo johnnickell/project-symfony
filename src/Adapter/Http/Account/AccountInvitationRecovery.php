@@ -19,45 +19,57 @@ use Fight\Common\Application\Messaging\Query\QueryBus;
 use Fight\Common\Domain\Messaging\Command\Command;
 
 /**
- * Class InvitationRecovery
+ * Class AccountInvitationRecovery
  */
-final readonly class InvitationRecovery
+final readonly class AccountInvitationRecovery
 {
     public const string PERMISSION = 'MANAGE_USER_INVITATIONS';
 
     /**
-     * Constructs InvitationRecovery
+     * Constructs AccountInvitationRecovery
      */
     public function __construct(
-        private AccountAuthAttempts $attempts,
-        private UserRepository $users,
-        private QueryBus $queries,
-        private AccountAdministrationCommit $commit
+        private AccountAuthAttempts $accountAuthAttempts,
+        private UserRepository $userRepository,
+        private QueryBus $queryBus,
+        private AccountAdministrationCommit $accountAdministrationCommit
     ) {
     }
 
     /**
      * Executes recovery for ordinary invitations and keeps marked bootstrap recovery on local Console
      *
-     * @phpstan-param 'retry'|'resend'|'email' $operation
+     * @phpstan-param 'retry'|'resend'|'email' $recoveryOperation
      */
     public function execute(
         AuthenticatedUserPrincipal $principal,
-        UserId $target,
-        string $operation,
-        Command $command
+        UserId $invitedUserId,
+        string $recoveryOperation,
+        Command $recoveryCommand
     ): void {
-        if ($this->users->getById($target) === null || $this->isBootstrap($target)) {
+        if ($this->userRepository->getById($invitedUserId) === null || $this->isBootstrap($invitedUserId)) {
             throw new PermissionDenied();
         }
 
-        $this->attempts->checkInvitationRecovery($principal->getUserId(), $target, $operation);
+        $this->accountAuthAttempts->checkInvitationRecovery(
+            $principal->getUserId(),
+            $invitedUserId,
+            $recoveryOperation
+        );
         try {
-            $this->commit->execute($principal, self::PERMISSION, $command, function () use ($target): void {
-                if (!$this->commit->lockUser($target) || $this->isBootstrap($target)) {
-                    throw new PermissionDenied();
+            $this->accountAdministrationCommit->execute(
+                $principal,
+                self::PERMISSION,
+                $recoveryCommand,
+                function () use ($invitedUserId): void {
+                    if (
+                        !$this->accountAdministrationCommit->lockUser($invitedUserId)
+                        || $this->isBootstrap($invitedUserId)
+                    ) {
+                        throw new PermissionDenied();
+                    }
                 }
-            });
+            );
         } catch (EventDispatchFailed) {
             throw new ServiceUnavailable();
         } catch (ResourceNotFound) {
@@ -68,10 +80,11 @@ final readonly class InvitationRecovery
     /**
      * Reads the latest generation, repeating the check under the target User lock before mutation
      */
-    private function isBootstrap(UserId $target): bool
+    private function isBootstrap(UserId $invitedUserId): bool
     {
-        $status = $this->queries->fetch(new FindInvitationDeliveryStatus($target));
+        $invitationDeliveryStatus = $this->queryBus->fetch(new FindInvitationDeliveryStatus($invitedUserId));
 
-        return $status instanceof InvitationDeliveryStatusView && $status->isBootstrap();
+        return $invitationDeliveryStatus instanceof InvitationDeliveryStatusView
+            && $invitationDeliveryStatus->isBootstrap();
     }
 }

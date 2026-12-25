@@ -74,7 +74,7 @@ git status --porcelain=v1
   [Kernel](../../src/Adapter/Kernel.php). [BootstrapSuperAdminCommand](../../src/Adapter/Console/Account/BootstrapSuperAdminCommand.php)
   registers `access:bootstrap:admin`, checks the local runtime and explicit confirmation, and validates
   the configured address. It shows the User ID before it dispatches the shared command synchronously.
-- **Aligned — one owning transaction.** [DbalBootstrapEvidence](../../src/Adapter/Persistence/Access/DbalBootstrapEvidence.php)
+- **Aligned — one owning transaction.** [DbalBootstrapEvidenceRepository](../../src/Adapter/Persistence/Repository/Access/DbalBootstrapEvidenceRepository.php)
   uses the account catalog fence and retains the permanent record on Doctrine's transaction. The package owns
   the eligibility decision and atomic account operation. A separate local
   [invitation command](../../src/Adapter/Console/Account/BootstrapInvitationCommand.php) inspects the same

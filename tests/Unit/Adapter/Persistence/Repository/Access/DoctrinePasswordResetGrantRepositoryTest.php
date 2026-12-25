@@ -2,17 +2,19 @@
 
 declare(strict_types=1);
 
-namespace App\Tests\Unit\Adapter\Persistence\Access;
+namespace App\Tests\Unit\Adapter\Persistence\Repository\Access;
 
-use App\Adapter\Persistence\Access\DoctrineGrantRepository;
-use App\Adapter\Persistence\Access\DoctrinePasswordResetGrantRepository;
-use App\Adapter\Persistence\Access\DoctrineUserRepository;
 use App\Adapter\Persistence\Access\GrantGeneration;
-use App\Adapter\Persistence\Access\GrantMapping;
 use App\Adapter\Persistence\Access\StoredPasswordResetGrant;
 use App\Adapter\Persistence\Access\StoredUser;
+use App\Adapter\Persistence\Mapping\Access\DoctrineGrantMapping;
+use App\Adapter\Persistence\Repository\Access\DoctrineGrantRepository;
+use App\Adapter\Persistence\Repository\Access\DoctrinePasswordResetGrantRepository;
+use App\Adapter\Persistence\Repository\Access\DoctrineUserRepository;
 use App\Adapter\Persistence\Repository\BaseRepository;
 use App\Adapter\Persistence\Type\GrantValueType;
+use App\Tests\Unit\Adapter\Persistence\Access\GrantFixture;
+use App\Tests\Unit\Adapter\Persistence\Access\MappedAccountRows;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
@@ -44,7 +46,7 @@ use PHPUnit\Framework\TestCase;
 #[CoversClass(DoctrinePasswordResetGrantRepository::class)]
 #[CoversClass(StoredPasswordResetGrant::class)]
 #[CoversClass(DoctrineGrantRepository::class)]
-#[CoversClass(GrantMapping::class)]
+#[CoversClass(DoctrineGrantMapping::class)]
 #[UsesClass(BaseRepository::class)]
 #[UsesClass(DoctrineUserRepository::class)]
 #[UsesClass(StoredUser::class)]

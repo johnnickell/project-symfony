@@ -2,8 +2,11 @@
 
 declare(strict_types=1);
 
-namespace App\Adapter\Persistence\Access;
+namespace App\Adapter\Persistence\Repository\Access;
 
+use App\Adapter\Persistence\Access\EmailClaimRecord;
+use App\Adapter\Persistence\Access\StoredUser;
+use App\Adapter\Persistence\Access\UserRecord;
 use App\Adapter\Persistence\Repository\BaseRepository;
 use Closure;
 use Doctrine\DBAL\Connection;

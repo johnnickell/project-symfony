@@ -17,11 +17,11 @@ use Fight\AccessControl\Domain\AccessControl\Role\RoleRepository;
 use LogicException;
 
 /**
- * Class HumanAccountPolicy
+ * Class ManagedAccountPolicy
  *
  * Defines the installed human account policy and resolves its existing managed roles
  */
-final readonly class HumanAccountPolicy
+final readonly class ManagedAccountPolicy
 {
     // Account subset of Agent OS cdee9f7d:database/seeds/{roles,permissions}.json.
     public const array ROLE_IDS = [
@@ -53,9 +53,9 @@ final readonly class HumanAccountPolicy
     ];
 
     /**
-     * Constructs HumanAccountPolicy
+     * Constructs ManagedAccountPolicy
      */
-    public function __construct(private RoleRepository $roles)
+    public function __construct(private RoleRepository $roleRepository)
     {
     }
 
@@ -64,13 +64,14 @@ final readonly class HumanAccountPolicy
      */
     public static function definition(): ManagedPolicy
     {
-        $member = self::memberPermissions();
+        $memberPermissions = self::memberPermissions();
         $permissions = [];
-        foreach (self::PERMISSIONS as $name => $uuid) {
+        foreach (self::PERMISSIONS as $permissionName => $permissionId) {
+            $isMemberPermission = isset($memberPermissions[$permissionName]);
             $permissions[] = new ManagedPermissionDefinition(
-                PermissionId::fromString($uuid),
-                PermissionName::fromString($name),
-                isset($member[$name]) ? PermissionTier::ADMIN_SAFE : PermissionTier::SUPER_ADMIN_ONLY
+                PermissionId::fromString($permissionId),
+                PermissionName::fromString($permissionName),
+                $isMemberPermission ? PermissionTier::ADMIN_SAFE : PermissionTier::SUPER_ADMIN_ONLY
             );
         }
 
@@ -78,7 +79,7 @@ final readonly class HumanAccountPolicy
             new ManagedRoleDefinition(
                 RoleId::fromString(self::ROLE_IDS['ROLE_USER']),
                 RoleName::fromString('ROLE_USER'),
-                array_map(PermissionId::fromString(...), array_values($member))
+                array_map(PermissionId::fromString(...), array_values($memberPermissions))
             ),
             new ManagedRoleDefinition(
                 RoleId::fromString(self::ROLE_IDS[Role::SUPER_ADMIN_NAME]),
@@ -121,20 +122,20 @@ final readonly class HumanAccountPolicy
      *
      * @phpstan-param array<string, string> $permissions
      */
-    private function requireRole(string $name, array $permissions): Role
+    private function requireRole(string $roleName, array $permissions): Role
     {
-        $id = RoleId::fromString(self::ROLE_IDS[$name]);
-        $role = $this->roles->getById($id);
-        $expected = array_values($permissions);
-        $actual = $role === null ? [] : array_map(
-            static fn(PermissionId $id): string => $id->toString(),
+        $roleId = RoleId::fromString(self::ROLE_IDS[$roleName]);
+        $role = $this->roleRepository->getById($roleId);
+        $expectedPermissionIds = array_values($permissions);
+        $currentPermissionIds = $role === null ? [] : array_map(
+            static fn(PermissionId $permissionId): string => $permissionId->toString(),
             $role->getPermissionIds()
         );
-        sort($expected);
-        sort($actual);
+        sort($expectedPermissionIds);
+        sort($currentPermissionIds);
         if (
-            $role === null || !$role->getId()->equals($id) || !$role->isManaged()
-            || $role->getName()->toString() !== $name || $actual !== $expected
+            $role === null || !$role->getId()->equals($roleId) || !$role->isManaged()
+            || $role->getName()->toString() !== $roleName || $currentPermissionIds !== $expectedPermissionIds
         ) {
             throw new LogicException('Bootstrap policy is unavailable.');
         }

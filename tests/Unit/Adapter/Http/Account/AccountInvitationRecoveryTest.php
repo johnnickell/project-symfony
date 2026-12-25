@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Adapter\Http\Account;
 
 use App\Adapter\Http\Account\AccountAdministrationCommit;
-use App\Adapter\Http\Account\InvitationRecovery;
+use App\Adapter\Http\Account\AccountInvitationRecovery;
 use App\Adapter\Http\Action\Api\Invitation\CorrectInvitationEmailAction;
 use App\Adapter\Http\Action\Api\Invitation\ReadInvitationStatusAction;
 use App\Adapter\Http\Action\Api\Invitation\ResendInvitationAction;
@@ -20,11 +20,11 @@ use App\Adapter\Http\Security\Account\AccountAuthAttempts;
 use App\Adapter\Http\Security\Account\AccountCookies;
 use App\Adapter\Http\Security\Account\CookieMutationAdmission;
 use App\Adapter\Http\Security\Account\ProtectedAccountAccess;
+use App\Adapter\Persistence\Access\AccountCatalogWriteLock;
 use App\Adapter\Persistence\Access\DbalAccountAuthAttempts;
-use App\Adapter\Persistence\Access\DbalCatalog;
-use App\Adapter\Persistence\Access\DoctrineRefreshSessionRepository;
-use App\Adapter\Persistence\Access\DoctrineUserRepository;
 use App\Adapter\Persistence\Access\GuardedAccountCommit;
+use App\Adapter\Persistence\Repository\Access\DoctrineRefreshSessionRepository;
+use App\Adapter\Persistence\Repository\Access\DoctrineUserRepository;
 use App\Adapter\Persistence\Repository\BaseRepository;
 use App\Tests\Unit\Adapter\Persistence\Access\MappedAccountRows;
 use ArrayObject;
@@ -69,12 +69,12 @@ use Symfony\Component\HttpFoundation\Request;
 #[CoversClass(AccountCookies::class)]
 #[CoversClass(CookieMutationAdmission::class)]
 #[CoversClass(DbalAccountAuthAttempts::class)]
-#[CoversClass(DbalCatalog::class)]
+#[CoversClass(AccountCatalogWriteLock::class)]
 #[CoversClass(GuardedAccountCommit::class)]
 #[CoversClass(InvitationStatusResponder::class)]
 #[CoversClass(ProtectedAccountAccess::class)]
 #[CoversClass(ReadInvitationStatusAction::class)]
-#[CoversClass(InvitationRecovery::class)]
+#[CoversClass(AccountInvitationRecovery::class)]
 #[CoversClass(RetryInvitationAction::class)]
 #[CoversClass(ResendInvitationAction::class)]
 #[CoversClass(CorrectInvitationEmailAction::class)]
@@ -85,7 +85,7 @@ use Symfony\Component\HttpFoundation\Request;
 #[CoversClass(BaseRepository::class)]
 #[CoversClass(DoctrineUserRepository::class)]
 #[CoversClass(DoctrineRefreshSessionRepository::class)]
-final class InvitationRecoveryTest extends TestCase
+final class AccountInvitationRecoveryTest extends TestCase
 {
     use MappedAccountRows;
 
@@ -219,7 +219,7 @@ final class InvitationRecoveryTest extends TestCase
         $clock = $this->clock();
         $transport = $this->transport();
         $attempts = $this->attempts($clock);
-        $recovery = new InvitationRecovery(
+        $recovery = new AccountInvitationRecovery(
             $attempts,
             $users,
             $queries,
@@ -300,7 +300,7 @@ final class InvitationRecoveryTest extends TestCase
         $clock = $this->clock();
         $transport = $this->transport();
         $attempts = $this->attempts($clock);
-        $recovery = new InvitationRecovery(
+        $recovery = new AccountInvitationRecovery(
             $attempts,
             $users,
             $queries,

@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace App\Tests\Unit\Adapter\Persistence\Access;
+namespace App\Tests\Unit\Adapter\Persistence\Repository\Access;
 
-use App\Adapter\Persistence\Access\DbalBootstrapEvidence;
-use App\Adapter\Persistence\Access\DbalCatalog;
+use App\Adapter\Persistence\Access\AccountCatalogWriteLock;
+use App\Adapter\Persistence\Repository\Access\DbalBootstrapEvidenceRepository;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Fight\AccessControl\Domain\AccessControl\ActivationGrant\ActivationDeliveryId;
@@ -20,11 +20,11 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Class DbalBootstrapEvidenceTest
+ * Class DbalBootstrapEvidenceRepositoryTest
  */
-#[CoversClass(DbalBootstrapEvidence::class)]
-#[CoversClass(DbalCatalog::class)]
-final class DbalBootstrapEvidenceTest extends TestCase
+#[CoversClass(DbalBootstrapEvidenceRepository::class)]
+#[CoversClass(AccountCatalogWriteLock::class)]
+final class DbalBootstrapEvidenceRepositoryTest extends TestCase
 {
     /**
      * Only a verified, empty installation can stage account writes
@@ -39,7 +39,7 @@ final class DbalBootstrapEvidenceTest extends TestCase
         $database->expects($this->exactly(count($reads)))->method('fetchOne')->willReturn(...$reads);
         $database->expects($this->never())->method('insert');
 
-        $evidence = new DbalBootstrapEvidence($database, RoleId::generate());
+        $evidence = new DbalBootstrapEvidenceRepository($database, RoleId::generate());
         self::assertSame($expected, $evidence->getEligibilityUnderGuard());
     }
 
@@ -76,7 +76,7 @@ final class DbalBootstrapEvidenceTest extends TestCase
             'activation_delivery_id' => $delivery->toString(),
             'occurred_at'            => '2026-12-25 18:34:56.123456'
         ])->willReturn(1, 0);
-        $repository = new DbalBootstrapEvidence($database, RoleId::generate());
+        $repository = new DbalBootstrapEvidenceRepository($database, RoleId::generate());
         $evidence = new BootstrapEvidence($actor, $user, $delivery, $time);
 
         $repository->add($evidence);
@@ -94,11 +94,11 @@ final class DbalBootstrapEvidenceTest extends TestCase
         $database->method('isTransactionActive')->willReturn(true);
         $database->method('transactional')->willReturnCallback(static fn(callable $read): mixed => $read());
         $database->method('fetchOne')->willReturn(1, $delivery->toString(), 1, false, 1, 42);
-        $repository = new DbalBootstrapEvidence($database, RoleId::generate());
+        $repository = new DbalBootstrapEvidenceRepository($database, RoleId::generate());
 
-        self::assertTrue($repository->originalDelivery(UserId::generate())?->equals($delivery));
-        self::assertNull($repository->originalDelivery(UserId::generate()));
+        self::assertTrue($repository->findOriginalActivationDeliveryId(UserId::generate())?->equals($delivery));
+        self::assertNull($repository->findOriginalActivationDeliveryId(UserId::generate()));
         $this->expectException(LogicException::class);
-        $repository->originalDelivery(UserId::generate());
+        $repository->findOriginalActivationDeliveryId(UserId::generate());
     }
 }

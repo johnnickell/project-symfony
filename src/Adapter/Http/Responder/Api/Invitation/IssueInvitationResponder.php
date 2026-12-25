@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Adapter\Http\Responder\Api\Invitation;
 
-use App\Adapter\Http\Account\InvitationIssuance;
+use App\Adapter\Http\Account\AccountInvitationIssuer;
 use App\Adapter\Http\OpenApi\AccountWire;
 use Fight\Common\Adapter\Http\Error\SafeHttpErrorPolicy;
 use Fight\Common\Adapter\Http\Error\SafeHttpMetadata;
@@ -19,7 +19,7 @@ use Throwable;
  *
  * Presents confirmed or incomplete issuance without claiming delivery
  *
- * @phpstan-import-type IssuanceData from InvitationIssuance
+ * @phpstan-import-type IssuanceData from AccountInvitationIssuer
  */
 final readonly class IssueInvitationResponder
 {

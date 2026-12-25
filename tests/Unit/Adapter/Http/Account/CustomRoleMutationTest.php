@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Adapter\Http\Account;
 
 use App\Adapter\Http\Account\AccountAdministrationCommit;
-use App\Adapter\Http\Account\AccountCatalogReferences;
+use App\Adapter\Http\Account\AccountCatalogQueries;
 use App\Adapter\Http\Account\RoleMutationFailure;
 use App\Adapter\Http\Action\Api\Role\CreateCustomRoleAction;
 use App\Adapter\Http\Action\Api\Role\GrantCustomRolePermissionAction;
@@ -26,9 +26,9 @@ use App\Adapter\Http\Security\Account\AccountCookies;
 use App\Adapter\Http\Security\Account\CookieMutationAdmission;
 use App\Adapter\Http\Security\Account\ProtectedAccountAccess;
 use App\Adapter\Persistence\Access\DbalAccountAuthAttempts;
-use App\Adapter\Persistence\Access\DoctrineRefreshSessionRepository;
-use App\Adapter\Persistence\Access\DoctrineUserRepository;
 use App\Adapter\Persistence\Access\GuardedAccountCommit;
+use App\Adapter\Persistence\Repository\Access\DoctrineRefreshSessionRepository;
+use App\Adapter\Persistence\Repository\Access\DoctrineUserRepository;
 use App\Adapter\Persistence\Repository\BaseRepository;
 use App\Tests\Unit\Adapter\Persistence\Access\MappedAccountRows;
 use Closure;
@@ -89,7 +89,7 @@ use Throwable;
 #[CoversClass(RevokeCustomRolePermissionResponder::class)]
 #[CoversClass(AccountCatalogResponse::class)]
 #[CoversClass(RoleMutationFailure::class)]
-#[CoversClass(AccountCatalogReferences::class)]
+#[CoversClass(AccountCatalogQueries::class)]
 #[CoversClass(CustomRoleInput::class)]
 #[CoversClass(AccountAdministrationCommit::class)]
 #[CoversClass(BaseRepository::class)]
@@ -468,14 +468,14 @@ final class CustomRoleMutationTest extends TestCase
                 $access,
                 $input,
                 $guarded,
-                new AccountCatalogReferences($queries),
+                new AccountCatalogQueries($queries),
                 new GrantCustomRolePermissionResponder($responses)
             )->handle($request, (string) $role, (string) $permission),
             'revoke' => new RevokeCustomRolePermissionAction(
                 $access,
                 $input,
                 $guarded,
-                new AccountCatalogReferences($queries),
+                new AccountCatalogQueries($queries),
                 new RevokeCustomRolePermissionResponder($responses)
             )->handle($request, (string) $role, (string) $permission),
             default => throw new LogicException('Unknown Role operation in test')

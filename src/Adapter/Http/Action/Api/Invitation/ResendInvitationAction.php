@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Adapter\Http\Action\Api\Invitation;
 
-use App\Adapter\Http\Account\InvitationRecovery;
+use App\Adapter\Http\Account\AccountInvitationRecovery;
 use App\Adapter\Http\OpenApi\AccountWire;
 use App\Adapter\Http\Responder\Api\Invitation\ResendInvitationResponder;
 use App\Adapter\Http\Security\Account\CookieMutationAdmission;
@@ -30,7 +30,7 @@ final readonly class ResendInvitationAction
     public function __construct(
         private CookieMutationAdmission $transport,
         private ProtectedAccountAccess $access,
-        private InvitationRecovery $recovery,
+        private AccountInvitationRecovery $accountInvitationRecovery,
         private ResendInvitationResponder $responder
     ) {
     }
@@ -44,7 +44,7 @@ final readonly class ResendInvitationAction
         ResendInvitationResponder::class,
         AccountWire::BEARER
     )]
-    #[IsGranted('PERMISSION_TO:'.InvitationRecovery::PERMISSION)]
+    #[IsGranted('PERMISSION_TO:'.AccountInvitationRecovery::PERMISSION)]
     #[Route(
         '/api/v1/invitations/{userId}/resend',
         name: 'account_invitation_resend',
@@ -53,11 +53,11 @@ final readonly class ResendInvitationAction
     public function handle(#[SensitiveParameter] Request $request, string $userId): JsonResponse
     {
         try {
-            $principal = $this->access->requirePermission(InvitationRecovery::PERMISSION);
+            $principal = $this->access->requirePermission(AccountInvitationRecovery::PERMISSION);
             $target = UserId::fromString(ProtectedAccountAccess::canonicalId($userId));
             $this->transport->assertEmptyPost($request);
             $command = new ResendInvitationDelivery($principal->getUserId(), $target);
-            $this->recovery->execute($principal, $target, 'resend', $command);
+            $this->accountInvitationRecovery->execute($principal, $target, 'resend', $command);
 
             return $this->responder->respond(null);
         } catch (Throwable $throwable) {

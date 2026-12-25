@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Adapter\Console\Account;
 
 use App\Adapter\Console\Account\BootstrapInvitationCommand;
-use App\Adapter\Console\Account\LocalAccountOrigin;
-use App\Adapter\Persistence\Access\DbalBootstrapEvidence;
-use App\Adapter\Persistence\Access\DbalCatalog;
+use App\Adapter\Console\LocalCheckoutOrigin;
+use App\Adapter\Persistence\Access\AccountCatalogWriteLock;
+use App\Adapter\Persistence\Repository\Access\DbalBootstrapEvidenceRepository;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Fight\AccessControl\Domain\AccessControl\ActivationGrant\ActivationDeliveryId;
@@ -40,9 +40,9 @@ use Symfony\Component\Console\Tester\CommandTester;
  * Class BootstrapInvitationCommandTest
  */
 #[CoversClass(BootstrapInvitationCommand::class)]
-#[CoversClass(DbalBootstrapEvidence::class)]
-#[CoversClass(DbalCatalog::class)]
-#[CoversClass(LocalAccountOrigin::class)]
+#[CoversClass(DbalBootstrapEvidenceRepository::class)]
+#[CoversClass(AccountCatalogWriteLock::class)]
+#[CoversClass(LocalCheckoutOrigin::class)]
 final class BootstrapInvitationCommandTest extends TestCase
 {
     private const string ORIGIN = 'https://test.localhost:18083';
@@ -66,7 +66,7 @@ final class BootstrapInvitationCommandTest extends TestCase
         $test = new CommandTester(new BootstrapInvitationCommand(
             $this->createStub(QueryBus::class),
             $this->createStub(SynchronousCommandBus::class),
-            new DbalBootstrapEvidence($database, RoleId::generate()),
+            new DbalBootstrapEvidenceRepository($database, RoleId::generate()),
             SystemId::generate(),
             $env,
             self::ORIGIN,
@@ -172,7 +172,7 @@ final class BootstrapInvitationCommandTest extends TestCase
         $test = new CommandTester(new BootstrapInvitationCommand(
             $queries,
             $commands,
-            new DbalBootstrapEvidence($database, RoleId::generate()),
+            new DbalBootstrapEvidenceRepository($database, RoleId::generate()),
             $actor,
             'local',
             self::ORIGIN,

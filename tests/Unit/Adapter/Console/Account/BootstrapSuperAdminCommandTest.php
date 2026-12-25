@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Adapter\Console\Account;
 
 use App\Adapter\Console\Account\BootstrapSuperAdminCommand;
-use App\Adapter\Console\Account\LocalAccountOrigin;
+use App\Adapter\Console\LocalCheckoutOrigin;
 use Fight\AccessControl\Domain\AccessControl\Audit\SystemId;
 use Fight\AccessControl\Domain\AccessControl\Bootstrap\Command\BootstrapSuperAdmin;
 use Fight\AccessControl\Domain\AccessControl\Bootstrap\Exception\BootstrapCommitUncertainException;
@@ -23,7 +23,7 @@ use Symfony\Component\Console\Tester\CommandTester;
  * Class BootstrapSuperAdminCommandTest
  */
 #[CoversClass(BootstrapSuperAdminCommand::class)]
-#[CoversClass(LocalAccountOrigin::class)]
+#[CoversClass(LocalCheckoutOrigin::class)]
 final class BootstrapSuperAdminCommandTest extends TestCase
 {
     private const string ORIGIN = 'https://test.localhost:18083';

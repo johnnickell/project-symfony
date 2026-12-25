@@ -2,12 +2,13 @@
 
 declare(strict_types=1);
 
-namespace App\Tests\Unit\Adapter\Persistence\Access;
+namespace App\Tests\Unit\Adapter\Persistence\Repository\Access;
 
-use App\Adapter\Persistence\Access\DoctrineRefreshSessionRepository;
-use App\Adapter\Persistence\Access\DoctrineUserRepository;
 use App\Adapter\Persistence\Access\StoredUser;
+use App\Adapter\Persistence\Repository\Access\DoctrineRefreshSessionRepository;
+use App\Adapter\Persistence\Repository\Access\DoctrineUserRepository;
 use App\Adapter\Persistence\Repository\BaseRepository;
+use App\Tests\Unit\Adapter\Persistence\Access\MappedAccountRows;
 use Closure;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;

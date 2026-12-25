@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Adapter\Http\Action\Api\Invitation;
 
-use App\Adapter\Http\Account\InvitationIssuance;
+use App\Adapter\Http\Account\AccountInvitationIssuer;
 use App\Adapter\Http\Input\Account\AccountAuthInput;
 use App\Adapter\Http\Input\Account\JsonBody;
 use App\Adapter\Http\OpenApi\AccountWire;
@@ -40,7 +40,7 @@ final readonly class IssueInvitationAction
         private ProtectedAccountAccess $access,
         private AccountAuthInput $input,
         private AccountAuthAttempts $attempts,
-        private InvitationIssuance $issuance,
+        private AccountInvitationIssuer $accountInvitationIssuer,
         private IssueInvitationResponder $responder
     ) {
     }
@@ -97,7 +97,7 @@ final readonly class IssueInvitationAction
 
             $this->attempts->checkInvitationIssue($principal->getUserId());
 
-            return $this->responder->respond($this->issuance->issue($principal, $address, $elevated));
+            return $this->responder->respond($this->accountInvitationIssuer->issue($principal, $address, $elevated));
         } catch (Throwable $throwable) {
             return $this->responder->respond($throwable);
         }

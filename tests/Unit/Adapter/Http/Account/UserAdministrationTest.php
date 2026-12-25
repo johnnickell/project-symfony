@@ -23,13 +23,13 @@ use App\Adapter\Http\Security\Account\AccountAuthAttempts;
 use App\Adapter\Http\Security\Account\AccountCookies;
 use App\Adapter\Http\Security\Account\CookieMutationAdmission;
 use App\Adapter\Http\Security\Account\ProtectedAccountAccess;
+use App\Adapter\Persistence\Access\AccountCatalogWriteLock;
 use App\Adapter\Persistence\Access\DbalAccountAuthAttempts;
-use App\Adapter\Persistence\Access\DbalCatalog;
-use App\Adapter\Persistence\Access\DoctrineRefreshSessionRepository;
-use App\Adapter\Persistence\Access\DoctrineUserRepository;
 use App\Adapter\Persistence\Access\GuardedAccountCommit;
+use App\Adapter\Persistence\Repository\Access\DoctrineRefreshSessionRepository;
+use App\Adapter\Persistence\Repository\Access\DoctrineUserRepository;
 use App\Adapter\Persistence\Repository\BaseRepository;
-use App\Application\Account\HumanAccountPolicy;
+use App\Application\Account\ManagedAccountPolicy;
 use App\Tests\Unit\Adapter\Persistence\Access\MappedAccountRows;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
@@ -82,9 +82,9 @@ use Symfony\Component\HttpFoundation\Request;
 #[CoversClass(RemoveUserRoleResponder::class)]
 #[CoversClass(CookieMutationAdmission::class)]
 #[CoversClass(DbalAccountAuthAttempts::class)]
-#[CoversClass(DbalCatalog::class)]
+#[CoversClass(AccountCatalogWriteLock::class)]
 #[CoversClass(GuardedAccountCommit::class)]
-#[CoversClass(HumanAccountPolicy::class)]
+#[CoversClass(ManagedAccountPolicy::class)]
 #[CoversClass(ProtectedAccountAccess::class)]
 #[CoversClass(AccountResponse::class)]
 #[CoversClass(UserAdministration::class)]
@@ -234,7 +234,7 @@ final class UserAdministrationTest extends TestCase
      */
     public function testLastAdminCheckUsesTheAuthoritativeManagedDefinition(): void
     {
-        $definition = HumanAccountPolicy::definition()->getRoles()[1];
+        $definition = ManagedAccountPolicy::definition()->getRoles()[1];
         $admin = Role::defineManaged(
             $definition->getId(),
             $definition->getName(),
@@ -349,7 +349,7 @@ final class UserAdministrationTest extends TestCase
         $administration = new UserAdministration(
             $connection,
             new AccountAdministrationCommit($connection, $lockUser, $lockSession, $access, $guard, $bus),
-            new HumanAccountPolicy($roles),
+            new ManagedAccountPolicy($roles),
             $access,
             $users,
             $roles
@@ -385,7 +385,7 @@ final class UserAdministrationTest extends TestCase
     private function adminRole(): Role
     {
         return Role::defineManaged(
-            RoleId::fromString(HumanAccountPolicy::ROLE_IDS[Role::SUPER_ADMIN_NAME]),
+            RoleId::fromString(ManagedAccountPolicy::ROLE_IDS[Role::SUPER_ADMIN_NAME]),
             RoleName::fromString(Role::SUPER_ADMIN_NAME),
             [],
             new DateTimeImmutable()

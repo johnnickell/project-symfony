@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Adapter\Persistence\Access;
 
-use App\Adapter\Persistence\Access\DoctrineRefreshSessionRepository;
-use App\Adapter\Persistence\Access\DoctrineUserRepository;
 use App\Adapter\Persistence\Access\GrantGeneration;
-use App\Adapter\Persistence\Access\GrantMapping;
+use App\Adapter\Persistence\Mapping\Access\DoctrineGrantMapping;
+use App\Adapter\Persistence\Repository\Access\DoctrineRefreshSessionRepository;
+use App\Adapter\Persistence\Repository\Access\DoctrineUserRepository;
 use Closure;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
@@ -59,7 +59,7 @@ trait MappedAccountRows
             __DIR__.'/../../../../../database/schema' => 'App\\Adapter\\Persistence\\Access'
         ]), 'App\\Adapter\\Persistence\\Access');
         if ($grants) {
-            $driver->addDriver(new GrantMapping(), GrantMapping::PACKAGE_NAMESPACE);
+            $driver->addDriver(new DoctrineGrantMapping(), DoctrineGrantMapping::PACKAGE_NAMESPACE);
         }
 
         $config->setMetadataDriverImpl($driver);

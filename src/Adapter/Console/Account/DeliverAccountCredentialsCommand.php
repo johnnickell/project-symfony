@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Adapter\Console\Account;
 
+use App\Adapter\Console\LocalCheckoutOrigin;
 use Fight\AccessControl\Application\AccessControl\Timing\Service\Clock;
 use Fight\AccessControl\Domain\AccessControl\ActivationGrant\ActivationDeliveryId;
 use Fight\AccessControl\Domain\AccessControl\ActivationGrant\ActivationGrantRepository;
@@ -36,12 +37,12 @@ final class DeliverAccountCredentialsCommand extends Command
      * Constructs DeliverAccountCredentialsCommand
      */
     public function __construct(
-        private readonly ActivationGrantRepository $invitations,
-        private readonly PasswordResetGrantRepository $resets,
-        private readonly CommandBus $commands,
+        private readonly ActivationGrantRepository $activationGrantRepository,
+        private readonly PasswordResetGrantRepository $passwordResetGrantRepository,
+        private readonly CommandBus $commandBus,
         private readonly Clock $clock,
-        private readonly ?string $origin,
-        private readonly ?string $verifiedOrigin
+        private readonly ?string $configuredOrigin,
+        private readonly ?string $verifiedCheckoutOrigin
     ) {
         parent::__construct();
     }
@@ -51,42 +52,55 @@ final class DeliverAccountCredentialsCommand extends Command
      */
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
-        if (!LocalAccountOrigin::matches($this->origin, $this->verifiedOrigin)) {
+        if (!LocalCheckoutOrigin::matches($this->configuredOrigin, $this->verifiedCheckoutOrigin)) {
             $output->writeln('Account delivery needs the verified HTTPS origin. Check local account readiness.');
 
             return Command::FAILURE;
         }
 
         try {
-            $at = $this->clock->now();
-            $actor = SystemId::generate();
-            $processed = 0;
-            foreach ([$this->invitations, $this->resets] as $repository) {
-                foreach ($repository->findExpired($at, self::LIMIT_PER_KIND) as $work) {
-                    $id = $work->getDeliveryId();
-                    $user = $work->getUserId();
-                    $this->commands->execute(match (true) {
-                        $id instanceof ActivationDeliveryId    => new ExpireInvitationDelivery($actor, $user, $id, $at),
-                        $id instanceof PasswordResetDeliveryId => new ExpirePasswordResetDelivery(
-                            $actor,
-                            $user,
-                            $id,
-                            $at
+            $currentTime = $this->clock->now();
+            $systemId = SystemId::generate();
+            $processedCount = 0;
+            foreach ([$this->activationGrantRepository, $this->passwordResetGrantRepository] as $repository) {
+                foreach ($repository->findExpired($currentTime, self::LIMIT_PER_KIND) as $deliveryWork) {
+                    $deliveryId = $deliveryWork->getDeliveryId();
+                    $userId = $deliveryWork->getUserId();
+                    $this->commandBus->execute(match (true) {
+                        $deliveryId instanceof ActivationDeliveryId    => new ExpireInvitationDelivery(
+                            $systemId,
+                            $userId,
+                            $deliveryId,
+                            $currentTime
+                        ),
+                        $deliveryId instanceof PasswordResetDeliveryId => new ExpirePasswordResetDelivery(
+                            $systemId,
+                            $userId,
+                            $deliveryId,
+                            $currentTime
                         ),
                         default => throw new LogicException('Unsupported credential delivery work.')
                     });
-                    $processed++;
+                    $processedCount++;
                 }
 
-                foreach ($repository->findDue($at, self::LIMIT_PER_KIND) as $work) {
-                    $id = $work->getDeliveryId();
-                    $user = $work->getUserId();
-                    $this->commands->execute(match (true) {
-                        $id instanceof ActivationDeliveryId    => new DeliverUserInvitation($actor, $user, $id),
-                        $id instanceof PasswordResetDeliveryId => new DeliverPasswordReset($actor, $user, $id),
+                foreach ($repository->findDue($currentTime, self::LIMIT_PER_KIND) as $deliveryWork) {
+                    $deliveryId = $deliveryWork->getDeliveryId();
+                    $userId = $deliveryWork->getUserId();
+                    $this->commandBus->execute(match (true) {
+                        $deliveryId instanceof ActivationDeliveryId    => new DeliverUserInvitation(
+                            $systemId,
+                            $userId,
+                            $deliveryId
+                        ),
+                        $deliveryId instanceof PasswordResetDeliveryId => new DeliverPasswordReset(
+                            $systemId,
+                            $userId,
+                            $deliveryId
+                        ),
                         default => throw new LogicException('Unsupported credential delivery work.')
                     });
-                    $processed++;
+                    $processedCount++;
                 }
             }
         } catch (Throwable) {
@@ -97,7 +111,7 @@ final class DeliverAccountCredentialsCommand extends Command
 
         $output->writeln(sprintf(
             'Dispatched %d account delivery operations. Check persisted status for outcomes.',
-            $processed
+            $processedCount
         ));
 
         return Command::SUCCESS;

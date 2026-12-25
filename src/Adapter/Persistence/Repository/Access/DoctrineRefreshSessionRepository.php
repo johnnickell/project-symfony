@@ -2,8 +2,11 @@
 
 declare(strict_types=1);
 
-namespace App\Adapter\Persistence\Access;
+namespace App\Adapter\Persistence\Repository\Access;
 
+use App\Adapter\Persistence\Access\RefreshDigestRecord;
+use App\Adapter\Persistence\Access\RefreshSessionRecord;
+use App\Adapter\Persistence\Access\StoredRefreshSession;
 use App\Adapter\Persistence\Repository\BaseRepository;
 use DateTimeImmutable;
 use DateTimeZone;
@@ -32,9 +35,9 @@ final readonly class DoctrineRefreshSessionRepository extends BaseRepository imp
     /**
      * Constructs DoctrineRefreshSessionRepository
      */
-    public function __construct(private Connection $connection, EntityManagerInterface $manager)
+    public function __construct(private Connection $connection, EntityManagerInterface $entityManager)
     {
-        parent::__construct($manager, RefreshSessionRecord::class);
+        parent::__construct($entityManager, RefreshSessionRecord::class);
     }
 
     /**

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Adapter\Console\Account;
 
+use App\Adapter\Console\LocalCheckoutOrigin;
 use Fight\AccessControl\Domain\AccessControl\Audit\SystemId;
 use Fight\AccessControl\Domain\AccessControl\Bootstrap\Command\BootstrapSuperAdmin;
 use Fight\AccessControl\Domain\AccessControl\Bootstrap\Exception\BootstrapCommitUncertainException;
@@ -33,12 +34,12 @@ final class BootstrapSuperAdminCommand extends Command
      * Constructs BootstrapSuperAdminCommand
      */
     public function __construct(
-        private readonly SynchronousCommandBus $commands,
+        private readonly SynchronousCommandBus $synchronousCommandBus,
         private readonly SystemId $systemId,
-        private readonly string $emailFile,
-        private readonly string $environment,
-        private readonly ?string $origin,
-        private readonly ?string $verifiedOrigin
+        private readonly string $bootstrapEmailFile,
+        private readonly string $kernelEnvironment,
+        private readonly ?string $configuredOrigin,
+        private readonly ?string $verifiedCheckoutOrigin
     ) {
         parent::__construct();
     }
@@ -66,7 +67,10 @@ final class BootstrapSuperAdminCommand extends Command
             return Command::INVALID;
         }
 
-        if ($this->environment !== 'local' || !LocalAccountOrigin::matches($this->origin, $this->verifiedOrigin)) {
+        if (
+            $this->kernelEnvironment !== 'local'
+            || !LocalCheckoutOrigin::matches($this->configuredOrigin, $this->verifiedCheckoutOrigin)
+        ) {
             $output->writeln(
                 'Super Admin bootstrap requires a verified local account environment.',
                 OutputInterface::VERBOSITY_QUIET
@@ -76,14 +80,16 @@ final class BootstrapSuperAdminCommand extends Command
         }
 
         try {
-            $address = @file_get_contents($this->emailFile, length: 256);
-            if ($address === false || strlen($address) === 256) {
+            $configuredEmailAddress = @file_get_contents($this->bootstrapEmailFile, length: 256);
+            if ($configuredEmailAddress === false || strlen($configuredEmailAddress) === 256) {
                 $output->writeln('The configured bootstrap address is unavailable.', OutputInterface::VERBOSITY_QUIET);
 
                 return Command::FAILURE;
             }
 
-            $email = EmailAddress::fromString(EmailAddress::fromString(trim($address))->canonical());
+            $emailAddress = EmailAddress::fromString(
+                EmailAddress::fromString(trim($configuredEmailAddress))->canonical()
+            );
         } catch (Throwable) {
             $output->writeln('The configured bootstrap address is invalid.', OutputInterface::VERBOSITY_QUIET);
 
@@ -93,7 +99,7 @@ final class BootstrapSuperAdminCommand extends Command
         $userId = UserId::generate();
         $output->writeln('Bootstrap User ID: '.$userId->toString(), OutputInterface::VERBOSITY_QUIET);
         try {
-            $this->commands->execute(new BootstrapSuperAdmin($this->systemId, $userId, $email));
+            $this->synchronousCommandBus->execute(new BootstrapSuperAdmin($this->systemId, $userId, $emailAddress));
         } catch (StateConflict) {
             $output->writeln(
                 'Super Admin bootstrap refused. Check installation eligibility and the managed catalog.',

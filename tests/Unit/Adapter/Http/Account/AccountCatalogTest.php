@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Adapter\Http\Account;
 
-use App\Adapter\Http\Account\AccountCatalogReferences;
+use App\Adapter\Http\Account\AccountCatalogQueries;
 use App\Adapter\Http\Action\Api\Permission\ListPermissionsAction;
 use App\Adapter\Http\Action\Api\Permission\ReadPermissionAction;
 use App\Adapter\Http\Action\Api\Role\ListRolesAction;
@@ -62,7 +62,7 @@ use Symfony\Component\HttpFoundation\Request;
 /**
  * Exercises authorized package reads and the restricted shared-client projections
  */
-#[CoversClass(AccountCatalogReferences::class)]
+#[CoversClass(AccountCatalogQueries::class)]
 #[CoversClass(AccountCatalogResponse::class)]
 #[CoversClass(AccountCookies::class)]
 #[CoversClass(CookieMutationAdmission::class)]
@@ -404,7 +404,7 @@ final class AccountCatalogTest extends TestCase
                 $transport,
                 $access,
                 $bus,
-                new AccountCatalogReferences($bus),
+                new AccountCatalogQueries($bus),
                 new ListUsersResponder($format, $failures)
             )
         };
@@ -433,7 +433,7 @@ final class AccountCatalogTest extends TestCase
                 $transport,
                 $access,
                 $bus,
-                new AccountCatalogReferences($bus),
+                new AccountCatalogQueries($bus),
                 new ReadUserResponder($format, $failures)
             )
         };
@@ -448,7 +448,7 @@ final class AccountCatalogTest extends TestCase
             $this->transport(),
             $this->access(...$grants),
             $bus,
-            new AccountCatalogReferences($bus),
+            new AccountCatalogQueries($bus),
             new ReadRoleMembershipResponder(new AccountCatalogResponse(), $this->failures())
         );
     }

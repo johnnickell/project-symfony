@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Adapter\Persistence\Access;
+namespace App\Adapter\Persistence\Mapping\Access;
 
 use App\Adapter\Persistence\Type\GrantValueType;
 use BackedEnum;
@@ -31,18 +31,18 @@ use Fight\AccessControl\Domain\AccessControl\User\UserId;
 use Fight\Common\Domain\Value\Internet\EmailAddress;
 
 /**
- * Class GrantMapping
+ * Class DoctrineGrantMapping
  *
  * Maps installed package classes. Delivery shares the grant's physical row, joined by its unique ID.
  */
-final class GrantMapping implements MappingDriver
+final class DoctrineGrantMapping implements MappingDriver
 {
     public const string PACKAGE_NAMESPACE = 'Fight\\AccessControl\\Domain\\AccessControl';
 
     private const string UTC_INSTANT = 'account_grant_utc_instant';
 
     /**
-     * Constructs GrantMapping
+     * Constructs DoctrineGrantMapping
      */
     public function __construct()
     {

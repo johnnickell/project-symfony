@@ -4,20 +4,20 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Adapter\Http\Account;
 
-use App\Adapter\Http\Account\InvitationIssuance;
+use App\Adapter\Http\Account\AccountInvitationIssuer;
 use App\Adapter\Http\Action\Api\Invitation\IssueInvitationAction;
 use App\Adapter\Http\Input\Account\AccountAuthInput;
 use App\Adapter\Http\Responder\Api\Invitation\IssueInvitationResponder;
 use App\Adapter\Http\Security\Account\AccountAuthAttempts;
 use App\Adapter\Http\Security\Account\CookieMutationAdmission;
 use App\Adapter\Http\Security\Account\ProtectedAccountAccess;
+use App\Adapter\Persistence\Access\AccountCatalogWriteLock;
 use App\Adapter\Persistence\Access\DbalAccountAuthAttempts;
-use App\Adapter\Persistence\Access\DbalCatalog;
-use App\Adapter\Persistence\Access\DoctrineRefreshSessionRepository;
-use App\Adapter\Persistence\Access\DoctrineUserRepository;
 use App\Adapter\Persistence\Access\GuardedAccountCommit;
+use App\Adapter\Persistence\Repository\Access\DoctrineRefreshSessionRepository;
+use App\Adapter\Persistence\Repository\Access\DoctrineUserRepository;
 use App\Adapter\Persistence\Repository\BaseRepository;
-use App\Application\Account\HumanAccountPolicy;
+use App\Application\Account\ManagedAccountPolicy;
 use App\Tests\Unit\Adapter\Persistence\Access\MappedAccountRows;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
@@ -63,17 +63,17 @@ use Symfony\Component\HttpFoundation\Request;
 #[CoversClass(AccountAuthInput::class)]
 #[CoversClass(CookieMutationAdmission::class)]
 #[CoversClass(DbalAccountAuthAttempts::class)]
-#[CoversClass(DbalCatalog::class)]
+#[CoversClass(AccountCatalogWriteLock::class)]
 #[CoversClass(GuardedAccountCommit::class)]
-#[CoversClass(HumanAccountPolicy::class)]
-#[CoversClass(InvitationIssuance::class)]
+#[CoversClass(ManagedAccountPolicy::class)]
+#[CoversClass(AccountInvitationIssuer::class)]
 #[CoversClass(IssueInvitationAction::class)]
 #[CoversClass(IssueInvitationResponder::class)]
 #[CoversClass(ProtectedAccountAccess::class)]
 #[CoversClass(BaseRepository::class)]
 #[CoversClass(DoctrineUserRepository::class)]
 #[CoversClass(DoctrineRefreshSessionRepository::class)]
-final class InvitationIssuanceTest extends TestCase
+final class AccountInvitationIssuerTest extends TestCase
 {
     use MappedAccountRows;
 
@@ -100,12 +100,12 @@ final class InvitationIssuanceTest extends TestCase
         $uow = $this->createStub(TransactionalUnitOfWork::class);
         $db = $this->createStub(Connection::class);
         [$lockUser, $lockSession] = $this->authorityLocks($db);
-        $issue = new InvitationIssuance(
+        $issue = new AccountInvitationIssuer(
             $db,
             $lockUser,
             $lockSession,
             new GuardedAccountCommit($uow),
-            new HumanAccountPolicy($roles),
+            new ManagedAccountPolicy($roles),
             $access,
             $this->createStub(UserRepository::class),
             $roles,
@@ -170,7 +170,7 @@ final class InvitationIssuanceTest extends TestCase
         $clock = $this->createStub(Clock::class);
         $clock->method('now')->willReturn($now);
         $role = Role::defineManaged(
-            RoleId::fromString(HumanAccountPolicy::ROLE_IDS['ROLE_USER']),
+            RoleId::fromString(ManagedAccountPolicy::ROLE_IDS['ROLE_USER']),
             RoleName::fromString('ROLE_USER'),
             array_map(PermissionId::fromString(...), [
                 '01a132ed-a1d6-4a32-a485-18ed67ed70b3', '01a132ed-a1d6-4c4d-8e5e-bd2532f84c46',
@@ -179,8 +179,8 @@ final class InvitationIssuanceTest extends TestCase
             $now
         );
         $roles = $this->createStub(RoleRepository::class);
-        $policy = new HumanAccountPolicy($roles);
-        $admin = HumanAccountPolicy::definition()->getRoles()[1];
+        $policy = new ManagedAccountPolicy($roles);
+        $admin = ManagedAccountPolicy::definition()->getRoles()[1];
         $roles->method('getById')->willReturn($elevated ? Role::defineManaged(
             $admin->getId(),
             $admin->getName(),
@@ -262,7 +262,7 @@ final class InvitationIssuanceTest extends TestCase
             default        => null
         };
         [$lockUser, $lockSession] = $this->mappedIdLocks($db, $missingId);
-        $issue = new InvitationIssuance(
+        $issue = new AccountInvitationIssuer(
             $db,
             $lockUser,
             $lockSession,
@@ -366,7 +366,7 @@ final class InvitationIssuanceTest extends TestCase
      * Composes the action with isolated browser admission
      */
     private function action(
-        InvitationIssuance $issue,
+        AccountInvitationIssuer $issue,
         ProtectedAccountAccess $access,
         Clock $clock
     ): IssueInvitationAction {

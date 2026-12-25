@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Adapter\Http\Account;
 
 use App\Adapter\Http\Security\Account\ProtectedAccountAccess;
-use App\Adapter\Persistence\Access\DbalCatalog;
+use App\Adapter\Persistence\Access\AccountCatalogWriteLock;
 use App\Adapter\Persistence\Access\GuardedAccountCommit;
 use Closure;
 use Doctrine\DBAL\Connection;
@@ -27,14 +27,14 @@ final readonly class AccountAdministrationCommit
     /**
      * Constructs AccountAdministrationCommit
      *
-     * @phpstan-param Closure(UserId): bool $lockUser
-     * @phpstan-param Closure(RefreshSessionId): bool $lockSession
+     * @phpstan-param Closure(UserId): bool $lockUserForWrite
+     * @phpstan-param Closure(RefreshSessionId): bool $lockRefreshSessionForWrite
      */
     public function __construct(
         private Connection $connection,
-        private Closure $lockUser,
-        private Closure $lockSession,
-        private ProtectedAccountAccess $access,
+        private Closure $lockUserForWrite,
+        private Closure $lockRefreshSessionForWrite,
+        private ProtectedAccountAccess $protectedAccountAccess,
         private GuardedAccountCommit $commit,
         private CommandBus $commands
     ) {
@@ -52,15 +52,15 @@ final readonly class AccountAdministrationCommit
         ?Closure $checkTarget = null
     ): void {
         $this->commit->dispatch(function () use ($actor, $permission, $checkTarget): void {
-            DbalCatalog::lock($this->connection);
+            AccountCatalogWriteLock::lock($this->connection);
             if (
                 !$this->lockUser($actor->getUserId())
-                || !($this->lockSession)($actor->getRefreshSessionId())
+                || !($this->lockRefreshSessionForWrite)($actor->getRefreshSessionId())
             ) {
                 throw new AuthenticationRequired();
             }
 
-            $current = $this->access->requirePermission($permission);
+            $current = $this->protectedAccountAccess->requirePermission($permission);
             if (
                 !$current->getUserId()->equals($actor->getUserId())
                 || !$current->getRefreshSessionId()->equals($actor->getRefreshSessionId())
@@ -79,6 +79,6 @@ final readonly class AccountAdministrationCommit
      */
     public function lockUser(UserId $id): bool
     {
-        return ($this->lockUser)($id);
+        return ($this->lockUserForWrite)($id);
     }
 }

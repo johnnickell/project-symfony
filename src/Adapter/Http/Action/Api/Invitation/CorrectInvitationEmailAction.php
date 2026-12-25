@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Adapter\Http\Action\Api\Invitation;
 
-use App\Adapter\Http\Account\InvitationRecovery;
+use App\Adapter\Http\Account\AccountInvitationRecovery;
 use App\Adapter\Http\Input\Account\AccountAuthInput;
 use App\Adapter\Http\Input\Account\JsonBody;
 use App\Adapter\Http\OpenApi\AccountWire;
@@ -35,7 +35,7 @@ final readonly class CorrectInvitationEmailAction
     public function __construct(
         private AccountAuthInput $input,
         private ProtectedAccountAccess $access,
-        private InvitationRecovery $recovery,
+        private AccountInvitationRecovery $accountInvitationRecovery,
         private CorrectInvitationEmailResponder $responder
     ) {
     }
@@ -52,7 +52,7 @@ final readonly class CorrectInvitationEmailAction
     )]
     #[JsonBody]
     #[Validation(rules: [['field' => 'email', 'label' => 'Invitation email', 'rules' => 'required']])]
-    #[IsGranted('PERMISSION_TO:'.InvitationRecovery::PERMISSION)]
+    #[IsGranted('PERMISSION_TO:'.AccountInvitationRecovery::PERMISSION)]
     #[Route(
         '/api/v1/invitations/{userId}/email',
         name: 'account_invitation_email',
@@ -61,7 +61,7 @@ final readonly class CorrectInvitationEmailAction
     public function handle(#[SensitiveParameter] Request $request, string $userId): JsonResponse
     {
         try {
-            $principal = $this->access->requirePermission(InvitationRecovery::PERMISSION);
+            $principal = $this->access->requirePermission(AccountInvitationRecovery::PERMISSION);
             $target = UserId::fromString(ProtectedAccountAccess::canonicalId($userId));
             $input = $this->input->validatedMutation($request, 'PATCH', __METHOD__);
             $raw = $input['email'] ?? null;
@@ -76,7 +76,7 @@ final readonly class CorrectInvitationEmailAction
             }
 
             $command = new CorrectPendingInvitation($principal->getUserId(), $target, $email);
-            $this->recovery->execute($principal, $target, 'email', $command);
+            $this->accountInvitationRecovery->execute($principal, $target, 'email', $command);
 
             return $this->responder->respond(null);
         } catch (Throwable $throwable) {

@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace App\Tests\Unit\Adapter\Persistence\Access;
+namespace App\Tests\Unit\Adapter\Persistence\Repository\Access;
 
-use App\Adapter\Persistence\Access\DbalAuditEvidenceRepository;
+use App\Adapter\Persistence\Repository\Access\DbalAuditEvidenceRepository;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Types\Types;

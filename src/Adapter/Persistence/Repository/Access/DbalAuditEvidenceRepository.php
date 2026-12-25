@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Adapter\Persistence\Access;
+namespace App\Adapter\Persistence\Repository\Access;
 
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Types\Types;

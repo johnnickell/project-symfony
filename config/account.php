@@ -12,9 +12,9 @@ use App\Adapter\Console\Account\BootstrapInvitationCommand;
 use App\Adapter\Console\Account\BootstrapSuperAdminCommand;
 use App\Adapter\Console\Account\DeliverAccountCredentialsCommand;
 use App\Adapter\Http\Account\AccountAdministrationCommit;
-use App\Adapter\Http\Account\AccountCatalogReferences;
-use App\Adapter\Http\Account\InvitationIssuance;
-use App\Adapter\Http\Account\InvitationRecovery;
+use App\Adapter\Http\Account\AccountCatalogQueries;
+use App\Adapter\Http\Account\AccountInvitationIssuer;
+use App\Adapter\Http\Account\AccountInvitationRecovery;
 use App\Adapter\Http\Account\SessionAdministration;
 use App\Adapter\Http\Account\UserAdministration;
 use App\Adapter\Http\Action\Api\Auth\AccountValidationAction;
@@ -105,17 +105,17 @@ use App\Adapter\Http\Security\Account\FirewallAccountContext;
 use App\Adapter\Http\Security\Account\ProtectedAccountAccess;
 use App\Adapter\Mail\Account\MailpitCredentialDelivery;
 use App\Adapter\Persistence\Access\DbalAccountAuthAttempts;
-use App\Adapter\Persistence\Access\DbalBootstrapEvidence;
+use App\Adapter\Persistence\Repository\Access\DbalBootstrapEvidenceRepository;
 use App\Adapter\Persistence\Access\DoctrineUnitOfWork;
 use App\Adapter\Persistence\Access\GuardedAccountCommit;
-use App\Adapter\Persistence\Access\DoctrineActivationGrantRepository;
-use App\Adapter\Persistence\Access\DbalAuditEvidenceRepository;
-use App\Adapter\Persistence\Access\DoctrinePasswordResetGrantRepository;
-use App\Adapter\Persistence\Access\DoctrinePermissionRepository;
-use App\Adapter\Persistence\Access\DoctrineRefreshSessionRepository;
-use App\Adapter\Persistence\Access\DoctrineRoleRepository;
-use App\Adapter\Persistence\Access\DoctrineUserRepository;
-use App\Application\Account\HumanAccountPolicy;
+use App\Adapter\Persistence\Repository\Access\DoctrineActivationGrantRepository;
+use App\Adapter\Persistence\Repository\Access\DbalAuditEvidenceRepository;
+use App\Adapter\Persistence\Repository\Access\DoctrinePasswordResetGrantRepository;
+use App\Adapter\Persistence\Repository\Access\DoctrinePermissionRepository;
+use App\Adapter\Persistence\Repository\Access\DoctrineRefreshSessionRepository;
+use App\Adapter\Persistence\Repository\Access\DoctrineRoleRepository;
+use App\Adapter\Persistence\Repository\Access\DoctrineUserRepository;
+use App\Application\Account\ManagedAccountPolicy;
 use Fight\AccessControl\Application\AccessControl\ActivationGrant\CommandHandler\DeliverUserInvitationHandler;
 use Fight\AccessControl\Application\AccessControl\ActivationGrant\CommandHandler\ExpireInvitationDeliveryHandler;
 use Fight\AccessControl\Application\AccessControl\ActivationGrant\CommandHandler\ResendInvitationDeliveryHandler;
@@ -196,11 +196,11 @@ use Symfony\Component\Lock\Store\FlockStore;
 use Symfony\Component\Mailer\Transport;
 use Symfony\Component\Mailer\Transport\TransportInterface;
 use Symfony\Component\Process\Process;
-
 use function Symfony\Component\DependencyInjection\Loader\Configurator\closure;
 use function Symfony\Component\DependencyInjection\Loader\Configurator\inline_service;
 use function Symfony\Component\DependencyInjection\Loader\Configurator\service;
 use function Symfony\Component\DependencyInjection\Loader\Configurator\service_closure;
+
 
 return static function (ContainerConfigurator $container): void {
     $container->extension('framework', ['scheduler' => true]);
@@ -282,7 +282,7 @@ return static function (ContainerConfigurator $container): void {
         ->args([service_closure('project.account.fresh_principal')]);
     $services->set(SessionPageResponse::class);
     $services->set(InvitationStatusResponder::class);
-    $services->set(InvitationRecovery::class)->autowire();
+    $services->set(AccountInvitationRecovery::class)->autowire();
     $services->set(IssueInvitationResponder::class)->autowire();
     foreach ([
         LoginResponder::class, LogoutResponder::class, RefreshResponder::class, ActivateInvitationResponder::class,
@@ -349,11 +349,11 @@ return static function (ContainerConfigurator $container): void {
     $services->set(DoctrineUnitOfWork::class)->args([$manager]);
     $services->alias(TransactionalUnitOfWork::class, DoctrineUnitOfWork::class);
     $services->set(GuardedAccountCommit::class)->autowire();
-    foreach ([InvitationIssuance::class, AccountAdministrationCommit::class] as $authority) {
+    foreach ([AccountInvitationIssuer::class, AccountAdministrationCommit::class] as $authority) {
         $services->set($authority)->autowire()->arg('$connection', $account)
-            ->arg('$lockUser', closure([service(DoctrineUserRepository::class), 'lock']))
-            ->arg('$lockSession', closure([service(DoctrineRefreshSessionRepository::class), 'lock']))
-            ->arg('$access', service('project.account.fresh_access'));
+            ->arg('$lockUserForWrite', closure([service(DoctrineUserRepository::class), 'lock']))
+            ->arg('$lockRefreshSessionForWrite', closure([service(DoctrineRefreshSessionRepository::class), 'lock']))
+            ->arg('$protectedAccountAccess', service('project.account.fresh_access'));
     }
     $services->set(UserAdministration::class)->autowire()->arg('$connection', $account)
         ->arg('$access', service('project.account.fresh_access'));
@@ -392,23 +392,23 @@ return static function (ContainerConfigurator $container): void {
     ]);
     $services->alias(UserRepository::class, DoctrineUserRepository::class);
 
-    $services->set(ManagedPolicy::class)->factory([HumanAccountPolicy::class, 'definition']);
+    $services->set(ManagedPolicy::class)->factory([ManagedAccountPolicy::class, 'definition']);
     // The package factory returns its canonical fixed System identity.
     $services->set(SystemId::class)->factory([SystemId::class, 'generate']);
-    $services->set(DbalBootstrapEvidence::class)->args([
+    $services->set(DbalBootstrapEvidenceRepository::class)->args([
         $account,
         inline_service(RoleId::class)->factory([RoleId::class, 'fromString'])
-            ->args([HumanAccountPolicy::ROLE_IDS[Role::SUPER_ADMIN_NAME]])
+            ->args([ManagedAccountPolicy::ROLE_IDS[Role::SUPER_ADMIN_NAME]])
     ]);
-    $services->alias(BootstrapEvidenceRepository::class, DbalBootstrapEvidence::class);
+    $services->alias(BootstrapEvidenceRepository::class, DbalBootstrapEvidenceRepository::class);
     $services->set(BootstrapSuperAdminHandler::class)->autowire()->autoconfigure();
     foreach ([BootstrapSuperAdminCommand::class, BootstrapInvitationCommand::class] as $command) {
         $services->set($command)->autowire()->autoconfigure()
-            ->arg('$environment', '%kernel.environment%')
-            ->arg('$origin', '%env(default::APP_ORIGIN)%')
-            ->arg('$verifiedOrigin', '%env(default::APP_VERIFIED_ACCOUNT_ORIGIN)%');
+            ->arg('$kernelEnvironment', '%kernel.environment%')
+            ->arg('$configuredOrigin', '%env(default::APP_ORIGIN)%')
+            ->arg('$verifiedCheckoutOrigin', '%env(default::APP_VERIFIED_ACCOUNT_ORIGIN)%');
     }
-    $services->get(BootstrapSuperAdminCommand::class)->arg('$emailFile', '%env(resolve:ACCOUNT_BOOTSTRAP_EMAIL_FILE)%');
+    $services->get(BootstrapSuperAdminCommand::class)->arg('$bootstrapEmailFile', '%env(resolve:ACCOUNT_BOOTSTRAP_EMAIL_FILE)%');
     $container->parameters()->set('env(ACCOUNT_BOOTSTRAP_EMAIL_FILE)', '%kernel.project_dir%/var/account/first-admin');
 
     $container->parameters()->set('env(ACCOUNT_DELIVERY_KEY_FILE)', '%kernel.project_dir%/var/account/delivery.key');
@@ -442,9 +442,9 @@ return static function (ContainerConfigurator $container): void {
     // The local worker consumes committed work; no synchronous delivery subscriber is registered.
     foreach (
         [
-            HumanAccountPolicy::class,
+            ManagedAccountPolicy::class,
             AccountAuthInput::class,
-            AccountCatalogReferences::class,
+            AccountCatalogQueries::class,
             AccountCatalogResponse::class,
             CurrentPrincipalResponder::class,
             AccountResponse::class,
@@ -470,8 +470,8 @@ return static function (ContainerConfigurator $container): void {
         $services->set($service)->autowire()->autoconfigure();
     }
     $services->set(DeliverAccountCredentialsCommand::class)->autowire()->autoconfigure()
-        ->arg('$origin', '%env(default::APP_ORIGIN)%')
-        ->arg('$verifiedOrigin', '%env(default::APP_VERIFIED_ACCOUNT_ORIGIN)%');
+        ->arg('$configuredOrigin', '%env(default::APP_ORIGIN)%')
+        ->arg('$verifiedCheckoutOrigin', '%env(default::APP_VERIFIED_ACCOUNT_ORIGIN)%');
 
     $services->set(AccountDeliverySchedule::class)->autoconfigure()->args([
         inline_service(LockInterface::class)

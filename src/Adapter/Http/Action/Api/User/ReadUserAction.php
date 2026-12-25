@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Adapter\Http\Action\Api\User;
 
-use App\Adapter\Http\Account\AccountCatalogReferences;
+use App\Adapter\Http\Account\AccountCatalogQueries;
 use App\Adapter\Http\OpenApi\AccountWire;
 use App\Adapter\Http\Responder\Api\User\ReadUserResponder;
 use App\Adapter\Http\Security\Account\CookieMutationAdmission;
@@ -34,7 +34,7 @@ final readonly class ReadUserAction
         private CookieMutationAdmission $transport,
         private ProtectedAccountAccess $access,
         private QueryBus $queries,
-        private AccountCatalogReferences $references,
+        private AccountCatalogQueries $accountCatalogQueries,
         private ReadUserResponder $responder
     ) {
     }
@@ -63,7 +63,7 @@ final readonly class ReadUserAction
             /** @var UserView $result */
             $result = $this->queries->fetch(new GetUserById($id));
 
-            return $this->responder->respond($result, $this->references->userRoles([$result]));
+            return $this->responder->respond($result, $this->accountCatalogQueries->userRoles([$result]));
         } catch (Throwable $throwable) {
             return $this->responder->respond($throwable);
         }

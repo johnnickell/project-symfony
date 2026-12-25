@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Adapter;
 
 use App\Adapter\DependencyInjection\LazyMessagingServiceVisibilityCompilerPass;
-use App\Adapter\Persistence\Access\GrantMapping;
+use App\Adapter\Persistence\Mapping\Access\DoctrineGrantMapping;
 use Fight\Common\Adapter\ServiceContainer\Symfony\CommandFilterCompilerPass;
 use Fight\Common\Adapter\ServiceContainer\Symfony\CommandHandlerCompilerPass;
 use Fight\Common\Adapter\ServiceContainer\Symfony\EventSubscriberCompilerPass;
@@ -103,10 +103,10 @@ final class Kernel extends BaseKernel
              */
             public function process(ContainerBuilder $container): void
             {
-                $container->register(GrantMapping::class, GrantMapping::class);
+                $container->register(DoctrineGrantMapping::class, DoctrineGrantMapping::class);
                 $container->getDefinition('doctrine.orm.default_metadata_driver')->addMethodCall(
                     'addDriver',
-                    [new Reference(GrantMapping::class), GrantMapping::PACKAGE_NAMESPACE]
+                    [new Reference(DoctrineGrantMapping::class), DoctrineGrantMapping::PACKAGE_NAMESPACE]
                 );
             }
         });

@@ -21,12 +21,12 @@ final class StoredPermission extends Permission
      * Restores the exact managed Permission state
      */
     public static function restoreManaged(
-        PermissionId $id,
-        PermissionName $name,
-        PermissionTier $tier,
-        DateTimeImmutable $created,
-        DateTimeImmutable $updated
+        PermissionId $permissionId,
+        PermissionName $permissionName,
+        PermissionTier $permissionTier,
+        DateTimeImmutable $createdAt,
+        DateTimeImmutable $updatedAt
     ): self {
-        return new self($id, $name, $tier, true, $created, $updated);
+        return new self($permissionId, $permissionName, $permissionTier, true, $createdAt, $updatedAt);
     }
 }

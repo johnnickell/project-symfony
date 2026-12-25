@@ -2,8 +2,9 @@
 
 declare(strict_types=1);
 
-namespace App\Adapter\Persistence\Access;
+namespace App\Adapter\Persistence\Repository\Access;
 
+use App\Adapter\Persistence\Access\StoredPasswordResetGrant;
 use DateTimeImmutable;
 use DateTimeZone;
 use Doctrine\ORM\EntityManagerInterface;
@@ -33,9 +34,9 @@ final readonly class DoctrinePasswordResetGrantRepository extends DoctrineGrantR
     /**
      * Constructs DoctrinePasswordResetGrantRepository
      */
-    public function __construct(EntityManagerInterface $manager)
+    public function __construct(EntityManagerInterface $entityManager)
     {
-        parent::__construct($manager, PasswordResetGrant::class, PasswordResetDelivery::class);
+        parent::__construct($entityManager, PasswordResetGrant::class, PasswordResetDelivery::class);
     }
 
     /**

@@ -2,8 +2,11 @@
 
 declare(strict_types=1);
 
-namespace App\Adapter\Persistence\Access;
+namespace App\Adapter\Persistence\Repository\Access;
 
+use App\Adapter\Persistence\Access\AccountCatalogWriteLock;
+use App\Adapter\Persistence\Access\PermissionRecord;
+use App\Adapter\Persistence\Access\StoredPermission;
 use App\Adapter\Persistence\Repository\BaseRepository;
 use DateTimeImmutable;
 use DateTimeZone;
@@ -30,9 +33,9 @@ final readonly class DoctrinePermissionRepository extends BaseRepository impleme
     /**
      * Constructs DoctrinePermissionRepository
      */
-    public function __construct(private Connection $connection, EntityManagerInterface $manager)
+    public function __construct(private Connection $connection, EntityManagerInterface $entityManager)
     {
-        parent::__construct($manager, PermissionRecord::class);
+        parent::__construct($entityManager, PermissionRecord::class);
     }
 
     /**
@@ -47,8 +50,8 @@ final readonly class DoctrinePermissionRepository extends BaseRepository impleme
             'name'       => $permission->getName()->toString(),
             'managed'    => (int) $permission->isManaged(),
             'tier'       => $permission->getTier()->value,
-            'created_at' => DbalCatalog::timestamp($permission->getCreatedAt()),
-            'updated_at' => DbalCatalog::timestamp($permission->getUpdatedAt())
+            'created_at' => $permission->getCreatedAt()->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s.u'),
+            'updated_at' => $permission->getUpdatedAt()->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s.u')
         ];
     }
 
@@ -57,7 +60,7 @@ final readonly class DoctrinePermissionRepository extends BaseRepository impleme
      */
     public function add(Permission $permission): void
     {
-        DbalCatalog::lock($this->connection);
+        AccountCatalogWriteLock::lock($this->connection);
         $this->connection->insert('permissions', self::state($permission));
     }
 
@@ -207,7 +210,7 @@ final readonly class DoctrinePermissionRepository extends BaseRepository impleme
      */
     private function validateCurrent(Permission $expected): bool
     {
-        DbalCatalog::lock($this->connection);
+        AccountCatalogWriteLock::lock($this->connection);
         $current = $this->getById($expected->getId());
 
         return $current !== null && self::state($current) === self::state($expected);

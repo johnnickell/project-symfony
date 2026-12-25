@@ -2,17 +2,19 @@
 
 declare(strict_types=1);
 
-namespace App\Tests\Unit\Adapter\Persistence\Access;
+namespace App\Tests\Unit\Adapter\Persistence\Repository\Access;
 
-use App\Adapter\Persistence\Access\DoctrineActivationGrantRepository;
-use App\Adapter\Persistence\Access\DoctrineGrantRepository;
-use App\Adapter\Persistence\Access\DoctrineUserRepository;
+use App\Adapter\Persistence\Access\ActivationGrantRow;
 use App\Adapter\Persistence\Access\GrantGeneration;
-use App\Adapter\Persistence\Access\GrantMapping;
-use App\Adapter\Persistence\Access\StoredActivationGrant;
 use App\Adapter\Persistence\Access\StoredUser;
+use App\Adapter\Persistence\Mapping\Access\DoctrineGrantMapping;
+use App\Adapter\Persistence\Repository\Access\DoctrineActivationGrantRepository;
+use App\Adapter\Persistence\Repository\Access\DoctrineGrantRepository;
+use App\Adapter\Persistence\Repository\Access\DoctrineUserRepository;
 use App\Adapter\Persistence\Repository\BaseRepository;
 use App\Adapter\Persistence\Type\GrantValueType;
+use App\Tests\Unit\Adapter\Persistence\Access\GrantFixture;
+use App\Tests\Unit\Adapter\Persistence\Access\MappedAccountRows;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
@@ -41,9 +43,9 @@ use ValueError;
  * Class DoctrineActivationGrantRepositoryTest
  */
 #[CoversClass(DoctrineActivationGrantRepository::class)]
-#[CoversClass(StoredActivationGrant::class)]
+#[CoversClass(ActivationGrantRow::class)]
 #[CoversClass(GrantGeneration::class)]
-#[CoversClass(GrantMapping::class)]
+#[CoversClass(DoctrineGrantMapping::class)]
 #[CoversClass(GrantValueType::class)]
 #[CoversClass(DoctrineGrantRepository::class)]
 #[UsesClass(BaseRepository::class)]
@@ -74,7 +76,7 @@ final class DoctrineActivationGrantRepositoryTest extends TestCase
         $delivered = $claimed->confirmDelivery($token, $at->modify('+1 second'));
         $consumed = $delivered->consume($at->modify('+2 seconds'));
         $connection = $this->createStub(Connection::class);
-        $states = [StoredActivationGrant::state($claimed), StoredActivationGrant::state($consumed)];
+        $states = [ActivationGrantRow::toDatabaseRow($claimed), ActivationGrantRow::toDatabaseRow($consumed)];
         $connection->method('executeQuery')->willReturnCallback(function (string $sql) use (&$states): Result {
             $state = array_shift($states);
 
@@ -102,7 +104,7 @@ final class DoctrineActivationGrantRepositoryTest extends TestCase
         $grant = self::issue(self::user());
         $connection = $this->createStub(Connection::class);
         $connection->method('executeQuery')->willReturnCallback(
-            $this->projectionSequence(['origin' => 'unknown'] + StoredActivationGrant::state($grant))
+            $this->projectionSequence(['origin' => 'unknown'] + ActivationGrantRow::toDatabaseRow($grant))
         );
         $this->expectException(ValueError::class);
         $this->repository($connection)->getById($grant->getId());
@@ -461,9 +463,9 @@ final class DoctrineActivationGrantRepositoryTest extends TestCase
         $connection->method('isTransactionActive')->willReturn(true);
         $connection->method('executeQuery')->willReturnCallback($this->projectionSequence(
             StoredUser::state($user),
-            StoredActivationGrant::state($grant),
+            ActivationGrantRow::toDatabaseRow($grant),
             StoredUser::state($user),
-            StoredActivationGrant::state($grant)
+            ActivationGrantRow::toDatabaseRow($grant)
         ));
 
         return $connection;

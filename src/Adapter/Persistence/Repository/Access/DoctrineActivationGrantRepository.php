@@ -2,8 +2,9 @@
 
 declare(strict_types=1);
 
-namespace App\Adapter\Persistence\Access;
+namespace App\Adapter\Persistence\Repository\Access;
 
+use App\Adapter\Persistence\Access\ActivationGrantRow;
 use DateTimeImmutable;
 use DateTimeZone;
 use Doctrine\ORM\EntityManagerInterface;
@@ -35,9 +36,9 @@ final readonly class DoctrineActivationGrantRepository extends DoctrineGrantRepo
     /**
      * Constructs DoctrineActivationGrantRepository
      */
-    public function __construct(EntityManagerInterface $manager)
+    public function __construct(EntityManagerInterface $entityManager)
     {
-        parent::__construct($manager, ActivationGrant::class, ActivationDelivery::class);
+        parent::__construct($entityManager, ActivationGrant::class, ActivationDelivery::class);
     }
 
     /**
@@ -50,7 +51,7 @@ final readonly class DoctrineActivationGrantRepository extends DoctrineGrantRepo
         }
 
         $rows = $this->due(
-            StoredActivationGrant::stamp($at),
+            ActivationGrantRow::formatTimestamp($at),
             $limit,
             "u.state = 'pending_activation'"
         );
@@ -74,7 +75,7 @@ final readonly class DoctrineActivationGrantRepository extends DoctrineGrantRepo
             throw new DomainException('The expiry work limit must be between 1 and 100.');
         }
 
-        $rows = $this->expired(StoredActivationGrant::stamp($at), $limit);
+        $rows = $this->expired(ActivationGrantRow::formatTimestamp($at), $limit);
 
         return array_map(static fn(array $row): ExpiredCredentialDelivery => new ExpiredCredentialDelivery(
             'activation',
@@ -120,7 +121,7 @@ final readonly class DoctrineActivationGrantRepository extends DoctrineGrantRepo
 
         return $user !== null && self::isPristineFor($activationGrant, $user)
             && $this->findLatest($user->getId(), forUpdate: true) === null
-            && $this->appendGeneration(StoredActivationGrant::state($activationGrant));
+            && $this->appendGeneration(ActivationGrantRow::toDatabaseRow($activationGrant));
     }
 
     /**
@@ -137,7 +138,7 @@ final readonly class DoctrineActivationGrantRepository extends DoctrineGrantRepo
 
         return $current !== null && self::terminal($current)
             && !$current->isBootstrap() && !$successor->isBootstrap()
-            && $this->appendGeneration(StoredActivationGrant::state($successor));
+            && $this->appendGeneration(ActivationGrantRow::toDatabaseRow($successor));
     }
 
     /**
@@ -152,13 +153,13 @@ final readonly class DoctrineActivationGrantRepository extends DoctrineGrantRepo
 
         $current = $this->findLatest($user->getId(), forUpdate: true);
         if (
-            $current === null || !StoredActivationGrant::matches($current, $predecessor)
+            $current === null || !ActivationGrantRow::matches($current, $predecessor)
             || !self::isSuccessor($user, $current, $replacement)
         ) {
             return false;
         }
 
-        return $this->saveGeneration(StoredActivationGrant::state($replacement));
+        return $this->saveGeneration(ActivationGrantRow::toDatabaseRow($replacement));
     }
 
     /**
@@ -176,7 +177,7 @@ final readonly class DoctrineActivationGrantRepository extends DoctrineGrantRepo
 
         $current = $this->findLatest($user->getId(), forUpdate: true);
         if (
-            $current === null || !StoredActivationGrant::matches($current, $predecessor)
+            $current === null || !ActivationGrantRow::matches($current, $predecessor)
             || !self::terminal($terminalPredecessor) || !self::isSuccessor($user, $current, $terminalPredecessor)
         ) {
             return false;
@@ -192,8 +193,8 @@ final readonly class DoctrineActivationGrantRepository extends DoctrineGrantRepo
         }
 
         return $this->replaceAndAppend(
-            StoredActivationGrant::state($terminalPredecessor),
-            StoredActivationGrant::state($successor),
+            ActivationGrantRow::toDatabaseRow($terminalPredecessor),
+            ActivationGrantRow::toDatabaseRow($successor),
             requireUnexpired: $current->isBootstrap()
         );
     }
@@ -212,7 +213,7 @@ final readonly class DoctrineActivationGrantRepository extends DoctrineGrantRepo
 
         $revokedAt = $next->getRevokedAt();
         if ($revokedAt !== null) {
-            return StoredActivationGrant::matches($current->revoke($revokedAt), $next);
+            return ActivationGrantRow::matches($current->revoke($revokedAt), $next);
         }
 
         $consumedAt = $next->getConsumedAt();
@@ -222,14 +223,14 @@ final readonly class DoctrineActivationGrantRepository extends DoctrineGrantRepo
                 && $user->getUpdatedAt() == $consumedAt
                 && self::hasDeliveryOwner($current, $user)
                 && $current->isUsableAt($consumedAt)
-                && StoredActivationGrant::matches($current->consume($consumedAt), $next);
+                && ActivationGrantRow::matches($current->consume($consumedAt), $next);
         }
 
         $delivery = $next->getDelivery();
         $status = $delivery->getStatus();
         if (
             $status === CredentialDeliveryStatus::EXPIRED
-            && StoredActivationGrant::matches($current->expireDeliveryAt($current->getExpiresAt()), $next)
+            && ActivationGrantRow::matches($current->expireDeliveryAt($current->getExpiresAt()), $next)
         ) {
             return true;
         }
@@ -245,11 +246,11 @@ final readonly class DoctrineActivationGrantRepository extends DoctrineGrantRepo
                 $lease = $delivery->getLeaseUntil();
 
                 return $token !== null && $at !== null && $lease !== null
-                    && StoredActivationGrant::matches($current->claimDelivery($token, $at, $lease), $next);
+                    && ActivationGrantRow::matches($current->claimDelivery($token, $at, $lease), $next);
             }
 
             if ($status === CredentialDeliveryStatus::PENDING) {
-                return StoredActivationGrant::matches($current->requestDeliveryRetry(), $next);
+                return ActivationGrantRow::matches($current->requestDeliveryRetry(), $next);
             }
 
             $token = $current->getDelivery()->getClaimToken();
@@ -267,7 +268,7 @@ final readonly class DoctrineActivationGrantRepository extends DoctrineGrantRepo
                 CredentialDeliveryStatus::INVALIDATED => null
             };
 
-            return $replayed !== null && StoredActivationGrant::matches($replayed, $next);
+            return $replayed !== null && ActivationGrantRow::matches($replayed, $next);
         } catch (CredentialDeliveryTransitionException | ActivationDeliveryNotRetryableException) {
             return false;
         }

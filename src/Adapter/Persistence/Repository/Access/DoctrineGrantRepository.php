@@ -2,8 +2,9 @@
 
 declare(strict_types=1);
 
-namespace App\Adapter\Persistence\Access;
+namespace App\Adapter\Persistence\Repository\Access;
 
+use App\Adapter\Persistence\Access\UserRecord;
 use App\Adapter\Persistence\Repository\BaseRepository;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
@@ -33,15 +34,15 @@ abstract readonly class DoctrineGrantRepository extends BaseRepository
     /**
      * Constructs DoctrineGrantRepository
      *
-     * @phpstan-param class-string<T> $grant
-     * @phpstan-param class-string<ActivationDelivery|PasswordResetDelivery> $delivery
+     * @phpstan-param class-string<T> $grantClass
+     * @phpstan-param class-string<ActivationDelivery|PasswordResetDelivery> $deliveryClass
      */
     protected function __construct(
-        EntityManagerInterface $manager,
-        private string $grant,
-        private string $delivery
+        EntityManagerInterface $entityManager,
+        private string $grantClass,
+        private string $deliveryClass
     ) {
-        parent::__construct($manager, $grant);
+        parent::__construct($entityManager, $grantClass);
     }
 
     /**
@@ -78,14 +79,14 @@ abstract readonly class DoctrineGrantRepository extends BaseRepository
             $query->setLockMode(LockMode::PESSIMISTIC_WRITE);
         }
 
-        /** @var T|null $grant */
-        $grant = $query->getOneOrNullResult();
-        if ($grant !== null) {
-            $this->manager->detach($grant->getDelivery());
-            $this->manager->detach($grant);
+        /** @var T|null $hydratedGrant */
+        $hydratedGrant = $query->getOneOrNullResult();
+        if ($hydratedGrant !== null) {
+            $this->manager->detach($hydratedGrant->getDelivery());
+            $this->manager->detach($hydratedGrant);
         }
 
-        return $grant;
+        return $hydratedGrant;
     }
 
     /**
@@ -176,7 +177,7 @@ abstract readonly class DoctrineGrantRepository extends BaseRepository
         return $this->createQueryBuilder()->innerJoin('r.delivery', 'd')->where(<<<DQL
             r.consumedAt IS NULL AND r.revokedAt IS NULL AND d.encryptedMaterial IS NOT NULL
             AND d.status IN ('pending', 'retry_pending', 'claimed')
-            AND NOT EXISTS (SELECT newer.id FROM {$this->grant} newer WHERE newer.userId = r.userId
+            AND NOT EXISTS (SELECT newer.id FROM {$this->grantClass} newer WHERE newer.userId = r.userId
                             AND GRANT_GENERATION(newer.id) > GRANT_GENERATION(r.id))
             DQL);
     }
@@ -213,7 +214,7 @@ abstract readonly class DoctrineGrantRepository extends BaseRepository
         }
 
         $this->manager->createQuery(<<<DQL
-            UPDATE {$this->grant} r SET r.revision = :revision, r.consumedAt = :consumed_at,
+            UPDATE {$this->grantClass} r SET r.revision = :revision, r.consumedAt = :consumed_at,
                 r.revokedAt = :revoked_at WHERE r.id = :id
             DQL)->setParameters(array_intersect_key($state, array_flip([
             'revision', 'consumed_at', 'revoked_at', 'id'
@@ -234,7 +235,7 @@ abstract readonly class DoctrineGrantRepository extends BaseRepository
             'last_attempt_at', 'last_outcome_at', 'last_failure', 'delivery_id'
         ]));
         if ($requireUnexpired) {
-            $table = $this->manager->getClassMetadata($this->delivery)->getTableName();
+            $table = $this->manager->getClassMetadata($this->deliveryClass)->getTableName();
             $changed = $this->connection()->executeStatement(<<<SQL
                 UPDATE $table SET ciphertext = :ciphertext, due_at = :due_at,
                     status = :status, claim_token = :claim_token, claimed_at = :claimed_at, lease_until = :lease_until,
@@ -247,7 +248,7 @@ abstract readonly class DoctrineGrantRepository extends BaseRepository
         }
 
         $this->manager->createQuery(<<<DQL
-            UPDATE {$this->delivery} d SET d.encryptedMaterial = :ciphertext, d.dueAt = :due_at,
+            UPDATE {$this->deliveryClass} d SET d.encryptedMaterial = :ciphertext, d.dueAt = :due_at,
                 d.status = :status, d.claimToken = :claim_token, d.claimedAt = :claimed_at, d.leaseUntil = :lease_until,
                 d.attemptCount = :attempt_count, d.lastAttemptAt = :last_attempt_at, d.lastOutcomeAt = :last_outcome_at,
                 d.lastFailure = :last_failure WHERE d.id = :delivery_id
@@ -263,7 +264,7 @@ abstract readonly class DoctrineGrantRepository extends BaseRepository
      */
     private function insert(array $state): void
     {
-        $table = $this->manager->getClassMetadata($this->grant)->getTableName();
+        $table = $this->manager->getClassMetadata($this->grantClass)->getTableName();
         $this->connection()->insert($table, $state);
     }
 

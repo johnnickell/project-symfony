@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Adapter\Persistence\Access;
 
-use App\Adapter\Persistence\Access\DbalCatalog;
-use App\Adapter\Persistence\Access\DoctrinePermissionRepository;
-use App\Adapter\Persistence\Access\DoctrineRoleRepository;
-use App\Adapter\Persistence\Access\DoctrineUserRepository;
+use App\Adapter\Persistence\Access\AccountCatalogWriteLock;
 use App\Adapter\Persistence\Access\StoredPermission;
+use App\Adapter\Persistence\Repository\Access\DoctrinePermissionRepository;
+use App\Adapter\Persistence\Repository\Access\DoctrineRoleRepository;
+use App\Adapter\Persistence\Repository\Access\DoctrineUserRepository;
 use App\Adapter\Persistence\Repository\BaseRepository;
 use Closure;
 use DateTimeImmutable;
@@ -33,15 +33,15 @@ use PHPUnit\Framework\TestCase;
 use UnexpectedValueException;
 
 /**
- * Class DbalCatalogTest
+ * Class AccountCatalogWriteLockTest
  */
 #[CoversClass(BaseRepository::class)]
-#[CoversClass(DbalCatalog::class)]
+#[CoversClass(AccountCatalogWriteLock::class)]
 #[CoversClass(DoctrinePermissionRepository::class)]
 #[CoversClass(DoctrineRoleRepository::class)]
 #[CoversClass(StoredPermission::class)]
 #[UsesClass(DoctrineUserRepository::class)]
-final class DbalCatalogTest extends TestCase
+final class AccountCatalogWriteLockTest extends TestCase
 {
     use MappedAccountRows;
 
