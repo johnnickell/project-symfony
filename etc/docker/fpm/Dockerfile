@@ -29,9 +29,9 @@ ENV XDEBUG_MODE=coverage \
     COMPOSER_ROOT_VERSION=dev-develop
 
 RUN apt-get update \
-    && apt-get install --no-install-recommends --yes ca-certificates curl libexpat1 libfcgi-bin libpcre2-8-0 openssh-client perl zlib1g unzip libicu-dev libzip-dev \
+    && apt-get install --no-install-recommends --yes ca-certificates curl libexpat1 libfcgi-bin libpcre2-8-0 openssh-client perl zlib1g unzip libicu-dev libpq-dev libzip-dev \
     && docker-php-ext-configure intl \
-    && docker-php-ext-install intl pcntl pdo_mysql zip \
+    && docker-php-ext-install intl pcntl pdo_pgsql zip \
     && pecl install xdebug-3.5.3 \
     && docker-php-ext-enable xdebug \
     && rm -rf /var/lib/apt/lists/*

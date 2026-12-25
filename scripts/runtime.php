@@ -209,17 +209,20 @@ function runRuntime(array $arguments): int
     }
     if (($fullStartup || $composeStartup) && !$checkout->isolated() && $checkout->project === Checkout::MAIN_PROJECT) {
         $former = Checkout::identity($checkout->main);
-        Native::require(!$docker->accountDatabaseExists($former),
+        Native::require(!$docker->databaseExists($former),
             'Existing database uses project '.$former.'; reconcile both stacks before changing names. Inspect from main: '
             .'COMPOSE_PROJECT_NAME='.$former.' ./bin/runtime inspect; COMPOSE_PROJECT_NAME='.Checkout::MAIN_PROJECT.' ./bin/runtime inspect');
+    }
+    if ($fullStartup || $composeStartup) {
+        $docker->requireVolumesAbsent([$checkout->project.'_account-database', $checkout->project.'_account-postgres']);
     }
     if ($fullStartup) {
         if ($checkout->isolated()) {
             $legacy = Checkout::fightProject($checkout->main, $checkout->path);
-            Native::require($legacy === $checkout->project || !$docker->accountDatabaseExists($legacy),
+            Native::require($legacy === $checkout->project || !$docker->databaseExists($legacy),
                 'Existing database uses project '.$legacy.'; reconcile its state before choosing a new project');
         } elseif (!in_array($checkout->project, [Checkout::MAIN_PROJECT, Checkout::identity($checkout->main)], true)) {
-            Native::require(!$docker->accountDatabaseExists(Checkout::MAIN_PROJECT),
+            Native::require(!$docker->databaseExists(Checkout::MAIN_PROJECT),
                 'Existing database uses project '.Checkout::MAIN_PROJECT.'; reconcile its state before choosing a new project');
         }
     }
@@ -244,7 +247,7 @@ function runRuntime(array $arguments): int
                 'Legacy support network remains; use ordinary ./bin/down for this checkout before starting the two-network stack');
         }
         $startup->start($model['services']['server'], $containers,
-            in_array($checkout->project.'_account-database', $docker->ids('volumes'), true), $docker, $ingress, $gateway);
+            in_array($checkout->project.'_database', $docker->ids('volumes'), true), $docker, $ingress, $gateway);
     }
     if (isset($options['logs'])) {
         Native::execute([...$command, 'logs', '--follow'], $checkout->path, $env);

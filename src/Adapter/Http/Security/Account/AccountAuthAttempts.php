@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Adapter\Http\Security\Account;
 
 use App\Adapter\Http\Input\Account\AccountAuthOperation;
-use App\Adapter\Persistence\Account\DbalAccountAuthAttempts;
+use App\Adapter\Persistence\Access\DbalAccountAuthAttempts;
 use Fight\AccessControl\Application\AccessControl\User\Service\LoginThrottle;
 use Fight\AccessControl\Domain\AccessControl\User\UserId;
 use Fight\Common\Application\Error\Exception\RateLimitExceeded;

@@ -18,17 +18,17 @@ return RectorConfig::configure()
     ->withCodeQualityLevel(8)
     ->withSkip([
         // Doctrine owns the mapped property writes through reflection, outside Rector's analysis.
-        ReadOnlyPropertyRector::class => [__DIR__.'/src/Adapter/Persistence/Account/*Record.php'],
+        ReadOnlyPropertyRector::class => [__DIR__.'/src/Adapter/Persistence/Access/*Record.php'],
         // Fight Common PHPCS groups consecutive properties and constants of the same visibility.
         NewlineBetweenClassLikeStmtsRector::class => [
             __DIR__.'/src/Adapter/Http/OpenApi/AccountWire.php',
             __DIR__.'/src/Adapter/Http/Action/Api/Role/*Action.php',
-            __DIR__.'/src/Adapter/Persistence/Account/EmailClaimRecord.php',
-            __DIR__.'/src/Adapter/Persistence/Account/PermissionRecord.php',
-            __DIR__.'/src/Adapter/Persistence/Account/RefreshDigestRecord.php',
-            __DIR__.'/src/Adapter/Persistence/Account/RefreshSessionRecord.php',
-            __DIR__.'/src/Adapter/Persistence/Account/RoleRecord.php',
-            __DIR__.'/src/Adapter/Persistence/Account/UserRecord.php',
+            __DIR__.'/src/Adapter/Persistence/Access/EmailClaimRecord.php',
+            __DIR__.'/src/Adapter/Persistence/Access/PermissionRecord.php',
+            __DIR__.'/src/Adapter/Persistence/Access/RefreshDigestRecord.php',
+            __DIR__.'/src/Adapter/Persistence/Access/RefreshSessionRecord.php',
+            __DIR__.'/src/Adapter/Persistence/Access/RoleRecord.php',
+            __DIR__.'/src/Adapter/Persistence/Access/UserRecord.php',
         ],
     ])
     ->withPreparedSets(

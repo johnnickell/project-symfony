@@ -1,20 +1,22 @@
 x-php: &php
   working_dir: /app
-  environment: &local-account-database
-    ACCOUNT_DATABASE_HOST: database
-    ACCOUNT_DATABASE_PORT: "3306"
-    ACCOUNT_DATABASE_NAME: symfony_account
-    ACCOUNT_DATABASE_USER: symfony_app
-    ACCOUNT_DATABASE_PASSWORD_FILE: /app/var/account/mysql-app
+  environment: &local-database
+    DATABASE_HOST: database
+    DATABASE_PORT: "5432"
+    DATABASE_NAME: symfony
+    DATABASE_USER: symfony_app
+    DATABASE_PASSWORD_FILE: /app/var/database/postgres-app
   volumes:
     - ./:/app
     - ./etc/docker/fpm/local.ini:/usr/local/etc/php/conf.d/local.ini:ro
   tmpfs:
+    - /app/var/database/admin
+    # Keep previous database admin keys hidden in PHP, including standalone gate preparation.
     - /app/var/account/admin
     - /app/var/local-runtime
   networks:
     - app-network
-    - account-network
+    - data-network
 
 x-health: &health
   interval: 5s
@@ -47,7 +49,7 @@ services:
     init: true
     entrypoint: ["php", "scripts/console.php", "--env=${APP_ENV:-local}", "--no-debug", "messenger:consume", "scheduler_account_delivery", "--no-interaction"]
     environment:
-      <<: *local-account-database
+      <<: *local-database
       XDEBUG_MODE: "off"
 
   server:
@@ -73,25 +75,34 @@ services:
         condition: service_healthy
 
   database:
-    image: mysql:8.4.13@sha256:dda33f32f0a2dce4cdbf3ffc3ea4db2a99d8f3fa4f22ad41986995f5b9fa46e5
+    image: postgres:17.12-bookworm@sha256:40865bc877a289da75963d97d72b59633f639fc5af7a4e856bfa3714cae5b536
     restart: unless-stopped
-    command: ["--transaction-isolation=READ-COMMITTED", "--default-time-zone=+00:00"]
+    entrypoint:
+      - sh
+      - -ec
+      - |
+        if [ ! -s "$$PGDATA/PG_VERSION" ]; then
+          # Read the host-owned, private file before the native entrypoint switches users.
+          DATABASE_APP_PASSWORD=$$(cat /run/secrets/database_app_password)
+          export DATABASE_APP_PASSWORD
+        fi
+        exec docker-entrypoint.sh "$$@"
+      - postgres-entrypoint
+    command: ["postgres", "-c", "cluster_name=${COMPOSE_PROJECT_NAME}", "-c", "timezone=UTC"]
     environment:
-      MYSQL_ROOT_PASSWORD_FILE: /run/secrets/account_root_password
-      MYSQL_ROOT_HOST: localhost
-      MYSQL_DATABASE: symfony_account
-      MYSQL_USER: symfony_app
-      MYSQL_PASSWORD_FILE: /run/secrets/account_database_password
+      POSTGRES_PASSWORD_FILE: /run/secrets/database_admin_password
+      POSTGRES_INITDB_ARGS: "--locale=C --encoding=UTF8"
     secrets:
-      - account_root_password
-      - account_database_password
+      - database_admin_password
+      - database_app_password
     healthcheck:
       <<: *health
-      test: ["CMD-SHELL", "MYSQL_PWD=$$(cat /run/secrets/account_database_password) mysql --protocol=TCP --host=127.0.0.1 --user=symfony_app --database=symfony_account --batch --skip-column-names --execute='SELECT 1'"]
+      test: ["CMD-SHELL", "PGPASSWORD=$$(cat /run/secrets/database_app_password) psql -h 127.0.0.1 -U symfony_app -d symfony -Atc 'SELECT 1' | grep -qx 1"]
     volumes:
-      - account-database:/var/lib/mysql
+      - database:/var/lib/postgresql/data
+      - ./etc/docker/postgres/init.sh:/docker-entrypoint-initdb.d/init.sh:ro
     networks:
-      - account-network
+      - data-network
 
   redis:
     image: redis:8.2.12-bookworm@sha256:b5f8ef9acac81e0c2fde20f83f69e9c7dc6491f9a8e21c1f7e2cad20605edfa3
@@ -112,7 +123,7 @@ services:
     volumes:
       - redis-data:/data
     networks:
-      - account-network
+      - data-network
 
   mercure:
     image: dunglas/mercure:v0.24.2@sha256:916834e499613d475e9ad5118cd2349875338f52d99d65b58aeff82f97ccb0c6
@@ -172,10 +183,10 @@ services:
       - app-network
 
 secrets:
-  account_root_password:
-    file: ./var/account/admin/mysql-root
-  account_database_password:
-    file: ./var/account/mysql-app
+  database_admin_password:
+    file: ./var/database/admin/postgres-admin
+  database_app_password:
+    file: ./var/database/postgres-app
   redis_password:
     file: ./var/local-runtime/redis.key
   hub_publisher:
@@ -184,13 +195,13 @@ secrets:
     file: ./var/local-runtime/hub-subscriber.key
 
 volumes:
-  account-database:
+  database:
   redis-data:
   hub-data:
   mail-data:
 
 networks:
-  account-network:
+  data-network:
     internal: true
   app-network:
     driver: bridge

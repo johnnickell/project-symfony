@@ -15,6 +15,7 @@ final readonly class ApplicationStartup
     private string $authority;
     private string $state;
     private string $account;
+    private string $database;
     private string $edge;
     private ?string $cert;
     public string $appEnv;
@@ -44,6 +45,7 @@ final readonly class ApplicationStartup
         $var = $output === null ? $path.'/var' : $output.'/var';
         $this->state = $var.'/local-runtime';
         $this->account = $var.'/account';
+        $this->database = $var.'/database';
         $this->edge = $this->state.($output === null ? '/edge.conf' : '/nginx/edge.conf');
         $this->cert = $ingressHost === null ? $this->state.'/tls/leaf.pem' : null;
         $this->requireRecordedOrigin();
@@ -171,7 +173,7 @@ final readonly class ApplicationStartup
         $state = $this->state;
         $account = $this->account;
         $tls = $state.'/tls';
-        foreach ([$state, $account, $account.'/admin', $tls] as $directory) {
+        foreach ([$state, $account, $this->database, $this->database.'/admin', $tls] as $directory) {
             Native::require(Native::canonical($directory) === $directory && !is_link($directory),
                 'Local key directory must belong to this checkout');
         }
@@ -182,11 +184,13 @@ final readonly class ApplicationStartup
         $this->privateFile($owner);
         Native::require(trim(Native::read($owner)) === $this->project,
             'Local keys already belong to another project; restore the original project name');
-        $rootKey = $account.'/admin/mysql-root';
-        $appKey = $account.'/mysql-app';
+        $rootKey = $this->database.'/admin/postgres-admin';
+        $appKey = $this->database.'/postgres-app';
+        Native::require(!Native::exists($account.'/admin/mysql-root') && !Native::exists($account.'/mysql-app'),
+            'Legacy MySQL credentials remain; use a fresh checkout and retain its original state');
         $present = (int) Native::exists($rootKey) + (int) Native::exists($appKey);
         Native::require($present === 2 || ($present === 0 && !$hasDatabase),
-            'Missing MySQL key pair; reconcile the original credentials before startup');
+            'Missing PostgreSQL key pair; reconcile the original credentials before startup');
         foreach ([$rootKey, $appKey, ...array_map(static fn (string $name): string => $account.'/'.$name.'.key', ['csrf', 'auth', 'access', 'delivery']),
             ...array_map(static fn (string $name): string => $state.'/'.$name.'.key', ['redis', 'hub-publisher', 'hub-subscriber'])] as $key) {
             if (!Native::exists($key)) {

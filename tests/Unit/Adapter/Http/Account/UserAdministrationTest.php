@@ -23,14 +23,14 @@ use App\Adapter\Http\Security\Account\AccountAuthAttempts;
 use App\Adapter\Http\Security\Account\AccountCookies;
 use App\Adapter\Http\Security\Account\CookieMutationAdmission;
 use App\Adapter\Http\Security\Account\ProtectedAccountAccess;
-use App\Adapter\Persistence\Account\DbalAccountAuthAttempts;
-use App\Adapter\Persistence\Account\DbalCatalog;
-use App\Adapter\Persistence\Account\GuardedAccountCommit;
-use App\Adapter\Persistence\Repository\Account\DoctrineRefreshSessionRepository;
-use App\Adapter\Persistence\Repository\Account\DoctrineUserRepository;
+use App\Adapter\Persistence\Access\DbalAccountAuthAttempts;
+use App\Adapter\Persistence\Access\DbalCatalog;
+use App\Adapter\Persistence\Access\DoctrineRefreshSessionRepository;
+use App\Adapter\Persistence\Access\DoctrineUserRepository;
+use App\Adapter\Persistence\Access\GuardedAccountCommit;
 use App\Adapter\Persistence\Repository\BaseRepository;
 use App\Application\Account\HumanAccountPolicy;
-use App\Tests\Unit\Adapter\Persistence\Account\MappedAccountRows;
+use App\Tests\Unit\Adapter\Persistence\Access\MappedAccountRows;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Result;
@@ -312,11 +312,11 @@ final class UserAdministrationTest extends TestCase
             $otherAdmin,
             &$locks
         ): int|false {
-            if (str_contains($sql, 'account_catalog_fence')) {
+            if (str_contains($sql, 'catalog_fences')) {
                 $locks[] = 'catalog';
             }
 
-            return !str_contains($sql, 'JSON_CONTAINS') || $otherAdmin ? 1 : false;
+            return !str_contains($sql, 'jsonb_exists') || $otherAdmin ? 1 : false;
         });
         $connection->method('executeQuery')->willReturnCallback(
             function (string $sql, array $params) use ($unlocked, &$locks): Result {

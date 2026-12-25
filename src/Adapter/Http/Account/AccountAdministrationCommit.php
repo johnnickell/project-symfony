@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace App\Adapter\Http\Account;
 
 use App\Adapter\Http\Security\Account\ProtectedAccountAccess;
-use App\Adapter\Persistence\Account\DbalCatalog;
-use App\Adapter\Persistence\Account\GuardedAccountCommit;
+use App\Adapter\Persistence\Access\DbalCatalog;
+use App\Adapter\Persistence\Access\GuardedAccountCommit;
 use Closure;
 use Doctrine\DBAL\Connection;
 use Fight\AccessControl\Domain\AccessControl\Authorization\AuthenticatedUserPrincipal;

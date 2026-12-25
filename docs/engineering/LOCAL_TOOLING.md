@@ -75,8 +75,8 @@ Use the bound `fight_project` tool in Pi. Do not use standalone commands as a fa
 operations keep their original commands, data and recovery records.
 
 Symfony uses the supplied Compose selection. Its startup hook prepares private keys and loopback HTTPS
-configuration. Composer runs without waiting for FPM or MySQL. Migrations wait for Composer and healthy
-MySQL, then check the Console origin before changing the schema. FPM and the optional account worker wait
+configuration. Composer runs without waiting for FPM or PostgreSQL. Migrations wait for Composer and healthy
+PostgreSQL, then check the Console origin and database identity before changing the schema. FPM and the optional account worker wait
 for migrations. Assets wait for Composer, and the edge waits for healthy FPM and built assets. The readiness
 hook checks the HTTPS response and asset bytes at that exact loopback origin before recording it.
 `status` and `logs` do not run either hook or enroll a route. [TASK-00042](https://github.com/johnnickell/project-symfony/blob/fe3f490b8bbd93d336946ed1bc56bd481838544d/planning/tasks/00042-TASK.md)
@@ -211,7 +211,7 @@ COMPOSE_PROJECT_NAME="$old" ./bin/runtime inspect
 COMPOSE_PROJECT_NAME=project-symfony ./bin/runtime inspect
 ```
 
-If the former name still has an account database volume, full startup and wrapped Compose service starts under
+If the former name still has a database volume, full startup and wrapped Compose service starts under
 the new default stop before choosing a database, even when both volumes exist. Inspection and tooling such as
 `./bin/exec` still work on an owned running stack. Compose does not move volumes. To keep using a verified old
 stack, keep its original keys and origin and use `COMPOSE_PROJECT_NAME="$old"` for every wrapper (for example,

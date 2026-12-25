@@ -24,7 +24,7 @@ Do not start a second TASK because its ID sorts earlier.
 
 ## Now
 
-Start with [TASK-00044](../tasks/00044-TASK.md) for fresh PostgreSQL installs. Then wire Symfony Console in [TASK-00043](../tasks/00043-TASK.md).
+Fresh PostgreSQL installs were delivered in [TASK-00044](../tasks/00044-TASK.md). [TASK-00043](../tasks/00043-TASK.md) owns the next Symfony Console cutover and still needs execution authorization.
 See the [release plan](../ROADMAP.md#current-release-priority) and [earlier decisions](https://github.com/johnnickell/project-symfony/blob/fe3f490b8bbd93d336946ed1bc56bd481838544d/planning/tickets/BOARD.md).
 
 ## Wayfinder Review
@@ -55,8 +55,7 @@ approved scope.
 <!-- planning:waiting -->
 | Order | Record | Parent | Status | Blockers / gates | PR |
 | --- | --- | --- | --- | --- | --- |
-| 7 | [TASK-00044 — Move fresh Symfony account installs to PostgreSQL](../tasks/00044-TASK.md) | [TICKET-00017 — Preserve account data and first-admin setup with Doctrine ORM](00017-TICKET.md) | ready-for-agent | [TASK-00016 — Move account persistence to Doctrine ORM without weakening writes](../tasks/00016-TASK.md); execution authorization missing | — |
-| 10 | [TASK-00043 — Adopt atomic Super Admin bootstrap in Symfony](../tasks/00043-TASK.md) | [TICKET-00017 — Preserve account data and first-admin setup with Doctrine ORM](00017-TICKET.md) | ready-for-agent | [TASK-00048 — Qualify Common 2 and AccessControl together in Symfony](../tasks/00048-TASK.md), [TASK-00044 — Move fresh Symfony account installs to PostgreSQL](../tasks/00044-TASK.md); execution authorization missing; unfinished TASK-00044 | — |
+| 10 | [TASK-00043 — Adopt atomic Super Admin bootstrap in Symfony](../tasks/00043-TASK.md) | [TICKET-00017 — Preserve account data and first-admin setup with Doctrine ORM](00017-TICKET.md) | ready-for-agent | [TASK-00048 — Qualify Common 2 and AccessControl together in Symfony](../tasks/00048-TASK.md), [TASK-00044 — Move fresh Symfony account installs to PostgreSQL](../tasks/00044-TASK.md); execution authorization missing | — |
 <!-- /planning:waiting -->
 
 ## Human Action
@@ -105,6 +104,7 @@ approved scope.
 | 6 | [TASK-00039 — Assign Symfony backlog testing and evidence collection to the QA agent](../tasks/00039-TASK.md) | — | done | — | https://github.com/johnnickell/project-symfony/pull/84 |
 | 6 | [TASK-00048 — Qualify Common 2 and AccessControl together in Symfony](../tasks/00048-TASK.md) | — | done | — | https://github.com/johnnickell/project-symfony/pull/105 |
 | 7 | [TASK-00007 — Align Homepage Presentation and Owned PHP Conventions](../tasks/00007-TASK.md) | [T-00011 — Align Owned PHP and Homepage Presentation](00011-TICKET.md) | done | — | https://github.com/johnnickell/project-symfony/pull/25 |
+| 7 | [TASK-00044 — Move fresh Symfony account installs to PostgreSQL](../tasks/00044-TASK.md) | [TICKET-00017 — Preserve account data and first-admin setup with Doctrine ORM](00017-TICKET.md) | done | [TASK-00016 — Move account persistence to Doctrine ORM without weakening writes](../tasks/00016-TASK.md) | https://github.com/johnnickell/project-symfony/pull/113 |
 | 8 | [TASK-00008 — Align Behavioral Evidence and Symfony Diagnostics](../tasks/00008-TASK.md) | [T-00012 — Align Behavioral Tests and Framework Diagnostics](00012-TICKET.md) | done | [TASK-00007 — Align Homepage Presentation and Owned PHP Conventions](../tasks/00007-TASK.md) | https://github.com/johnnickell/project-symfony/pull/46 |
 | 10 | [TASK-00010 — Adopt Symfony Flex and safe local web diagnostics](../tasks/00010-TASK.md) | [TICKET-00015 — Adopt standard Symfony setup and safe local web diagnostics](00015-TICKET.md) | done | — | https://github.com/johnnickell/project-symfony/pull/49 |
 | 11 | [TASK-00011 — Move the React workspace to client/](../tasks/00011-TASK.md) | [TICKET-00015 — Adopt standard Symfony setup and safe local web diagnostics](00015-TICKET.md) | done | — | https://github.com/johnnickell/project-symfony/pull/52 |

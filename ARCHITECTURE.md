@@ -106,7 +106,7 @@ package work. The package owns grant redemption, activation with an ordinary ses
 replacement, session revocation and audit.
 Completed reset and change issue no token; reset clears a browser cookie only if it belongs to the target account.
 
-Symfony binds the account EntityManager, audit writer and refresh-session repository to the same named MySQL
+Symfony binds the account EntityManager, audit writer and refresh-session repository to the same named PostgreSQL
 connection in every environment. The account unit of work runs the handler, flushes Doctrine, then commits that
 connection. A failed operation rolls back its coupled writes and audit. A lost commit acknowledgement remains
 uncertain; inspect persisted state rather than replaying the operation.
@@ -122,14 +122,14 @@ immediately so later queries in the same transaction see them. The [mapping guid
 explains grant ordering, write order and the exact-SQL exceptions.
 The session repository fences replacement by locking its current revision and writes the digest index in the same
 transaction. The audit writer inserts the unchanged package payload in its caller's transaction;
-it has no HTTP read path. The [checkout-owned HTTPS stack](docs/engineering/LOCAL_ACCOUNT.md) keeps MySQL and
+it has no HTTP read path. The [checkout-owned HTTPS stack](docs/engineering/LOCAL_ACCOUNT.md) keeps PostgreSQL and
 Symfony Mailer's capture transport on private networks with no host ports. Redis is optional for application
 consumers, and the private Mercure hub is not wired to publish account events. The invitation and password reset cipher adapters seal recoverable material under the checkout key and separate
 purpose contexts. The HTTP adapters use host-only refresh and nonce cookies and exact-origin JSON mutation checks.
 The User adapter compares complete identity state under a row lock, protects
 canonical and reserved email in one unique index, and writes new sessions under that same User lock. Session
 owners must reference stored Users. Role and Permission mutations and User assignment writes share a single
-catalog lock row held until account transaction completion. Under MySQL READ COMMITTED, this lets a Role
+catalog lock row held until account transaction completion. Under PostgreSQL READ COMMITTED, this lets a Role
 removal see committed assignments without taking User locks; assignment writes take the catalog lock before
 the User row. Permission tier changes use the same fence as grants. Role incarnations cannot be reused, even
 after removal. Reset issuance and delivery updates lock the User before the latest reset generation. User

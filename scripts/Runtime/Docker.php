@@ -27,9 +27,13 @@ final readonly class Docker
         return Native::lines(Native::run(['docker', ...$args, '--filter', 'label='.self::PROJECT.'='.($project ?? $this->checkout->project)], $this->checkout->main, capture: true));
     }
 
-    public function accountDatabaseExists(string $project): bool
+    public function databaseExists(string $project): bool
     {
-        return $this->existingVolumes([Checkout::resourceName($project, 'account-database')]) !== [];
+        return $this->existingVolumes([
+            Checkout::resourceName($project, 'account-database'),
+            Checkout::resourceName($project, 'account-postgres'),
+            Checkout::resourceName($project, 'database'),
+        ]) !== [];
     }
 
     private function existingVolumes(array $names): array
@@ -90,7 +94,11 @@ final readonly class Docker
         foreach (['volumes', 'networks'] as $kind) {
             $ids = $this->ids($kind);
             if ($kind === 'volumes') {
-                $unqualified = array_diff([...$volumeNames, Checkout::resourceName($this->checkout->project, 'account-database')], $ids);
+                $unqualified = array_diff([...$volumeNames,
+                    Checkout::resourceName($this->checkout->project, 'account-database'),
+                    Checkout::resourceName($this->checkout->project, 'account-postgres'),
+                    Checkout::resourceName($this->checkout->project, 'database'),
+                ], $ids);
                 $foreign = $this->existingVolumes($unqualified);
                 Native::require($foreign === [], 'Unknown/foreign project volume; retain it: '.implode(', ', $foreign));
             }
@@ -308,6 +316,12 @@ final readonly class Docker
         FinishRecovery::requireIdle($checkout);
         $containers = $this->guard();
         Native::require(!$discard || $checkout->isolated(), 'Main volumes are not disposable through worktree retirement');
+        if ($discard) {
+            $this->requireVolumesAbsent([
+                Checkout::resourceName($checkout->project, 'account-database'),
+                Checkout::resourceName($checkout->project, 'account-postgres'),
+            ]);
+        }
         $this->ownedImages($containers, requireLabels: true);
         $this->guard();
         if ($discard) {

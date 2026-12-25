@@ -13,7 +13,7 @@ use App\Adapter\Http\Security\Account\AccountIdentity;
 use App\Adapter\Http\Security\Account\AccountPermissionVoter;
 use App\Adapter\Http\Security\Account\CookieMutationAdmission;
 use App\Adapter\Http\Security\Account\FirewallAccountContext;
-use App\Adapter\Persistence\Account\DbalAccountAuthAttempts;
+use App\Adapter\Persistence\Access\DbalAccountAuthAttempts;
 use Closure;
 use Doctrine\DBAL\Connection;
 use Fight\AccessControl\Application\AccessControl\Timing\Service\Clock;
