@@ -55,7 +55,7 @@ approved scope.
 <!-- planning:waiting -->
 | Order | Record | Parent | Status | Blockers / gates | PR |
 | --- | --- | --- | --- | --- | --- |
-| — | None | — | — | — | — |
+| 11 | [TASK-00050 — Organize Symfony HTTP Actions and Responders by API version and URL](../tasks/00050-TASK.md) | — | ready-for-agent | [TASK-00043 — Adopt atomic Super Admin bootstrap in Symfony](../tasks/00043-TASK.md); execution authorization missing | — |
 <!-- /planning:waiting -->
 
 ## Human Action
