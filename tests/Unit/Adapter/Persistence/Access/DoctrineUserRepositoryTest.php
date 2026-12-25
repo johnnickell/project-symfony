@@ -382,27 +382,6 @@ final class DoctrineUserRepositoryTest extends TestCase
     }
 
     /**
-     * Cannot store first-admin activation before the reserved assignment has completed
-     */
-    public function testRejectsActivationForUnfinishedFirstAdmin(): void
-    {
-        $user = self::pending();
-        $active = self::active();
-        $connection = $this->createMock(Connection::class);
-        $connection->method('isTransactionActive')->willReturn(true);
-        $connection->method('transactional')->willReturnCallback(static fn (Closure $work): mixed => $work());
-        $connection->method('executeQuery')->willReturnCallback($this->projectionSequence(StoredUser::state($user)));
-        $connection->expects($this->once())->method('fetchOne')->with(
-            'SELECT 1 FROM first_admin_bootstraps WHERE id = 1 AND user_id = ? AND completed = FALSE',
-            [$user->getId()->toString()]
-        )->willReturn(1);
-        $connection->expects($this->never())->method('executeStatement');
-        $connection->expects($this->never())->method('insert');
-
-        self::assertFalse($this->repository($connection)->replaceAuthenticationAuthority($user, $active));
-    }
-
-    /**
      * Acquires, promotes and releases only the identity's own email claims
      */
     public function testReservationPromotionAndReleaseUseOneClaimNamespace(): void

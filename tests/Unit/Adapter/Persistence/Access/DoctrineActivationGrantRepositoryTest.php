@@ -301,6 +301,65 @@ final class DoctrineActivationGrantRepositoryTest extends TestCase
     }
 
     /**
+     * A bootstrap replacement checks live time after acquiring the table write mode
+     */
+    #[DataProvider('bootstrapReplacementCases')]
+    public function testBootstrapReplacementRequiresMarkerAndLiveExpiry(bool $marked, bool $unexpired): void
+    {
+        $user = self::user();
+        $predecessor = self::issue($user, bootstrap: true);
+        $successor = self::issue($user, 'different-fixture', bootstrap: $marked);
+        $connection = $this->writer($user, $predecessor);
+        $steps = [];
+        $connection->expects($marked ? $this->once() : $this->never())->method('fetchOne')->willReturnCallback(
+            static function (string $sql, array $arguments) use (&$steps, $predecessor, $unexpired): int|false {
+                self::assertStringContainsString('clock_timestamp()', $sql);
+                self::assertSame([$predecessor->getId()->toString()], $arguments);
+                self::assertSame(['lock'], $steps);
+                $steps[] = 'clock';
+
+                return $unexpired ? 1 : false;
+            }
+        );
+        $writes = !$marked ? 0 : ($unexpired ? 3 : 1);
+        $connection->expects($this->exactly($writes))->method('executeStatement')->willReturnCallback(
+            static function (string $sql) use (&$steps): int {
+                if ($steps === []) {
+                    self::assertSame('LOCK TABLE activation_grants IN ROW EXCLUSIVE MODE', $sql);
+                    $steps[] = 'lock';
+                } else {
+                    self::assertStringStartsWith('UPDATE activation_grants', $sql);
+                }
+
+                return 1;
+            }
+        );
+        $connection->method('transactional')->willReturnCallback(static fn(callable $write): mixed => $write());
+        $connection->expects($marked && $unexpired ? $this->once() : $this->never())->method('insert')->with(
+            'activation_grants',
+            self::callback(static fn(array $row): bool => $row['bootstrap'] === 1)
+        )->willReturn(1);
+        self::assertSame($marked && $unexpired, $this->repository($connection)->replaceWithSuccessor(
+            $predecessor,
+            $predecessor->revoke(self::at()),
+            $successor
+        ));
+        self::assertSame($marked ? ['lock', 'clock'] : [], $steps);
+    }
+
+    /**
+     * Exercises the documented bootstrap replacement boundaries
+     *
+     * @return iterable<array{bool, bool}>
+     */
+    public static function bootstrapReplacementCases(): iterable
+    {
+        yield 'marker removed' => [false, true];
+        yield 'expired at write' => [true, false];
+        yield 'same marker and unexpired' => [true, true];
+    }
+
+    /**
      * Supplies savepoint success and collision
      *
      * @return iterable<array{bool}>
@@ -355,7 +414,9 @@ final class DoctrineActivationGrantRepositoryTest extends TestCase
         $revoked = $grant->revoke($at);
 
         yield 'claim' => [$user, $grant, $grant, $claim, true];
-        yield 'consume' => [$user, $grant, $grant, $grant->consume($at), true];
+        yield 'consume after activation' => [$active, $grant, $grant, $grant->consume($at), true];
+        yield 'consume before activation' => [$user, $grant, $grant, $grant->consume($at), false];
+        yield 'consume after earlier activation' => [$active, $grant, $grant, $grant->consume($outcome), false];
         yield 'confirm' => [$user, $claim, $claim, $confirm, true];
         yield 'permanent' => [$user, $claim, $claim, $claim->failDeliveryPermanently($token, $outcome), true];
         yield 'backoff' => [$user, $claim, $claim, $fail, true];
@@ -425,7 +486,8 @@ final class DoctrineActivationGrantRepositoryTest extends TestCase
         User $user,
         string $credential = 'synthetic-invite',
         string $lifetime = '+5 minutes',
-        ActivationOrigin $origin = ActivationOrigin::PRIVATE_INVITATION
+        ActivationOrigin $origin = ActivationOrigin::PRIVATE_INVITATION,
+        bool $bootstrap = false
     ): ActivationGrant {
         return ActivationGrant::issue(
             $origin,
@@ -434,7 +496,8 @@ final class DoctrineActivationGrantRepositoryTest extends TestCase
             self::at(),
             self::at()->modify($lifetime),
             $user->getEmail(),
-            'synthetic ciphertext'
+            'synthetic ciphertext',
+            $bootstrap
         );
     }
 

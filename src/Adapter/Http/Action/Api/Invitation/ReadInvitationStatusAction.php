@@ -71,6 +71,9 @@ final readonly class ReadInvitationStatusAction
 
             /** @var InvitationDeliveryStatusView|CredentialDeliveryAbsent $status */
             $status = $this->queries->fetch(new FindInvitationDeliveryStatus($target));
+            if ($status instanceof InvitationDeliveryStatusView && $status->isBootstrap()) {
+                throw new ResourceNotFound();
+            }
 
             return $this->responder->respond($status);
         } catch (Throwable $throwable) {

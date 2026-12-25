@@ -136,6 +136,7 @@ final readonly class DoctrineActivationGrantRepository extends DoctrineGrantRepo
         $current = $this->findLatest($user->getId(), forUpdate: true);
 
         return $current !== null && self::terminal($current)
+            && !$current->isBootstrap() && !$successor->isBootstrap()
             && $this->appendGeneration(StoredActivationGrant::state($successor));
     }
 
@@ -181,6 +182,26 @@ final readonly class DoctrineActivationGrantRepository extends DoctrineGrantRepo
             return false;
         }
 
+        if ($current->isBootstrap() !== $successor->isBootstrap()) {
+            return false;
+        }
+
+        if ($current->isBootstrap()) {
+            // Take the write lock mode before checking the clock, in addition to the existing row locks.
+            $connection = $this->manager->getConnection();
+            $connection->executeStatement('LOCK TABLE activation_grants IN ROW EXCLUSIVE MODE');
+            $unexpired = $connection->fetchOne(
+                <<<'SQL'
+                SELECT 1 FROM activation_grants
+                WHERE id = ? AND bootstrap AND expires_at > (clock_timestamp() AT TIME ZONE 'UTC')
+                SQL,
+                [$current->getId()->toString()]
+            ) !== false;
+            if (!$unexpired) {
+                return false;
+            }
+        }
+
         return $this->replaceAndAppend(
             StoredActivationGrant::state($terminalPredecessor),
             StoredActivationGrant::state($successor)
@@ -206,7 +227,11 @@ final readonly class DoctrineActivationGrantRepository extends DoctrineGrantRepo
 
         $consumedAt = $next->getConsumedAt();
         if ($consumedAt !== null) {
-            return self::isAuthorized($current, $user) && $current->isUsableAt($consumedAt)
+            // AccessControl persists the activating User and session before consuming the grant.
+            return $user->getState() === UserState::ACTIVE
+                && $user->getUpdatedAt() == $consumedAt
+                && self::hasDeliveryOwner($current, $user)
+                && $current->isUsableAt($consumedAt)
                 && StoredActivationGrant::matches($current->consume($consumedAt), $next);
         }
 
@@ -263,8 +288,15 @@ final readonly class DoctrineActivationGrantRepository extends DoctrineGrantRepo
      */
     private static function isAuthorized(ActivationGrant $grant, User $user): bool
     {
+        return $user->getState() === UserState::PENDING_ACTIVATION && self::hasDeliveryOwner($grant, $user);
+    }
+
+    /**
+     * Checks the current owner and canonical delivery address
+     */
+    private static function hasDeliveryOwner(ActivationGrant $grant, User $user): bool
+    {
         return $grant->ownsDelivery($grant->getDelivery()->getId(), $user->getId())
-            && $user->getState() === UserState::PENDING_ACTIVATION
             && $grant->getDelivery()->getEmail()->canonical() === $user->getEmail()->canonical();
     }
 

@@ -12,6 +12,7 @@ use Closure;
 use Fight\AccessControl\Application\AccessControl\User\PasswordManagement;
 use Fight\AccessControl\Domain\AccessControl\Authorization\AuthenticatedUserPrincipal;
 use Fight\AccessControl\Domain\AccessControl\Authorization\Exception\PrincipalResolutionException;
+use Fight\AccessControl\Domain\AccessControl\User\Exception\CurrentPasswordMismatch;
 use Fight\Common\Application\Error\Exception\AuthenticationRequired;
 use Fight\Common\Application\Error\Exception\StateConflict;
 use ProjectTooling\OpenApi\OpenApiOperation;
@@ -66,7 +67,7 @@ final readonly class ChangePasswordAction
             ($this->policy)()->requireAccepted($input['password']);
             try {
                 $this->passwords->changePassword($id, $input['current'], $input['password']);
-            } catch (AuthenticationRequired) {
+            } catch (AuthenticationRequired | CurrentPasswordMismatch) {
                 throw new StateConflict();
             }
 

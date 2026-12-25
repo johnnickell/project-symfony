@@ -4,20 +4,11 @@ declare(strict_types=1);
 
 namespace App\Application\Account;
 
-use DateTimeImmutable;
-use Fight\AccessControl\Domain\AccessControl\Audit\AuditAction;
-use Fight\AccessControl\Domain\AccessControl\Audit\AuditEvidence;
-use Fight\AccessControl\Domain\AccessControl\Audit\AuditEvidenceRepository;
-use Fight\AccessControl\Domain\AccessControl\Audit\AuditManagedRoleOutcome;
-use Fight\AccessControl\Domain\AccessControl\Audit\AuditPermissionOutcome;
-use Fight\AccessControl\Domain\AccessControl\Audit\AuditPermissionState;
-use Fight\AccessControl\Domain\AccessControl\Audit\AuditRoleRevisions;
-use Fight\AccessControl\Domain\AccessControl\Audit\AuditSubject;
-use Fight\AccessControl\Domain\AccessControl\Audit\SystemId;
-use Fight\AccessControl\Domain\AccessControl\Permission\Permission;
+use Fight\AccessControl\Domain\AccessControl\ManagedPolicy\ManagedPermissionDefinition;
+use Fight\AccessControl\Domain\AccessControl\ManagedPolicy\ManagedPolicy;
+use Fight\AccessControl\Domain\AccessControl\ManagedPolicy\ManagedRoleDefinition;
 use Fight\AccessControl\Domain\AccessControl\Permission\PermissionId;
 use Fight\AccessControl\Domain\AccessControl\Permission\PermissionName;
-use Fight\AccessControl\Domain\AccessControl\Permission\PermissionRepository;
 use Fight\AccessControl\Domain\AccessControl\Permission\PermissionTier;
 use Fight\AccessControl\Domain\AccessControl\Role\Role;
 use Fight\AccessControl\Domain\AccessControl\Role\RoleId;
@@ -28,7 +19,7 @@ use LogicException;
 /**
  * Class HumanAccountPolicy
  *
- * Initializes the managed authority for the local human account slice only
+ * Defines the installed human account policy and resolves its existing managed roles
  */
 final readonly class HumanAccountPolicy
 {
@@ -64,34 +55,37 @@ final readonly class HumanAccountPolicy
     /**
      * Constructs HumanAccountPolicy
      */
-    public function __construct(
-        private PermissionRepository $permissions,
-        private RoleRepository $roles,
-        private AuditEvidenceRepository $audit
-    ) {
+    public function __construct(private RoleRepository $roles)
+    {
     }
 
     /**
-     * Initializes a new installation under the caller's catalog fence and reservation transaction
+     * Returns the installed definitions to the shared bootstrap handler
      */
-    public function initialize(DateTimeImmutable $at, SystemId $actor): void
+    public static function definition(): ManagedPolicy
     {
-        $allowed = self::memberPermissions();
-        $members = $this->addPermissions($allowed, PermissionTier::ADMIN_SAFE, $at, $actor);
-        $admin = $this->addPermissions(
-            array_diff_key(self::PERMISSIONS, $allowed),
-            PermissionTier::SUPER_ADMIN_ONLY,
-            $at,
-            $actor
-        );
-        $this->addRole(self::ROLE_IDS['ROLE_USER'], 'ROLE_USER', $members, $at, $actor);
-        $this->addRole(
-            self::ROLE_IDS[Role::SUPER_ADMIN_NAME],
-            Role::SUPER_ADMIN_NAME,
-            [...$members, ...$admin],
-            $at,
-            $actor
-        );
+        $member = self::memberPermissions();
+        $permissions = [];
+        foreach (self::PERMISSIONS as $name => $uuid) {
+            $permissions[] = new ManagedPermissionDefinition(
+                PermissionId::fromString($uuid),
+                PermissionName::fromString($name),
+                isset($member[$name]) ? PermissionTier::ADMIN_SAFE : PermissionTier::SUPER_ADMIN_ONLY
+            );
+        }
+
+        return new ManagedPolicy($permissions, [
+            new ManagedRoleDefinition(
+                RoleId::fromString(self::ROLE_IDS['ROLE_USER']),
+                RoleName::fromString('ROLE_USER'),
+                array_map(PermissionId::fromString(...), array_values($member))
+            ),
+            new ManagedRoleDefinition(
+                RoleId::fromString(self::ROLE_IDS[Role::SUPER_ADMIN_NAME]),
+                RoleName::fromString(Role::SUPER_ADMIN_NAME),
+                array_map(PermissionId::fromString(...), array_values(self::PERMISSIONS))
+            )
+        ]);
     }
 
     /**
@@ -146,53 +140,5 @@ final readonly class HumanAccountPolicy
         }
 
         return $role;
-    }
-
-    /**
-     * Persists and audits scoped managed permissions
-     *
-     * @phpstan-param array<string, string> $catalog
-     *
-     * @return list<PermissionId>
-     */
-    private function addPermissions(array $catalog, PermissionTier $tier, DateTimeImmutable $at, SystemId $actor): array
-    {
-        $members = [];
-        foreach ($catalog as $name => $uuid) {
-            $id = PermissionId::fromString($uuid);
-            $permission = Permission::defineManaged($id, PermissionName::fromString($name), $tier, $at);
-            $this->permissions->add($permission);
-            $this->audit->add(AuditEvidence::record(
-                $actor,
-                new AuditSubject($id),
-                AuditAction::PERMISSION_CREATED,
-                $at,
-                new AuditPermissionOutcome(null, AuditPermissionState::fromPermission($permission)),
-                null
-            ));
-            $members[] = $id;
-        }
-
-        return $members;
-    }
-
-    /**
-     * Persists and audits one managed role with its actual permission membership
-     *
-     * @phpstan-param list<PermissionId> $members
-     */
-    private function addRole(string $uuid, string $name, array $members, DateTimeImmutable $at, SystemId $actor): void
-    {
-        $id = RoleId::fromString($uuid);
-        $role = Role::defineManaged($id, RoleName::fromString($name), $members, $at);
-        $this->roles->add($role);
-        $this->audit->add(AuditEvidence::record(
-            $actor,
-            new AuditSubject($id),
-            AuditAction::MANAGED_ROLE_CREATED,
-            $at,
-            new AuditManagedRoleOutcome(new AuditRoleRevisions(null, $role->getRevision()), null, $members),
-            null
-        ));
     }
 }

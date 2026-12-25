@@ -8,6 +8,8 @@ use Fight\AccessControl\Domain\AccessControl\Permission\Query\GetPermissionById;
 use Fight\AccessControl\Domain\AccessControl\Permission\Query\PermissionView;
 use Fight\AccessControl\Domain\AccessControl\Role\Query\GetRoleById;
 use Fight\AccessControl\Domain\AccessControl\Role\Query\RoleView;
+use Fight\AccessControl\Domain\AccessControl\Role\RoleId;
+use Fight\AccessControl\Domain\AccessControl\Role\RoleRevision;
 use Fight\AccessControl\Domain\AccessControl\User\Query\UserView;
 use Fight\Common\Application\Error\Exception\ResourceNotFound;
 use Fight\Common\Application\Messaging\Query\QueryBus;
@@ -16,7 +18,7 @@ use LogicException;
 /**
  * Class AccountCatalogReferences
  *
- * Resolves the safe referenced definitions required by administrative reads.
+ * Resolves the referenced definitions required by account administration.
  */
 final readonly class AccountCatalogReferences
 {
@@ -66,6 +68,19 @@ final readonly class AccountCatalogReferences
         }
 
         return $roles;
+    }
+
+    /**
+     * Reads the current Role revision for a permission update
+     */
+    public function roleRevision(RoleId $id): RoleRevision
+    {
+        $role = $this->queries->fetch(new GetRoleById($id));
+        if (!$role instanceof RoleView || !$role->getRoleId()->equals($id)) {
+            throw new LogicException('Role details are unavailable.');
+        }
+
+        return $role->getRevision();
     }
 
     /**

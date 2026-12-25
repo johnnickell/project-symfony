@@ -25,15 +25,12 @@ use Fight\AccessControl\Application\AccessControl\Timing\Service\Clock;
 use Fight\AccessControl\Domain\AccessControl\ActivationGrant\ActivationDeliveryId;
 use Fight\AccessControl\Domain\AccessControl\ActivationGrant\ActivationOrigin;
 use Fight\AccessControl\Domain\AccessControl\ActivationGrant\Query\InvitationDeliveryStatusView;
-use Fight\AccessControl\Domain\AccessControl\Audit\AuditEvidenceRepository;
-use Fight\AccessControl\Domain\AccessControl\Audit\SystemId;
 use Fight\AccessControl\Domain\AccessControl\Authorization\AuthenticatedUserPrincipal;
 use Fight\AccessControl\Domain\AccessControl\Authorization\PrincipalPermission;
 use Fight\AccessControl\Domain\AccessControl\CredentialDelivery\CredentialDeliveryStatus;
 use Fight\AccessControl\Domain\AccessControl\CredentialDelivery\Query\CredentialDeliveryAbsent;
 use Fight\AccessControl\Domain\AccessControl\Permission\PermissionId;
 use Fight\AccessControl\Domain\AccessControl\Permission\PermissionName;
-use Fight\AccessControl\Domain\AccessControl\Permission\PermissionRepository;
 use Fight\AccessControl\Domain\AccessControl\RefreshSession\RefreshSessionId;
 use Fight\AccessControl\Domain\AccessControl\Role\Role;
 use Fight\AccessControl\Domain\AccessControl\Role\RoleId;
@@ -51,6 +48,7 @@ use Fight\Common\Application\Messaging\Event\EventDispatchFailed;
 use Fight\Common\Application\Messaging\Query\QueryBus;
 use Fight\Common\Application\Repository\TransactionalUnitOfWork;
 use Fight\Common\Domain\Messaging\Command\CommandMessage;
+use Fight\Common\Domain\Value\Internet\EmailAddress;
 use LogicException;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -107,7 +105,7 @@ final class InvitationIssuanceTest extends TestCase
             $lockUser,
             $lockSession,
             new GuardedAccountCommit($uow),
-            $this->policy($roles),
+            new HumanAccountPolicy($roles),
             $access,
             $this->createStub(UserRepository::class),
             $roles,
@@ -181,30 +179,31 @@ final class InvitationIssuanceTest extends TestCase
             $now
         );
         $roles = $this->createStub(RoleRepository::class);
-        $managed = [];
-        $roles->method('add')->willReturnCallback(static function (Role $role) use (&$managed): void {
-            $managed[$role->getId()->toString()] = $role;
-        });
-        $policy = $this->policy($roles);
-        $policy->initialize($now, SystemId::generate());
-        $roles->method('getById')->willReturn(
-            $elevated ? $managed[HumanAccountPolicy::ROLE_IDS[Role::SUPER_ADMIN_NAME]] : $role
-        );
+        $policy = new HumanAccountPolicy($roles);
+        $admin = HumanAccountPolicy::definition()->getRoles()[1];
+        $roles->method('getById')->willReturn($elevated ? Role::defineManaged(
+            $admin->getId(),
+            $admin->getName(),
+            $admin->getPermissionIds(),
+            $now
+        ) : $role);
         $roles->method('validateCurrent')->willReturn($scenario !== 'role changed');
         $db = $this->createStub(Connection::class);
         $db->method('isTransactionActive')->willReturn(true);
-        $db->method('fetchOne')->willReturnCallback(static function (string $sql) use ($scenario): int|false {
-            if (str_contains($sql, 'first_admin_bootstraps')) {
-                return $scenario === 'bootstrap reserved' ? 1 : false;
-            }
-
-            return !str_contains($sql, 'audit_records') || $scenario !== 'audit missing' ? 1 : false;
-        });
+        $auditPresent = $scenario !== 'audit missing';
+        $db->method('fetchOne')->willReturnCallback(
+            static fn(string $sql): int|false => !str_contains($sql, 'audit_records') || $auditPresent ? 1 : false
+        );
         $target = null;
         $uow = $this->createStub(TransactionalUnitOfWork::class);
         $uow->method('commitTransactional')->willReturnCallback(static fn(callable $work): mixed => $work());
         $commit = new GuardedAccountCommit($uow);
         $users = $this->createStub(UserRepository::class);
+        $users->method('getByEmail')->willReturn($scenario === 'address occupied' ? User::invite(
+            UserId::generate(),
+            EmailAddress::fromString('person@example.test'),
+            $now
+        ) : null);
         $users->method('getById')->willReturnCallback(static function () use (&$target): ?User {
             return $target;
         });
@@ -308,8 +307,8 @@ final class InvitationIssuanceTest extends TestCase
         yield ['delivery missing', 503, 'confirmed', 'confirmed'];
         yield ['delivery offline', 503, 'confirmed', 'unconfirmed'];
         yield ['target changed', 503, 'unconfirmed', 'unconfirmed'];
-        yield ['bootstrap reserved', 409, null, null];
         yield ['role changed', 409, null, null];
+        yield ['address occupied', 409, null, null];
         yield ['actor gone', 401, null, null];
         yield ['session gone', 401, null, null];
         yield ['bearer changed', 403, null, null];
@@ -360,18 +359,6 @@ final class InvitationIssuanceTest extends TestCase
                 ),
                 $permissions
             )
-        );
-    }
-
-    /**
-     * Constructs the installation policy without writing its catalog
-     */
-    private function policy(RoleRepository $roles): HumanAccountPolicy
-    {
-        return new HumanAccountPolicy(
-            $this->createStub(PermissionRepository::class),
-            $roles,
-            $this->createStub(AuditEvidenceRepository::class)
         );
     }
 

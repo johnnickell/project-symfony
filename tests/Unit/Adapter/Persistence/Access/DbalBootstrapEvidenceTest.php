@@ -1,0 +1,104 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Unit\Adapter\Persistence\Access;
+
+use App\Adapter\Persistence\Access\DbalBootstrapEvidence;
+use App\Adapter\Persistence\Access\DbalCatalog;
+use DateTimeImmutable;
+use Doctrine\DBAL\Connection;
+use Fight\AccessControl\Domain\AccessControl\ActivationGrant\ActivationDeliveryId;
+use Fight\AccessControl\Domain\AccessControl\Audit\SystemId;
+use Fight\AccessControl\Domain\AccessControl\Bootstrap\BootstrapEligibility;
+use Fight\AccessControl\Domain\AccessControl\Bootstrap\BootstrapEvidence;
+use Fight\AccessControl\Domain\AccessControl\Role\RoleId;
+use Fight\AccessControl\Domain\AccessControl\User\UserId;
+use LogicException;
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+
+/**
+ * Class DbalBootstrapEvidenceTest
+ */
+#[CoversClass(DbalBootstrapEvidence::class)]
+#[CoversClass(DbalCatalog::class)]
+final class DbalBootstrapEvidenceTest extends TestCase
+{
+    /**
+     * Only a verified, empty installation can stage account writes
+     *
+     * @param list<int|false> $reads
+     */
+    #[DataProvider('eligibility')]
+    public function testEligibilityUsesTheSharedFence(array $reads, BootstrapEligibility $expected): void
+    {
+        $database = $this->createMock(Connection::class);
+        $database->method('isTransactionActive')->willReturn(true);
+        $database->expects($this->exactly(count($reads)))->method('fetchOne')->willReturn(...$reads);
+        $database->expects($this->never())->method('insert');
+
+        $evidence = new DbalBootstrapEvidence($database, RoleId::generate());
+        self::assertSame($expected, $evidence->getEligibilityUnderGuard());
+    }
+
+    /**
+     * Supplies observations in fence, record, marker and membership order
+     *
+     * @return iterable<array{list<int|false>, BootstrapEligibility}>
+     */
+    public static function eligibility(): iterable
+    {
+        yield 'missing fence' => [[false], BootstrapEligibility::UNKNOWN];
+        yield 'committed record' => [[1, 1], BootstrapEligibility::COMMITTED];
+        yield 'unreconciled grant marker' => [[1, false, 1], BootstrapEligibility::PENDING];
+        yield 'assigned administrator' => [[1, false, false, 1], BootstrapEligibility::OCCUPIED];
+        yield 'eligible' => [[1, false, false, false], BootstrapEligibility::ELIGIBLE];
+    }
+
+    /**
+     * Records one attempt under the existing transaction and rejects a skipped permanent write
+     */
+    public function testPermanentEvidenceMustActuallyBeInserted(): void
+    {
+        $actor = SystemId::generate();
+        $user = UserId::generate();
+        $delivery = ActivationDeliveryId::generate();
+        $time = new DateTimeImmutable('2026-12-25 12:34:56.123456-06:00');
+        $database = $this->createMock(Connection::class);
+        $database->method('isTransactionActive')->willReturn(true);
+        $database->method('fetchOne')->willReturn(1);
+        $database->expects($this->exactly(2))->method('insert')->with('bootstrap_evidence', [
+            'id'                     => 1,
+            'system_id'              => $actor->toString(),
+            'user_id'                => $user->toString(),
+            'activation_delivery_id' => $delivery->toString(),
+            'occurred_at'            => '2026-12-25 18:34:56.123456'
+        ])->willReturn(1, 0);
+        $repository = new DbalBootstrapEvidence($database, RoleId::generate());
+        $evidence = new BootstrapEvidence($actor, $user, $delivery, $time);
+
+        $repository->add($evidence);
+        $this->expectException(LogicException::class);
+        $repository->add($evidence);
+    }
+
+    /**
+     * Reads only the matching permanent identity and refuses malformed evidence
+     */
+    public function testGuardedInspectionUsesTheExactAttempt(): void
+    {
+        $delivery = ActivationDeliveryId::generate();
+        $database = $this->createStub(Connection::class);
+        $database->method('isTransactionActive')->willReturn(true);
+        $database->method('transactional')->willReturnCallback(static fn(callable $read): mixed => $read());
+        $database->method('fetchOne')->willReturn(1, $delivery->toString(), 1, false, 1, 42);
+        $repository = new DbalBootstrapEvidence($database, RoleId::generate());
+
+        self::assertTrue($repository->originalDelivery(UserId::generate())?->equals($delivery));
+        self::assertNull($repository->originalDelivery(UserId::generate()));
+        $this->expectException(LogicException::class);
+        $repository->originalDelivery(UserId::generate());
+    }
+}

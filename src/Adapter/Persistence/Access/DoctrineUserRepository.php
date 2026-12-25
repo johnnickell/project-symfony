@@ -375,17 +375,6 @@ final readonly class DoctrineUserRepository extends BaseRepository implements Us
             return false;
         }
 
-        // Reserved identity exists before its invitation; completion is monotonic and never rolled back after commit.
-        if (
-            $current->getState() === UserState::PENDING_ACTIVATION && $next->getState() === UserState::ACTIVE
-            && $this->connection->fetchOne(
-                'SELECT 1 FROM first_admin_bootstraps WHERE id = 1 AND user_id = ? AND completed = FALSE',
-                [$current->getId()->toString()]
-            ) !== false
-        ) {
-            return false;
-        }
-
         // A savepoint also protects callers that handle a losing email or digest claim and continue.
         try {
             $this->connection->transactional(function () use ($current, $next, $cancelReset, $session): void {

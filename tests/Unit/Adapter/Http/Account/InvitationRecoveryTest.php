@@ -22,7 +22,6 @@ use App\Adapter\Http\Security\Account\CookieMutationAdmission;
 use App\Adapter\Http\Security\Account\ProtectedAccountAccess;
 use App\Adapter\Persistence\Access\DbalAccountAuthAttempts;
 use App\Adapter\Persistence\Access\DbalCatalog;
-use App\Adapter\Persistence\Access\DbalFirstAdminProgress;
 use App\Adapter\Persistence\Access\DoctrineRefreshSessionRepository;
 use App\Adapter\Persistence\Access\DoctrineUserRepository;
 use App\Adapter\Persistence\Access\GuardedAccountCommit;
@@ -71,7 +70,6 @@ use Symfony\Component\HttpFoundation\Request;
 #[CoversClass(CookieMutationAdmission::class)]
 #[CoversClass(DbalAccountAuthAttempts::class)]
 #[CoversClass(DbalCatalog::class)]
-#[CoversClass(DbalFirstAdminProgress::class)]
 #[CoversClass(GuardedAccountCommit::class)]
 #[CoversClass(InvitationStatusResponder::class)]
 #[CoversClass(ProtectedAccountAccess::class)]
@@ -101,11 +99,11 @@ final class InvitationRecoveryTest extends TestCase
         $user = $this->user();
         $id = $user->getId();
         $users = $this->createStub(UserRepository::class);
-        $users->method('getById')->willReturn(null, $user, $user);
+        $users->method('getById')->willReturn(null, $user, $user, $user);
         $queries = $this->createMock(QueryBus::class);
         $now = new DateTimeImmutable('2026-12-02T00:00:00Z');
         $delivery = ActivationDeliveryId::generate();
-        $queries->expects($this->exactly(2))->method('fetch')->willReturn(
+        $queries->expects($this->exactly(3))->method('fetch')->willReturn(
             new CredentialDeliveryAbsent(),
             new InvitationDeliveryStatusView(
                 $id,
@@ -113,6 +111,14 @@ final class InvitationRecoveryTest extends TestCase
                 $now,
                 $delivery,
                 ActivationOrigin::PRIVATE_INVITATION
+            ),
+            new InvitationDeliveryStatusView(
+                $id,
+                CredentialDeliveryStatus::PENDING,
+                $now,
+                $delivery,
+                ActivationOrigin::PRIVATE_INVITATION,
+                bootstrap: true
             )
         );
         $request = Request::create(self::ORIGIN);
@@ -149,10 +155,11 @@ final class InvitationRecoveryTest extends TestCase
             'activation_delivery_id' => $delivery->toString(),
             'origin'                 => 'private_invitation'
         ]], json_decode((string) $status->getContent(), true, flags: JSON_THROW_ON_ERROR));
+        self::assertSame(404, $action->handle($request, $id->toString())->getStatusCode());
     }
 
     /**
-     * Keeps reserved bootstrap identity outside recovery and maps only the three admitted intents
+     * Keeps the marked bootstrap invitation outside HTTP recovery and maps only the three admitted intents
      */
     public function testRecoveryDispatchesExactBoundedIntentAndDoesNotRetry(): void
     {
@@ -160,9 +167,37 @@ final class InvitationRecoveryTest extends TestCase
         $id = $target->getId()->toString();
         $users = $this->createStub(UserRepository::class);
         $users->method('getById')->willReturn($target);
-        $bootstrap = $this->createStub(Connection::class);
-        $reservationReads = [1, false, false, false, false, false, false, false, 1, false, false, false, false];
-        $bootstrap->method('fetchOne')->willReturn(...$reservationReads);
+        $queries = $this->createStub(QueryBus::class);
+        $marked = new InvitationDeliveryStatusView(
+            $target->getId(),
+            CredentialDeliveryStatus::RETRY_PENDING,
+            $this->clock()->now(),
+            ActivationDeliveryId::generate(),
+            ActivationOrigin::PRIVATE_INVITATION,
+            bootstrap: true
+        );
+        $ordinary = new InvitationDeliveryStatusView(
+            $target->getId(),
+            CredentialDeliveryStatus::RETRY_PENDING,
+            $this->clock()->now(),
+            ActivationDeliveryId::generate(),
+            ActivationOrigin::PRIVATE_INVITATION
+        );
+        $queries->method('fetch')->willReturn(
+            $marked,
+            $ordinary,
+            $ordinary,
+            $ordinary,
+            $ordinary,
+            $ordinary,
+            $ordinary,
+            $ordinary,
+            $marked,
+            $ordinary,
+            $ordinary,
+            $ordinary,
+            $ordinary
+        );
         $guard = $this->guard();
         $access = $this->access('MANAGE_USER_INVITATIONS');
         $commands = $this->createMock(CommandBus::class);
@@ -187,7 +222,7 @@ final class InvitationRecoveryTest extends TestCase
         $recovery = new InvitationRecovery(
             $attempts,
             $users,
-            new DbalFirstAdminProgress($bootstrap, $users),
+            $queries,
             $this->commit($access, $guard, $commands)
         );
         $responses = $this->responder();
@@ -238,8 +273,8 @@ final class InvitationRecoveryTest extends TestCase
         $target = $this->user();
         $users = $this->createStub(UserRepository::class);
         $users->method('getById')->willReturn($target);
-        $bootstrap = $this->createStub(Connection::class);
-        $bootstrap->method('fetchOne')->willReturn(false);
+        $queries = $this->createStub(QueryBus::class);
+        $queries->method('fetch')->willReturn(new CredentialDeliveryAbsent());
         $actor = UserId::generate();
         $session = RefreshSessionId::generate();
         $allowed = new AuthenticatedUserPrincipal($actor, $session, 1, [], [
@@ -268,7 +303,7 @@ final class InvitationRecoveryTest extends TestCase
         $recovery = new InvitationRecovery(
             $attempts,
             $users,
-            new DbalFirstAdminProgress($bootstrap, $users),
+            $queries,
             $this->commit($access, $guard, $commands)
         );
         $responses = $this->responder();

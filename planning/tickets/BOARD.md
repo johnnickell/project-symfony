@@ -55,7 +55,7 @@ approved scope.
 <!-- planning:waiting -->
 | Order | Record | Parent | Status | Blockers / gates | PR |
 | --- | --- | --- | --- | --- | --- |
-| 10 | [TASK-00043 — Adopt atomic Super Admin bootstrap in Symfony](../tasks/00043-TASK.md) | [TICKET-00017 — Preserve account data and first-admin setup with Doctrine ORM](00017-TICKET.md) | ready-for-agent | [TASK-00048 — Qualify Common 2 and AccessControl together in Symfony](../tasks/00048-TASK.md), [TASK-00044 — Move fresh Symfony account installs to PostgreSQL](../tasks/00044-TASK.md); execution authorization missing | — |
+| — | None | — | — | — | — |
 <!-- /planning:waiting -->
 
 ## Human Action
@@ -63,7 +63,7 @@ approved scope.
 <!-- planning:human -->
 | Order | Record | Parent | Status | Blockers / gates | PR |
 | --- | --- | --- | --- | --- | --- |
-| — | None | — | — | — | — |
+| 10 | [TASK-00043 — Adopt atomic Super Admin bootstrap in Symfony](../tasks/00043-TASK.md) | [TICKET-00017 — Preserve account data and first-admin setup with Doctrine ORM](00017-TICKET.md) | ready-for-human | [TASK-00048 — Qualify Common 2 and AccessControl together in Symfony](../tasks/00048-TASK.md), [TASK-00044 — Move fresh Symfony account installs to PostgreSQL](../tasks/00044-TASK.md) | — |
 <!-- /planning:human -->
 
 ## Needs Info

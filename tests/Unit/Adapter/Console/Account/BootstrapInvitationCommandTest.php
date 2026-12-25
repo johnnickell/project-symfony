@@ -1,0 +1,196 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Unit\Adapter\Console\Account;
+
+use App\Adapter\Console\Account\BootstrapInvitationCommand;
+use App\Adapter\Console\Account\LocalAccountOrigin;
+use App\Adapter\Persistence\Access\DbalBootstrapEvidence;
+use App\Adapter\Persistence\Access\DbalCatalog;
+use DateTimeImmutable;
+use Doctrine\DBAL\Connection;
+use Fight\AccessControl\Domain\AccessControl\ActivationGrant\ActivationDeliveryId;
+use Fight\AccessControl\Domain\AccessControl\ActivationGrant\ActivationOrigin;
+use Fight\AccessControl\Domain\AccessControl\ActivationGrant\Command\ResendInvitationDelivery;
+use Fight\AccessControl\Domain\AccessControl\ActivationGrant\Command\RetryInvitationDelivery;
+use Fight\AccessControl\Domain\AccessControl\ActivationGrant\Query\FindInvitationDeliveryStatus;
+use Fight\AccessControl\Domain\AccessControl\ActivationGrant\Query\InvitationDeliveryStatusView;
+use Fight\AccessControl\Domain\AccessControl\Audit\SystemId;
+use Fight\AccessControl\Domain\AccessControl\CredentialDelivery\CredentialDeliveryStatus;
+use Fight\AccessControl\Domain\AccessControl\Role\RoleId;
+use Fight\AccessControl\Domain\AccessControl\User\Query\GetUserById;
+use Fight\AccessControl\Domain\AccessControl\User\Query\UserView;
+use Fight\AccessControl\Domain\AccessControl\User\User;
+use Fight\AccessControl\Domain\AccessControl\User\UserId;
+use Fight\Common\Application\Error\Exception\ResourceNotFound;
+use Fight\Common\Application\Messaging\Command\SynchronousCommandBus;
+use Fight\Common\Application\Messaging\Query\QueryBus;
+use Fight\Common\Domain\Messaging\Query\Query;
+use Fight\Common\Domain\Value\Internet\EmailAddress;
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+use RuntimeException;
+use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Tester\CommandTester;
+
+/**
+ * Class BootstrapInvitationCommandTest
+ */
+#[CoversClass(BootstrapInvitationCommand::class)]
+#[CoversClass(DbalBootstrapEvidence::class)]
+#[CoversClass(DbalCatalog::class)]
+#[CoversClass(LocalAccountOrigin::class)]
+final class BootstrapInvitationCommandTest extends TestCase
+{
+    private const string ORIGIN = 'https://test.localhost:18083';
+
+    /**
+     * Requires local Console and one confirmed recovery operation with exact IDs
+     *
+     * @phpstan-param array<string, string|bool> $options
+     */
+    #[DataProvider('denials')]
+    public function testAdmission(string $env, array $options, int $exit, string $message): void
+    {
+        $user = UserId::generate();
+        $database = $this->createMock(Connection::class);
+        $database->expects($this->never())->method('transactional');
+        $test = new CommandTester(new BootstrapInvitationCommand(
+            $this->createStub(QueryBus::class),
+            $this->createStub(SynchronousCommandBus::class),
+            new DbalBootstrapEvidence($database, RoleId::generate()),
+            SystemId::generate(),
+            $env,
+            self::ORIGIN,
+            self::ORIGIN
+        ));
+
+        self::assertSame($exit, $test->execute($options + ['user-id' => $user->toString()]));
+        self::assertStringContainsString($message, $test->getDisplay());
+    }
+
+    /**
+     * Supplies unsafe or incomplete operator intent
+     *
+     * @return iterable<array{string, array<string, string|bool>, int, string}>
+     */
+    public static function denials(): iterable
+    {
+        yield 'remote environment' => ['prod', [], Command::FAILURE, 'verified local'];
+        yield 'two operations' => ['local', ['--retry' => 'a', '--resend' => 'b'], Command::INVALID, 'one exact'];
+        yield 'unconfirmed' => ['local', ['--retry' => 'a'], Command::INVALID, 'one exact'];
+        yield 'invalid delivery' => [
+            'local', ['--retry' => 'bad', '--confirm' => true], Command::INVALID, 'Supply valid'
+        ];
+    }
+
+    /**
+     * Uses guarded history and current queries without retargeting or disclosing private data
+     */
+    #[DataProvider('attempts')]
+    public function testReconcilesExactAttempt(string $scenario, int $exit, string $message): void
+    {
+        $actor = SystemId::generate();
+        $user = UserId::generate();
+        $original = ActivationDeliveryId::generate();
+        $current = ActivationDeliveryId::generate();
+        $now = new DateTimeImmutable();
+        $database = $this->createStub(Connection::class);
+        $database->method('isTransactionActive')->willReturn(true);
+        $database->method('transactional')->willReturnCallback(static fn(callable $read): mixed => $read());
+        $database->method('fetchOne')->willReturn(1, $scenario === 'unverified' ? false : $original->toString());
+        $queries = $this->createMock(QueryBus::class);
+        $reads = match ($scenario) {
+            'unverified' => 0,
+            'user removed' => 1,
+            default => 2
+        };
+        $queries->expects($this->exactly($reads))->method('fetch')->willReturnCallback(
+            static function (Query $query) use ($user, $now, $current, $scenario): object {
+                if ($query instanceof GetUserById) {
+                    self::assertTrue($query->getUserId()->equals($user));
+                    if ($scenario === 'user removed') {
+                        throw new ResourceNotFound('private diagnostic');
+                    }
+
+                    $invited = User::invite($user, EmailAddress::fromString('secret@example.test'), $now);
+
+                    return UserView::fromUser($invited);
+                }
+
+                self::assertInstanceOf(FindInvitationDeliveryStatus::class, $query);
+
+                return new InvitationDeliveryStatusView(
+                    $user,
+                    CredentialDeliveryStatus::RETRY_PENDING,
+                    $now->modify('+1 day'),
+                    $current,
+                    ActivationOrigin::PRIVATE_INVITATION,
+                    bootstrap: $scenario !== 'unmarked'
+                );
+            }
+        );
+        $commands = $this->createMock(SynchronousCommandBus::class);
+        $retry = $scenario === 'retry';
+        $mutate = in_array($scenario, ['retry', 'resend', 'interrupted'], true);
+        $commands->expects($mutate ? $this->once() : $this->never())->method('execute')->willReturnCallback(
+            static function (RetryInvitationDelivery|ResendInvitationDelivery $command) use (
+                $actor,
+                $user,
+                $current,
+                $retry,
+                $scenario
+            ): void {
+                $expected = $retry ? RetryInvitationDelivery::class : ResendInvitationDelivery::class;
+                self::assertInstanceOf($expected, $command);
+                self::assertSame($actor, $command->getActorId());
+                self::assertTrue($command->getUserId()->equals($user));
+                self::assertTrue($command->getExpectedActivationDeliveryId()?->equals($current));
+                if ($scenario === 'interrupted') {
+                    throw new RuntimeException('private diagnostic');
+                }
+            }
+        );
+        $test = new CommandTester(new BootstrapInvitationCommand(
+            $queries,
+            $commands,
+            new DbalBootstrapEvidence($database, RoleId::generate()),
+            $actor,
+            'local',
+            self::ORIGIN,
+            self::ORIGIN
+        ));
+        $options = $mutate || $scenario === 'stale' ? [
+            '--confirm'                       => true,
+            ($retry ? '--retry' : '--resend') => ($scenario === 'stale' ? $original : $current)->toString()
+        ] : [];
+
+        self::assertSame($exit, $test->execute(['user-id' => $user->toString()] + $options));
+        self::assertStringContainsString($message, $test->getDisplay());
+        self::assertStringNotContainsString('secret@example.test', $test->getDisplay());
+        self::assertStringNotContainsString('private diagnostic', $test->getDisplay());
+        if ($scenario === 'status') {
+            self::assertStringContainsString($original->toString(), $test->getDisplay());
+            self::assertStringContainsString($current->toString(), $test->getDisplay());
+        }
+    }
+
+    /**
+     * Supplies retained-history, exact-generation and interrupted cases
+     *
+     * @return iterable<array{string, int, string}>
+     */
+    public static function attempts(): iterable
+    {
+        yield ['unverified', Command::FAILURE, 'No committed bootstrap record'];
+        yield ['user removed', Command::SUCCESS, 'No current bootstrap User'];
+        yield ['unmarked', Command::SUCCESS, 'No current bootstrap invitation'];
+        yield ['status', Command::SUCCESS, 'retry_pending'];
+        yield ['stale', Command::FAILURE, 'recovery refused'];
+        yield ['retry', Command::SUCCESS, 'recovery recorded'];
+        yield ['resend', Command::SUCCESS, 'recovery recorded'];
+        yield ['interrupted', Command::FAILURE, 'operation interrupted'];
+    }
+}

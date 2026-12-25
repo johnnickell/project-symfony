@@ -8,6 +8,7 @@ use App\Adapter\Persistence\Access\DbalCatalog;
 use App\Adapter\Persistence\Access\DoctrinePermissionRepository;
 use App\Adapter\Persistence\Access\DoctrineRoleRepository;
 use App\Adapter\Persistence\Access\DoctrineUserRepository;
+use App\Adapter\Persistence\Access\StoredPermission;
 use App\Adapter\Persistence\Repository\BaseRepository;
 use Closure;
 use DateTimeImmutable;
@@ -38,6 +39,7 @@ use UnexpectedValueException;
 #[CoversClass(DbalCatalog::class)]
 #[CoversClass(DoctrinePermissionRepository::class)]
 #[CoversClass(DoctrineRoleRepository::class)]
+#[CoversClass(StoredPermission::class)]
 #[UsesClass(DoctrineUserRepository::class)]
 final class DbalCatalogTest extends TestCase
 {

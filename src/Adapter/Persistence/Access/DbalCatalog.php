@@ -21,8 +21,18 @@ final class DbalCatalog
      */
     public static function lock(Connection $connection): void
     {
+        if (!self::tryLock($connection)) {
+            throw new LogicException('The account catalog requires its fence row and READ COMMITTED isolation.');
+        }
+    }
+
+    /**
+     * Acquires the same fence, allowing bootstrap to report an unverified installation
+     */
+    public static function tryLock(Connection $connection): bool
+    {
         if (!$connection->isTransactionActive()) {
-            throw new LogicException('Catalog writes require the owning account transaction.');
+            return false;
         }
 
         // The reference reads use the latest committed rows without locking Users or taking a stale snapshot.
@@ -30,9 +40,8 @@ final class DbalCatalog
             SELECT id FROM catalog_fences
             WHERE id = 1 AND current_setting('transaction_isolation') = 'read committed' FOR UPDATE
             SQL;
-        if ($connection->fetchOne($sql) === false) {
-            throw new LogicException('The account catalog requires its fence row and READ COMMITTED isolation.');
-        }
+
+        return $connection->fetchOne($sql) !== false;
     }
 
     /**

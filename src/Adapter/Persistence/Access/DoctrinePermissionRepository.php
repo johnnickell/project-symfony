@@ -176,7 +176,7 @@ final readonly class DoctrinePermissionRepository extends BaseRepository impleme
     }
 
     /**
-     * Restores a definition through released factories and rejects unsupported persisted state
+     * Restores the exact persisted Permission state and rejects unsupported custom state
      *
      * @param array<string, mixed> $row
      */
@@ -192,7 +192,7 @@ final readonly class DoctrinePermissionRepository extends BaseRepository impleme
         $created = new DateTimeImmutable($row['created_at'], $utc);
         $updated = new DateTimeImmutable($row['updated_at'], $utc);
         if ((bool) $row['managed']) {
-            return Permission::defineManaged($id, $name, $tier, $created)->reconcileManaged($name, $tier, $updated);
+            return StoredPermission::restoreManaged($id, $name, $tier, $created, $updated);
         }
 
         if ($tier !== PermissionTier::ADMIN_SAFE || $created != $updated) {

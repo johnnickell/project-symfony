@@ -171,7 +171,7 @@ rerun preparation before starting watch again.
 
 The asset build verifies the archive again, checks public TypeScript exports and writes JavaScript, CSS and the
 Fight mark and favicon to `public/dist/`. The SVGs come unchanged from the installed Fight Common package’s
-[identity assets](https://github.com/johnnickell/fight-common/blob/v1.5.1/docs/identity.md) (MIT, copyright 2026
+[identity assets](https://github.com/johnnickell/fight-common/blob/v2.0.0/docs/identity.md) (MIT, copyright 2026
 John Nickell). The build includes its license as `public/dist/fight-identity-LICENSE.txt`. Open `/` on the
 running checkout to see the Symfony workspace. Twig serves the HTML and only same-origin scripts, styles and
 requests are allowed. Follow the [local account setup](docs/engineering/LOCAL_ACCOUNT.md) to trust the checkout-owned
@@ -251,29 +251,15 @@ bounded list, not a complete breach check. Documented setup does not authorize t
 
 ### Invite the first local administrator
 
-After completing [local account readiness](docs/engineering/LOCAL_ACCOUNT.md#check-readiness-before-using-any-credentials),
-write one synthetic email address with mode `0600` to `account/first-admin` under the
-[selected application `var` directory](docs/engineering/LOCAL_ACCOUNT.md#find-the-selected-application-files).
-That is `<runtime_output>/symfony/var/account/first-admin` for managed work or `var/account/first-admin` in a
-standalone checkout. From the selected checkout run
-`./bin/console --env=local app:account:bootstrap --confirm --no-interaction`. The CLI reserves that exact canonical
-address for this database, installs the scoped managed roles and permissions, and verifies the saved invitation,
-assignment and corresponding audit records. It never sets a password or sends the invitation itself. For
-standalone work, start private Mailpit to capture the synthetic invitation, then use the
-[optional scheduler](docs/engineering/LOCAL_ACCOUNT.md#schedule-local-email-recovery) or the
-[one-shot delivery command](docs/engineering/LOCAL_ACCOUNT.md#stop-the-worker-or-run-a-manual-batch) with the verified origin.
-
-If bootstrap is interrupted, keep the same configured address and rerun the command to reconcile committed work.
-A different address or an unrelated existing account cannot take over the reservation. Bootstrap does not issue
-another grant or restore authority if the completed account later changes; recovery from a lapsed invitation needs
-its own admitted path. The reserved identity cannot become active before bootstrap completion. The activation
-route is implemented, but the browser journey still requires a verified checkout-owned HTTPS origin.
-Standalone `./bin/down` preserves the account volume. For a managed TASK, use the bound `stop` to retain
-it for restart; [managed retirement](docs/engineering/LOCAL_TOOLING.md#managed-task-retirement) discards it.
+On a fresh checkout-owned PostgreSQL installation, follow the
+[local Super Admin procedure](docs/engineering/LOCAL_ACCOUNT.md#prepare-the-first-pending-super-admin).
+The native `access:bootstrap:admin` command prepares one pending administrator and prints the User ID
+before dispatch. Keep that ID for [inspection and exact delivery recovery](docs/engineering/LOCAL_ACCOUNT.md#inspect-an-interrupted-attempt-and-recover-delivery).
+The existing delivery worker handles activation after the commit.
 
 ## Quality gate
 
-Fight Common and Fight AccessControl use released `^1.4` and `^0.11` Composer constraints, respectively.
+The lock selects the released Fight Common 2.0.0 and Fight AccessControl 0.13.0 Composer pair.
 Installing AccessControl does not itself expose its capabilities as application endpoints. After explicit preparation,
 `./bin/build` validates planning on the host. Fresh application verification runs named, fail-fast PHP phases in Compose `api`: runtime/locked
 dependency readiness, strict Composer validation and platform requirements, PHP syntax, a bare Symfony test-kernel

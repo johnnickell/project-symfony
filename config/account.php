@@ -8,7 +8,8 @@ use App\Adapter\Account\Credential\RandomPasswordResetCredentialGenerator;
 use App\Adapter\Account\Credential\SodiumDeliveryCipher;
 use App\Adapter\Account\RandomRefreshCredentialGenerator;
 use App\Adapter\Console\Account\AccountDeliverySchedule;
-use App\Adapter\Console\Account\BootstrapFirstAdminCommand;
+use App\Adapter\Console\Account\BootstrapInvitationCommand;
+use App\Adapter\Console\Account\BootstrapSuperAdminCommand;
 use App\Adapter\Console\Account\DeliverAccountCredentialsCommand;
 use App\Adapter\Http\Account\AccountAdministrationCommit;
 use App\Adapter\Http\Account\AccountCatalogReferences;
@@ -104,7 +105,7 @@ use App\Adapter\Http\Security\Account\FirewallAccountContext;
 use App\Adapter\Http\Security\Account\ProtectedAccountAccess;
 use App\Adapter\Mail\Account\MailpitCredentialDelivery;
 use App\Adapter\Persistence\Access\DbalAccountAuthAttempts;
-use App\Adapter\Persistence\Access\DbalFirstAdminProgress;
+use App\Adapter\Persistence\Access\DbalBootstrapEvidence;
 use App\Adapter\Persistence\Access\DoctrineUnitOfWork;
 use App\Adapter\Persistence\Access\GuardedAccountCommit;
 use App\Adapter\Persistence\Access\DoctrineActivationGrantRepository;
@@ -114,8 +115,6 @@ use App\Adapter\Persistence\Access\DoctrinePermissionRepository;
 use App\Adapter\Persistence\Access\DoctrineRefreshSessionRepository;
 use App\Adapter\Persistence\Access\DoctrineRoleRepository;
 use App\Adapter\Persistence\Access\DoctrineUserRepository;
-use App\Application\Account\FirstAdmin;
-use App\Application\Account\FirstAdminProgress;
 use App\Application\Account\HumanAccountPolicy;
 use Fight\AccessControl\Application\AccessControl\ActivationGrant\CommandHandler\DeliverUserInvitationHandler;
 use Fight\AccessControl\Application\AccessControl\ActivationGrant\CommandHandler\ExpireInvitationDeliveryHandler;
@@ -127,6 +126,7 @@ use Fight\AccessControl\Application\AccessControl\ActivationGrant\Service\Invita
 use Fight\AccessControl\Application\AccessControl\Authorization\Service\AuthenticationContextProvider;
 use Fight\AccessControl\Application\AccessControl\Authorization\Service\AuthoritativePrincipalResolver;
 use Fight\AccessControl\Application\AccessControl\Authorization\Service\CurrentPrincipalProvider;
+use Fight\AccessControl\Application\AccessControl\Bootstrap\CommandHandler\BootstrapSuperAdminHandler;
 use Fight\AccessControl\Application\AccessControl\CredentialDelivery\Service\CredentialDeliveryProvider;
 use Fight\AccessControl\Application\AccessControl\PasswordResetGrant\CommandHandler\DeliverPasswordResetHandler;
 use Fight\AccessControl\Application\AccessControl\PasswordResetGrant\CommandHandler\ExpirePasswordResetDeliveryHandler;
@@ -165,10 +165,15 @@ use Fight\AccessControl\Application\AccessControl\User\Security\AuthenticationTo
 use Fight\AccessControl\Application\AccessControl\User\Service\LoginThrottle;
 use Fight\AccessControl\Domain\AccessControl\ActivationGrant\ActivationGrantRepository;
 use Fight\AccessControl\Domain\AccessControl\Audit\AuditEvidenceRepository;
+use Fight\AccessControl\Domain\AccessControl\Audit\SystemId;
 use Fight\AccessControl\Domain\AccessControl\Authorization\AuthenticatedUserPrincipal;
+use Fight\AccessControl\Domain\AccessControl\Bootstrap\BootstrapEvidenceRepository;
+use Fight\AccessControl\Domain\AccessControl\ManagedPolicy\ManagedPolicy;
 use Fight\AccessControl\Domain\AccessControl\PasswordResetGrant\PasswordResetGrantRepository;
 use Fight\AccessControl\Domain\AccessControl\Permission\PermissionRepository;
 use Fight\AccessControl\Domain\AccessControl\RefreshSession\RefreshSessionRepository;
+use Fight\AccessControl\Domain\AccessControl\Role\Role;
+use Fight\AccessControl\Domain\AccessControl\Role\RoleId;
 use Fight\AccessControl\Domain\AccessControl\Role\RoleRepository;
 use Fight\AccessControl\Domain\AccessControl\User\PasswordHash;
 use Fight\AccessControl\Domain\AccessControl\User\UserRepository;
@@ -387,12 +392,23 @@ return static function (ContainerConfigurator $container): void {
     ]);
     $services->alias(UserRepository::class, DoctrineUserRepository::class);
 
-    $services->set(DbalFirstAdminProgress::class)->args([$account, service(UserRepository::class)]);
-    $services->alias(FirstAdminProgress::class, DbalFirstAdminProgress::class);
-    $services->set(BootstrapFirstAdminCommand::class)->autoconfigure()->args([
-        service(FirstAdmin::class),
-        '%env(resolve:ACCOUNT_BOOTSTRAP_EMAIL_FILE)%'
+    $services->set(ManagedPolicy::class)->factory([HumanAccountPolicy::class, 'definition']);
+    // The package factory returns its canonical fixed System identity.
+    $services->set(SystemId::class)->factory([SystemId::class, 'generate']);
+    $services->set(DbalBootstrapEvidence::class)->args([
+        $account,
+        inline_service(RoleId::class)->factory([RoleId::class, 'fromString'])
+            ->args([HumanAccountPolicy::ROLE_IDS[Role::SUPER_ADMIN_NAME]])
     ]);
+    $services->alias(BootstrapEvidenceRepository::class, DbalBootstrapEvidence::class);
+    $services->set(BootstrapSuperAdminHandler::class)->autowire()->autoconfigure();
+    foreach ([BootstrapSuperAdminCommand::class, BootstrapInvitationCommand::class] as $command) {
+        $services->set($command)->autowire()->autoconfigure()
+            ->arg('$environment', '%kernel.environment%')
+            ->arg('$origin', '%env(default::APP_ORIGIN)%')
+            ->arg('$verifiedOrigin', '%env(default::APP_VERIFIED_ACCOUNT_ORIGIN)%');
+    }
+    $services->get(BootstrapSuperAdminCommand::class)->arg('$emailFile', '%env(resolve:ACCOUNT_BOOTSTRAP_EMAIL_FILE)%');
     $container->parameters()->set('env(ACCOUNT_BOOTSTRAP_EMAIL_FILE)', '%kernel.project_dir%/var/account/first-admin');
 
     $container->parameters()->set('env(ACCOUNT_DELIVERY_KEY_FILE)', '%kernel.project_dir%/var/account/delivery.key');
@@ -426,7 +442,6 @@ return static function (ContainerConfigurator $container): void {
     // The local worker consumes committed work; no synchronous delivery subscriber is registered.
     foreach (
         [
-            FirstAdmin::class,
             HumanAccountPolicy::class,
             AccountAuthInput::class,
             AccountCatalogReferences::class,

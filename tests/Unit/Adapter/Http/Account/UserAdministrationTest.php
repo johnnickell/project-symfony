@@ -35,13 +35,10 @@ use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Result;
 use Fight\AccessControl\Application\AccessControl\Timing\Service\Clock;
-use Fight\AccessControl\Domain\AccessControl\Audit\AuditEvidenceRepository;
-use Fight\AccessControl\Domain\AccessControl\Audit\SystemId;
 use Fight\AccessControl\Domain\AccessControl\Authorization\AuthenticatedUserPrincipal;
 use Fight\AccessControl\Domain\AccessControl\Authorization\PrincipalPermission;
 use Fight\AccessControl\Domain\AccessControl\Permission\PermissionId;
 use Fight\AccessControl\Domain\AccessControl\Permission\PermissionName;
-use Fight\AccessControl\Domain\AccessControl\Permission\PermissionRepository;
 use Fight\AccessControl\Domain\AccessControl\RefreshSession\RefreshSessionId;
 use Fight\AccessControl\Domain\AccessControl\Role\Role;
 use Fight\AccessControl\Domain\AccessControl\Role\RoleId;
@@ -237,19 +234,13 @@ final class UserAdministrationTest extends TestCase
      */
     public function testLastAdminCheckUsesTheAuthoritativeManagedDefinition(): void
     {
-        $captured = [];
-        $roles = $this->createStub(RoleRepository::class);
-        $roles->method('add')->willReturnCallback(static function (Role $role) use (&$captured): void {
-            $captured[$role->getName()->toString()] = $role;
-        });
-        $policy = new HumanAccountPolicy(
-            $this->createStub(PermissionRepository::class),
-            $roles,
-            $this->createStub(AuditEvidenceRepository::class)
+        $definition = HumanAccountPolicy::definition()->getRoles()[1];
+        $admin = Role::defineManaged(
+            $definition->getId(),
+            $definition->getName(),
+            $definition->getPermissionIds(),
+            new DateTimeImmutable()
         );
-        $policy->initialize(new DateTimeImmutable(), SystemId::generate());
-
-        $admin = $captured[Role::SUPER_ADMIN_NAME];
         $target = $this->target();
         $target->assignRole($admin->getId(), new DateTimeImmutable());
 
@@ -358,11 +349,7 @@ final class UserAdministrationTest extends TestCase
         $administration = new UserAdministration(
             $connection,
             new AccountAdministrationCommit($connection, $lockUser, $lockSession, $access, $guard, $bus),
-            new HumanAccountPolicy(
-                $this->createStub(PermissionRepository::class),
-                $roles,
-                $this->createStub(AuditEvidenceRepository::class)
-            ),
+            new HumanAccountPolicy($roles),
             $access,
             $users,
             $roles

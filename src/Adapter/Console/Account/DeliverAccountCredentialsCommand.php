@@ -51,15 +51,7 @@ final class DeliverAccountCredentialsCommand extends Command
      */
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
-        $label = '[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?';
-        $loopback = "$label\.localhost:([1-9][0-9]{3,4})";
-        $fight = "(?:task-[0-9]{5}-[a-f0-9]{10}\.)?local\.(?:$label\.)+[a-z]{2,63}";
-        if (
-            $this->origin === null || $this->origin !== $this->verifiedOrigin
-            || strlen($this->origin) > 261 // https:// plus at most 253 hostname bytes.
-            || preg_match("~\Ahttps://(?:$loopback|$fight)\z~", $this->origin, $parts) !== 1
-            || (isset($parts[1]) && ((int) $parts[1] < 1024 || (int) $parts[1] > 65535))
-        ) {
+        if (!LocalAccountOrigin::matches($this->origin, $this->verifiedOrigin)) {
             $output->writeln('Account delivery needs the verified HTTPS origin. Check local account readiness.');
 
             return Command::FAILURE;

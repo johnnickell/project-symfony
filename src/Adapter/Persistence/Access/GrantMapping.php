@@ -123,6 +123,7 @@ final class GrantMapping implements MappingDriver
         $this->field($metadata, 'revokedAt', 'revoked_at', self::UTC_INSTANT, true);
         if ($activation) {
             $this->field($metadata, 'origin', 'origin', 'ascii_string', enum: ActivationOrigin::class);
+            $this->field($metadata, 'bootstrap', 'bootstrap', 'boolean');
         } else {
             $metadata->mapEmbedded([
                 'fieldName' => 'authority', 'class' => RecoveryAuthority::class, 'columnPrefix' => false

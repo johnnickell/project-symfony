@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Adapter\Http\Action\Api\Role;
 
 use App\Adapter\Http\Account\AccountAdministrationCommit;
+use App\Adapter\Http\Account\AccountCatalogReferences;
 use App\Adapter\Http\Account\RoleMutationFailure;
 use App\Adapter\Http\Input\Account\AccountAuthInput;
 use App\Adapter\Http\Input\Account\JsonBody;
@@ -38,6 +39,7 @@ final readonly class GrantCustomRolePermissionAction
         private ProtectedAccountAccess $access,
         private AccountAuthInput $input,
         private AccountAdministrationCommit $commit,
+        private AccountCatalogReferences $references,
         private GrantCustomRolePermissionResponder $responder
     ) {
     }
@@ -78,7 +80,8 @@ final readonly class GrantCustomRolePermissionAction
             $command = new GrantPermissionToCustomRole(
                 $actor->getUserId(),
                 $id,
-                PermissionId::fromString(ProtectedAccountAccess::canonicalId($permissionId))
+                PermissionId::fromString(ProtectedAccountAccess::canonicalId($permissionId)),
+                $this->references->roleRevision($id)
             );
             $this->commit->execute($actor, self::PERMISSION, $command);
 

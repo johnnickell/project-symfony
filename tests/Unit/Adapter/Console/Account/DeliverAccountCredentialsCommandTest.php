@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Adapter\Console\Account;
 
 use App\Adapter\Console\Account\DeliverAccountCredentialsCommand;
+use App\Adapter\Console\Account\LocalAccountOrigin;
 use DateTimeImmutable;
 use Fight\AccessControl\Application\AccessControl\Timing\Service\Clock;
 use Fight\AccessControl\Domain\AccessControl\ActivationGrant\ActivationDeliveryId;
@@ -34,6 +35,7 @@ use Symfony\Component\Console\Tester\CommandTester;
  * Tests bounded discovery and exact work dispatch through the local console
  */
 #[CoversClass(DeliverAccountCredentialsCommand::class)]
+#[CoversClass(LocalAccountOrigin::class)]
 final class DeliverAccountCredentialsCommandTest extends TestCase
 {
     private const string ORIGIN = 'https://worker.localhost:18483';

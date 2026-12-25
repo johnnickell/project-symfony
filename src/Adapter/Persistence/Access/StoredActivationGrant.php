@@ -30,6 +30,7 @@ final class StoredActivationGrant
             'delivery_id'     => $delivery->getId()->toString(),
             'credential_hash' => $grant->getCredentialHash(),
             'origin'          => $grant->getOrigin()->value,
+            'bootstrap'       => (int) $grant->isBootstrap(),
             'revision'        => $grant->getRevision(),
             'email'           => $delivery->getEmail()->canonical(),
             'expires_at'      => self::stamp($grant->getExpiresAt()),

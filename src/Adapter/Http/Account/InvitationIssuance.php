@@ -160,11 +160,7 @@ final readonly class InvitationIssuance
         }
 
         if (!$assigning) {
-            $reserved = $this->connection->fetchOne(
-                'SELECT 1 FROM first_admin_bootstraps WHERE id = 1 AND completed = FALSE AND email = ?',
-                [$email->canonical()]
-            );
-            if ($reserved !== false || $this->users->getByEmail($email) !== null) {
+            if ($this->users->getByEmail($email) !== null) {
                 throw new StateConflict();
             }
 

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Adapter\Http\Account;
 
 use App\Adapter\Http\Account\AccountAdministrationCommit;
+use App\Adapter\Http\Account\AccountCatalogReferences;
 use App\Adapter\Http\Account\RoleMutationFailure;
 use App\Adapter\Http\Action\Api\Role\CreateCustomRoleAction;
 use App\Adapter\Http\Action\Api\Role\GrantCustomRolePermissionAction;
@@ -86,6 +87,7 @@ use Throwable;
 #[CoversClass(RevokeCustomRolePermissionResponder::class)]
 #[CoversClass(AccountCatalogResponse::class)]
 #[CoversClass(RoleMutationFailure::class)]
+#[CoversClass(AccountCatalogReferences::class)]
 #[CoversClass(CustomRoleInput::class)]
 #[CoversClass(AccountAdministrationCommit::class)]
 #[CoversClass(BaseRepository::class)]
@@ -125,7 +127,7 @@ final class CustomRoleMutationTest extends TestCase
         $queries = $this->createMock(QueryBus::class);
         $view = self::role();
         $id = null;
-        $observe = static function (Command $command) use (&$id, $actor, $type, $body): void {
+        $observe = static function (Command $command) use (&$id, $actor, $type, $body, $view): void {
             self::assertInstanceOf($type, $command);
             /** @var RoleCommand $command */
             self::assertTrue($command->getActorId()->equals($actor->getUserId()));
@@ -144,16 +146,20 @@ final class CustomRoleMutationTest extends TestCase
 
             if ($command instanceof GrantPermissionToCustomRole || $command instanceof RevokePermissionFromCustomRole) {
                 self::assertSame(self::PERMISSION, $command->getPermissionId()->toString());
+                self::assertTrue($view->getRevision()->equals($command->getExpectedRevision()));
             }
         };
         $action = $this->action(static fn(): AuthenticatedUserPrincipal => $actor, $bus, $queries, $observe);
-        if ($operation === 'rename') {
+        if (in_array($operation, ['rename', 'grant', 'revoke'], true)) {
             $queries->expects($this->once())->method('fetch')->with(new GetRoleById($view->getRoleId()))
                 ->willReturn($view);
-            self::assertNotNull($data);
-            $data['revision'] = $view->getRevision()->toString();
         } else {
             $queries->expects($this->never())->method('fetch');
+        }
+
+        if ($operation === 'rename') {
+            self::assertNotNull($data);
+            $data['revision'] = $view->getRevision()->toString();
         }
 
         $response = $action(self::request($method, $body), $operation, self::ROLE, self::PERMISSION);
@@ -296,6 +302,32 @@ final class CustomRoleMutationTest extends TestCase
     }
 
     /**
+     * Rejects permission mutation when the current Role cannot be verified
+     */
+    public function testPermissionMutationRequiresTheExactRole(): void
+    {
+        $actor = self::actor('MANAGE_ROLE_PERMISSIONS');
+        $queries = $this->createMock(QueryBus::class);
+        $queries->expects($this->exactly(2))->method('fetch')
+            ->willReturnCallback(static function (GetRoleById $query): RoleView {
+                if ($query->getRoleId()->toString() === self::ROLE) {
+                    throw new ResourceNotFound('private target');
+                }
+
+                return self::role();
+            });
+        $action = $this->action(
+            static fn(): AuthenticatedUserPrincipal => $actor,
+            $this->createMock(CommandBus::class),
+            $queries
+        );
+        $request = self::request('PUT', ['confirm' => true]);
+        self::assertSame(404, $action($request, 'grant', self::ROLE, self::PERMISSION)->getStatusCode());
+        $unrelated = $action($request, 'grant', RoleId::generate()->toString(), self::PERMISSION);
+        self::assertSame(500, $unrelated->getStatusCode());
+    }
+
+    /**
      * An absent or unrelated post-commit read must not claim an authoritative rename result
      */
     public function testRenameRequiresAnExactPostCommitResult(): void
@@ -385,11 +417,17 @@ final class CustomRoleMutationTest extends TestCase
             )->handle($request, (string) $role),
             'grant' => new GrantCustomRolePermissionAction(
                 $access,
-                $input, $guarded, new GrantCustomRolePermissionResponder($responses)
+                $input,
+                $guarded,
+                new AccountCatalogReferences($queries),
+                new GrantCustomRolePermissionResponder($responses)
             )->handle($request, (string) $role, (string) $permission),
             'revoke' => new RevokeCustomRolePermissionAction(
                 $access,
-                $input, $guarded, new RevokeCustomRolePermissionResponder($responses)
+                $input,
+                $guarded,
+                new AccountCatalogReferences($queries),
+                new RevokeCustomRolePermissionResponder($responses)
             )->handle($request, (string) $role, (string) $permission),
             default => throw new LogicException('Unknown Role operation in test')
         };

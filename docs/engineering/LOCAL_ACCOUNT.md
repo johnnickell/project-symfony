@@ -4,15 +4,12 @@ Use the local stack for synthetic accounts only. An unenrolled checkout serves H
 checkout uses Fight's verified HTTPS origin, a Symfony-owned TLS gateway and a private HTTP backend. Startup does not set up a shared domain,
 change certificate trust, publish the HTTP backend or prepare an administrator.
 
-## Planned AccessControl baseline
+## Shared account packages
 
-[AccessControl TASK-00263](https://github.com/johnnickell/fight-access-control/blob/develop/planning/tasks/00263-TASK.md)
-sets the direction for later implementation. Symfony Console is the first reference for `access:bootstrap:admin`:
-shared `BootstrapSuperAdmin` will replace the staged reservation, invitation and Role assignment after atomic
-commit and safe recovery are verified. Keep native routes, voters, container wiring and Doctrine adapters; put
-shared account behavior in AccessControl. Its unpublished `planning/starter-api-and-adapters.md` and
-`planning/permission-matrix.md` drafts describe the shared API and fixed Permission IDs. Adoption must not
-silently replace installed grants or references. The procedures below still describe today's stack.
+This starter uses Fight Common 2.0.0 and Fight AccessControl 0.13.0.
+The shared [bootstrap contract](https://github.com/johnnickell/fight-access-control/blob/v0.13.0/docs/super-admin-bootstrap.md)
+owns the account operation. Symfony provides the local Console, admission, PostgreSQL persistence and delivery capture.
+The installation uses the existing managed roles and permissions.
 
 ## Prepare the account services
 
@@ -143,7 +140,7 @@ from the same assigned checkout:
 ```
 
 The database is `symfony`, the schema is `public` and the cluster name is the selected Compose
-project. The migration list contains the PostgreSQL baseline, with `New` and `Executed Unavailable` both
+project. The migration list contains the PostgreSQL baseline and atomic bootstrap migration, with `New` and `Executed Unavailable` both
 zero after startup. An HTTP login with a synthetic fixture created through the application database confirms
 the app and Console agree. Compare the resulting account session and admission records through Console.
 
@@ -203,6 +200,60 @@ keep their original origin; choose whether to retain the original port before ch
 the binding. A TLS certificate expiring or
 missing one half needs explicit replacement or recovery while the stack is down. Ordinary restart never rolls keys.
 
+## Prepare the first pending Super Admin
+
+Complete [account readiness](#check-readiness-before-using-any-credentials) on a fresh local PostgreSQL
+installation. The migration refuses a store with a staged first-administrator attempt. Keep that store and its
+original application revision together. The new procedure uses the configured System actor.
+
+Write one synthetic address to `account/first-admin` under the
+[selected runtime directory](#find-the-selected-application-files). Keep mode `0600`.
+Use a private terminal and retain the User ID printed before dispatch.
+
+```sh
+./bin/console --env=local --no-debug access:bootstrap:admin --confirm --no-interaction
+```
+
+A successful command prepares a pending User, both managed assignments, a seven-day activation grant and the
+permanent bootstrap record in one commit. For a managed TASK, add `COMPOSE_PROFILES=mailpit` to the
+isolated checkout’s ignored `.env` before starting its runtime with `fight-project up`. After the
+bootstrap commits, run a private delivery batch in that checkout.
+
+```sh
+./bin/console --env=local --no-debug app:account:deliver --no-interaction
+```
+
+For standalone work, use the [delivery worker](#schedule-local-email-recovery) or the
+[manual batch](#stop-the-worker-or-run-a-manual-batch). Use the captured activation link to set the
+first password and open the administrator’s first session.
+
+### Inspect an interrupted attempt and recover delivery
+
+Look up the original User ID. This checks the retained commit record and reports the current state and
+activation delivery ID when available.
+
+```sh
+./bin/console --env=local --no-debug access:bootstrap:invitation "$user_id" --no-interaction
+```
+
+If the command reports a confirmed failure before commit, resolve the cause and recheck eligibility before a new
+attempt. When commit was uncertain, keep the original ID and inspect it first. A missing record, User or delivery
+requires operator investigation. Bootstrap stays closed after commit, including after User or grant removal.
+Keep the record with the installation's backups and restore it before allowing bootstrap writes.
+
+For recorded retryable failure, make the same unexpired generation due again. For recorded permanent failure,
+request a successor before expiry. Use the currently observed delivery ID for the explicit operation. Run the
+delivery worker afterwards.
+
+```sh
+./bin/console --env=local --no-debug access:bootstrap:invitation "$user_id" --retry="$delivery_id" --confirm --no-interaction
+./bin/console --env=local --no-debug access:bootstrap:invitation "$user_id" --resend="$delivery_id" --confirm --no-interaction
+```
+
+Resend revokes that generation and creates a fresh seven-day grant for the same User and address. If the
+generation changes, inspect again before authorizing a new operation. If it has expired, or the address needs
+correction, escalate to the installation maintainer. Keep the retained User ID and delivery IDs for investigation.
+
 ## Schedule local email recovery
 
 The optional Mailpit and scheduler commands below are for standalone work only. Do not run these
@@ -249,7 +300,7 @@ listener health; rerun the readiness check before delivery if anything changed. 
 
 ## Read captured mail
 
-Use this capture recipe only with the standalone Mailpit setup above.
+Use this capture recipe with private Mailpit in the selected checkout.
 [Bootstrap](../../README.md#invite-the-first-local-administrator) or create synthetic work only after readiness.
 
 A batch dispatches at most 25 expired and 25 due entries per kind. Counts do not confirm capture; after
