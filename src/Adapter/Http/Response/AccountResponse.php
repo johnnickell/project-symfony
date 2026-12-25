@@ -11,6 +11,7 @@ use App\Adapter\Http\Security\Account\AccountCookies;
 use Fight\AccessControl\Application\AccessControl\Timing\Service\Clock;
 use Fight\AccessControl\Application\AccessControl\User\Security\TokenSet;
 use Fight\AccessControl\Domain\AccessControl\User\Exception\CurrentPasswordMismatch;
+use Fight\Common\Adapter\Http\Error\SafeHttpDiagnostics;
 use Fight\Common\Adapter\Http\Error\SafeHttpErrorPolicy;
 use Fight\Common\Adapter\Http\Error\SafeHttpMetadata;
 use Fight\Common\Adapter\Http\Error\SafeHttpPresentation;
@@ -30,9 +31,10 @@ final readonly class AccountResponse
      * Constructs AccountResponse
      */
     public function __construct(
-        private AccountCookies $cookies,
+        private AccountCookies $accountCookies,
         private Clock $clock,
-        private SafeHttpErrorPolicy $errors
+        private SafeHttpErrorPolicy $safeHttpErrorPolicy,
+        private SafeHttpDiagnostics $safeHttpDiagnostics
     ) {
     }
 
@@ -52,13 +54,16 @@ final readonly class AccountResponse
             $failure instanceof CurrentSessionConflict => new SafeHttpPresentation(data: [
                 'message' => 'Use Logout for the current session.', 'intent' => 'use_logout'
             ]),
-            $this->errors->status($failure) === 401 => new SafeHttpPresentation(
+            $this->safeHttpErrorPolicy->status($failure) === 401 => new SafeHttpPresentation(
                 metadata: new SafeHttpMetadata(challenge: 'Bearer')
             ),
             default => null,
         };
         $category = $currentPasswordMismatch ? new RuleViolation() : $failure;
-        [$status, $envelope, $headers] = $this->errors->present($category, $presentation);
+        [$status, $envelope, $headers] = $this->safeHttpErrorPolicy->present($category, $presentation);
+        if ($status >= 500) {
+            $this->safeHttpDiagnostics->report($failure);
+        }
 
         return $this->finish(new JsonResponse($envelope->toArray(), $status, $headers), $clear);
     }
@@ -84,9 +89,9 @@ final readonly class AccountResponse
             'issued_at'    => $expiry - 900,
             'expires_at'   => $expiry
         ]]);
-        $response->headers->setCookie($this->cookies->refresh($tokens, $this->clock->now()));
+        $response->headers->setCookie($this->accountCookies->refresh($tokens, $this->clock->now()));
         if ($rotate) {
-            $response->headers->setCookie($this->cookies->newNonce());
+            $response->headers->setCookie($this->accountCookies->newNonce());
         }
 
         return $this->finish($response, false);
@@ -99,7 +104,7 @@ final readonly class AccountResponse
     {
         $response->headers->set('Cache-Control', 'no-store');
         if ($clear) {
-            foreach ($this->cookies->expired() as $cookie) {
+            foreach ($this->accountCookies->expired() as $cookie) {
                 $response->headers->setCookie($cookie);
             }
         }

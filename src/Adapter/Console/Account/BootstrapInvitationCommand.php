@@ -70,17 +70,20 @@ final class BootstrapInvitationCommand extends Command
      */
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
+        if ($output->isSilent()) {
+            return Command::INVALID;
+        }
+
         if (
             $this->kernelEnvironment !== 'local'
             || !LocalCheckoutOrigin::matches($this->configuredOrigin, $this->verifiedCheckoutOrigin)
         ) {
-            $output->writeln('Bootstrap invitation inspection requires a verified local account environment.');
+            $output->writeln(
+                'Bootstrap invitation inspection requires a verified local account environment.',
+                OutputInterface::VERBOSITY_QUIET
+            );
 
             return Command::FAILURE;
-        }
-
-        if ($output->isSilent()) {
-            return Command::INVALID;
         }
 
         $retryDeliveryId = $input->getOption('retry');
@@ -90,7 +93,10 @@ final class BootstrapInvitationCommand extends Command
             ($retryDeliveryId !== null && $resendDeliveryId !== null)
             || ($requestedDeliveryId !== null && !$input->getOption('confirm'))
         ) {
-            $output->writeln('Supply one exact delivery ID for retry or resend and use --confirm.');
+            $output->writeln(
+                'Supply one exact delivery ID for retry or resend and use --confirm.',
+                OutputInterface::VERBOSITY_QUIET
+            );
 
             return Command::INVALID;
         }
@@ -102,7 +108,7 @@ final class BootstrapInvitationCommand extends Command
                 $activationDeliveryId = ActivationDeliveryId::fromString((string) $requestedDeliveryId);
             }
         } catch (DomainException) {
-            $output->writeln('Supply valid User and activation delivery IDs.');
+            $output->writeln('Supply valid User and activation delivery IDs.', OutputInterface::VERBOSITY_QUIET);
 
             return Command::INVALID;
         }
@@ -112,7 +118,10 @@ final class BootstrapInvitationCommand extends Command
                 $userId
             );
             if ($originalActivationDeliveryId === null) {
-                $output->writeln('No committed bootstrap record was verified. Escalate before retrying.');
+                $output->writeln(
+                    'No committed bootstrap record was verified. Escalate before retrying.',
+                    OutputInterface::VERBOSITY_QUIET
+                );
 
                 return Command::FAILURE;
             }
@@ -120,14 +129,14 @@ final class BootstrapInvitationCommand extends Command
             $output->writeln([
                 'Bootstrap commit confirmed for User ID: '.$userId->toString(),
                 'Original activation delivery ID: '.$originalActivationDeliveryId->toString()
-            ]);
+            ], OutputInterface::VERBOSITY_QUIET);
             $userView = $this->queryBus->fetch(new GetUserById($userId));
             $invitationDeliveryStatus = $this->queryBus->fetch(new FindInvitationDeliveryStatus($userId));
             if (
                 !$userView instanceof UserView || !$invitationDeliveryStatus instanceof InvitationDeliveryStatusView
                 || !$invitationDeliveryStatus->isBootstrap()
             ) {
-                $output->writeln('No current bootstrap invitation was verified.');
+                $output->writeln('No current bootstrap invitation was verified.', OutputInterface::VERBOSITY_QUIET);
 
                 return $activationDeliveryId === null ? Command::SUCCESS : Command::FAILURE;
             }
@@ -138,7 +147,7 @@ final class BootstrapInvitationCommand extends Command
                     'Current activation delivery ID: '.$invitationDeliveryStatus->getActivationDeliveryId()->toString(),
                     'Current delivery status: '.$invitationDeliveryStatus->getStatus()->value,
                     'Current expiry: '.$invitationDeliveryStatus->getExpiresAt()->format(DATE_ATOM)
-                ]);
+                ], OutputInterface::VERBOSITY_QUIET);
 
                 return Command::SUCCESS;
             }
@@ -156,20 +165,29 @@ final class BootstrapInvitationCommand extends Command
                 $activationDeliveryId
             ) : new ResendInvitationDelivery($this->systemId, $userId, $activationDeliveryId));
         } catch (ResourceNotFound) {
-            $output->writeln('No current bootstrap User was found.');
+            $output->writeln('No current bootstrap User was found.', OutputInterface::VERBOSITY_QUIET);
 
             return $activationDeliveryId === null ? Command::SUCCESS : Command::FAILURE;
         } catch (StateConflict) {
-            $output->writeln('Bootstrap invitation recovery refused. Inspect the current generation.');
+            $output->writeln(
+                'Bootstrap invitation recovery refused. Inspect the current generation.',
+                OutputInterface::VERBOSITY_QUIET
+            );
 
             return Command::FAILURE;
         } catch (Throwable) {
-            $output->writeln('Bootstrap invitation operation interrupted. Inspect this same attempt before retrying.');
+            $output->writeln(
+                'Bootstrap invitation operation interrupted. Inspect this same attempt before retrying.',
+                OutputInterface::VERBOSITY_QUIET
+            );
 
             return Command::FAILURE;
         }
 
-        $output->writeln('Bootstrap invitation recovery recorded. Inspect the current generation for delivery status.');
+        $output->writeln(
+            'Bootstrap invitation recovery recorded. Inspect the current generation for delivery status.',
+            OutputInterface::VERBOSITY_QUIET
+        );
 
         return Command::SUCCESS;
     }

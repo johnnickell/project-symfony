@@ -53,6 +53,7 @@ use Fight\AccessControl\Domain\AccessControl\Role\RoleId;
 use Fight\AccessControl\Domain\AccessControl\Role\RoleName;
 use Fight\AccessControl\Domain\AccessControl\Role\RoleRevision;
 use Fight\AccessControl\Domain\AccessControl\User\UserId;
+use Fight\Common\Adapter\Http\Error\SafeHttpDiagnostics;
 use Fight\Common\Adapter\Http\Error\SafeHttpErrorPolicy;
 use Fight\Common\Application\Error\Exception\PreconditionFailed;
 use Fight\Common\Application\Error\Exception\ResourceNotFound;
@@ -444,7 +445,12 @@ final class CustomRoleMutationTest extends TestCase
         [$lockUser, $lockSession] = $this->mappedIdLocks($db);
         $guarded = new AccountAdministrationCommit($db, $lockUser, $lockSession, $access, $commit, $bus);
         $catalog = new AccountCatalogResponse();
-        $responses = new AccountResponse(new AccountCookies(), $clock, new SafeHttpErrorPolicy());
+        $responses = new AccountResponse(
+            new AccountCookies(),
+            $clock,
+            new SafeHttpErrorPolicy(),
+            $this->createStub(SafeHttpDiagnostics::class)
+        );
 
         return static fn(
             Request $request,

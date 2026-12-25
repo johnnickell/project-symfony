@@ -60,6 +60,7 @@ use Fight\AccessControl\Domain\AccessControl\User\PasswordHash;
 use Fight\AccessControl\Domain\AccessControl\User\User;
 use Fight\AccessControl\Domain\AccessControl\User\UserId;
 use Fight\AccessControl\Domain\AccessControl\User\UserRepository;
+use Fight\Common\Adapter\Http\Error\SafeHttpDiagnostics;
 use Fight\Common\Adapter\Http\Error\SafeHttpErrorPolicy;
 use Fight\Common\Application\Auth\Security\PasswordHasher;
 use Fight\Common\Application\Auth\Security\PasswordValidator;
@@ -195,7 +196,14 @@ final class AccountSessionActionsTest extends TestCase
         $sessions = $this->lifecycle($users, $store);
         $cookies = new AccountCookies();
         $input = $this->input();
-        $responder = $this->responder();
+        $safeHttpDiagnostics = $this->createMock(SafeHttpDiagnostics::class);
+        if ($status === 500) {
+            $safeHttpDiagnostics->expects($this->once())->method('report')->with($this->identicalTo($failure));
+        } else {
+            $safeHttpDiagnostics->expects($this->never())->method('report');
+        }
+
+        $responder = $this->responder($safeHttpDiagnostics);
         $action = match ($operation) {
             'refresh' => new RefreshAction($input, $cookies, $sessions, new RefreshResponder($responder)),
             default   => new LogoutAction($input, $cookies, $sessions, new LogoutResponder($responder))
@@ -693,9 +701,14 @@ final class AccountSessionActionsTest extends TestCase
     /**
      * Applies the real response projection to fixture outcomes
      */
-    private function responder(): AccountResponse
+    private function responder(?SafeHttpDiagnostics $safeHttpDiagnostics = null): AccountResponse
     {
-        return new AccountResponse(new AccountCookies(), $this->clock(), new SafeHttpErrorPolicy(true));
+        return new AccountResponse(
+            new AccountCookies(),
+            $this->clock(),
+            new SafeHttpErrorPolicy(true),
+            $safeHttpDiagnostics ?? $this->createStub(SafeHttpDiagnostics::class)
+        );
     }
 
     /**

@@ -25,6 +25,15 @@ final readonly class RedactedHttpDiagnostics implements SafeHttpDiagnostics
      */
     public function report(Throwable $failure): void
     {
-        $this->logger->error('HTTP request failed.', ['type' => $failure::class]);
+        $trace = array_map(
+            static fn(array $frame): string => sprintf('%s:%d', basename($frame['file'] ?? ''), $frame['line'] ?? 0),
+            array_slice($failure->getTrace(), 0, 5)
+        );
+        $this->logger->error('HTTP request failed ({type}) at {file}:{line}. Trace: {trace}', [
+            'type'  => explode("\0", $failure::class, 2)[0],
+            'file'  => basename($failure->getFile()),
+            'line'  => $failure->getLine(),
+            'trace' => implode(' <- ', $trace)
+        ]);
     }
 }

@@ -18,7 +18,8 @@ return static function (ContainerConfigurator $container): void {
     $services->set(SafeHttpErrorPolicy::class);
     $services->set(SafeErrorController::class);
     $services->set(SymfonyValidationSubscriber::class);
+    // Handle JSON after the account denial listener and before Symfony logs the original exception.
     $services->set(SafeSymfonyExceptionSubscriber::class)->tag('kernel.event_listener', [
-        'event' => 'kernel.exception', 'method' => 'onKernelException', 'priority' => 64
+        'event' => 'kernel.exception', 'method' => 'onKernelException', 'priority' => 5
     ]);
 };

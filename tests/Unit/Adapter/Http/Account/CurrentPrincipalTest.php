@@ -31,6 +31,7 @@ use Fight\AccessControl\Domain\AccessControl\User\User;
 use Fight\AccessControl\Domain\AccessControl\User\UserId;
 use Fight\Common\Adapter\Auth\Security\JwtDecoder;
 use Fight\Common\Adapter\Auth\Security\JwtEncoder;
+use Fight\Common\Adapter\Http\Error\SafeHttpDiagnostics;
 use Fight\Common\Adapter\Http\Error\SafeHttpErrorPolicy;
 use Fight\Common\Application\Error\Exception\AuthenticationRequired;
 use Fight\Common\Application\Error\Exception\ResourceNotFound;
@@ -314,6 +315,11 @@ final class CurrentPrincipalTest extends TestCase
      */
     private function failures(): AccountResponse
     {
-        return new AccountResponse(new AccountCookies(), $this->clock(), new SafeHttpErrorPolicy(true));
+        return new AccountResponse(
+            new AccountCookies(),
+            $this->clock(),
+            new SafeHttpErrorPolicy(true),
+            $this->createStub(SafeHttpDiagnostics::class)
+        );
     }
 }

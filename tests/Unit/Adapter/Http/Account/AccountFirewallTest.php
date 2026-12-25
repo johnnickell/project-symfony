@@ -24,6 +24,7 @@ use Fight\AccessControl\Domain\AccessControl\Permission\PermissionId;
 use Fight\AccessControl\Domain\AccessControl\Permission\PermissionName;
 use Fight\AccessControl\Domain\AccessControl\RefreshSession\RefreshSessionId;
 use Fight\AccessControl\Domain\AccessControl\User\UserId;
+use Fight\Common\Adapter\Http\Error\SafeHttpDiagnostics;
 use Fight\Common\Adapter\Http\Error\SafeHttpErrorPolicy;
 use Fight\Common\Application\Error\Exception\AuthenticationRequired;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -304,7 +305,12 @@ final class AccountFirewallTest extends TestCase
             $principals,
             $transport,
             new AccountAuthInput($transport, $attempts, $clock),
-            new AccountResponse(new AccountCookies(), $clock, new SafeHttpErrorPolicy(true))
+            new AccountResponse(
+                new AccountCookies(),
+                $clock,
+                new SafeHttpErrorPolicy(true),
+                $this->createStub(SafeHttpDiagnostics::class)
+            )
         );
     }
 

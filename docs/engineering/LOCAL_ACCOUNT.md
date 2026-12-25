@@ -215,9 +215,9 @@ Use a private terminal and retain the User ID printed before dispatch. The boots
 ```
 
 A successful command prepares a pending User, both managed assignments, a seven-day activation grant and the
-permanent bootstrap record in one commit. For a managed TASK, add `COMPOSE_PROFILES=mailpit` to the
-isolated checkout’s ignored `.env` before starting its runtime with `fight-project up`. After the
-bootstrap commits, run a private delivery batch in that checkout.
+permanent bootstrap record in one commit. Remove the first-admin input after confirming that commit.
+For a managed TASK, add `COMPOSE_PROFILES=mailpit` to the isolated checkout’s ignored `.env` before starting its
+runtime with `fight-project up`. After the bootstrap commits, run a private delivery batch in that checkout.
 
 ```sh
 ./bin/console --env=local --no-debug app:account:deliver --no-interaction
@@ -239,7 +239,6 @@ activation delivery ID when available.
 If the command reports a confirmed failure before commit, resolve the cause and recheck eligibility before a new
 attempt. When commit was uncertain, keep the original ID and inspect it first. A missing record, User or delivery
 requires operator investigation. Bootstrap stays closed after commit, including after User or grant removal.
-Keep the record with the installation's backups and restore it before allowing bootstrap writes.
 
 For recorded retryable failure, make the same unexpired generation due again. For recorded permanent failure,
 request a successor before expiry. Use the currently observed delivery ID for the explicit operation. Run the
@@ -253,6 +252,19 @@ delivery worker afterwards.
 Resend revokes that generation and creates a fresh seven-day grant for the same User and address. If the
 generation changes, inspect again before authorizing a new operation. If it has expired, or the address needs
 correction, escalate to the installation maintainer. Keep the retained User ID and delivery IDs for investigation.
+
+### Keep bootstrap closed during a restore
+
+Before restoring PostgreSQL, pause any automation that invokes bootstrap or invitation recovery. Remove the
+first-admin input from the [selected runtime directory](#find-the-selected-application-files). If you set
+`ACCOUNT_BOOTSTRAP_EMAIL_FILE`, remove the input at that path too. Keep this input out of restored files.
+With no input, `access:bootstrap:admin` refuses before dispatch.
+
+Restore the complete account store with its permanent bootstrap record. If you cannot establish whether the
+record was retained, keep the input absent and leave retry and resend paused. Use read-only invitation inspection
+with the original User ID if available, and contact the installation maintainer to verify the restore. Absence of
+the User, grant or record cannot establish that the installation was never bootstrapped. Keep the first-admin input
+absent on restored installations. Use it only when preparing a fresh PostgreSQL installation.
 
 ## Schedule local email recovery
 

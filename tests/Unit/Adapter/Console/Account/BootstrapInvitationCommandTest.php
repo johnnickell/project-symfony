@@ -58,7 +58,7 @@ final class BootstrapInvitationCommandTest extends TestCase
         array $options,
         int $exit,
         ?string $message,
-        int $verbosity = OutputInterface::VERBOSITY_NORMAL
+        int $verbosity = OutputInterface::VERBOSITY_QUIET
     ): void {
         $user = UserId::generate();
         $database = $this->createMock(Connection::class);
@@ -183,13 +183,23 @@ final class BootstrapInvitationCommandTest extends TestCase
             ($retry ? '--retry' : '--resend') => ($scenario === 'stale' ? $original : $current)->toString()
         ] : [];
 
-        self::assertSame($exit, $test->execute(['user-id' => $user->toString()] + $options));
-        self::assertStringContainsString($message, $test->getDisplay());
-        self::assertStringNotContainsString('secret@example.test', $test->getDisplay());
-        self::assertStringNotContainsString('private diagnostic', $test->getDisplay());
+        self::assertSame(
+            $exit,
+            $test->execute(['user-id' => $user->toString()] + $options, [
+                'verbosity' => OutputInterface::VERBOSITY_QUIET
+            ])
+        );
+        $displayedOutput = $test->getDisplay();
+        self::assertStringContainsString($message, $displayedOutput);
+        self::assertStringNotContainsString('secret@example.test', $displayedOutput);
+        self::assertStringNotContainsString('private diagnostic', $displayedOutput);
+        if ($scenario !== 'unverified') {
+            self::assertStringContainsString($user->toString(), $displayedOutput);
+            self::assertStringContainsString($original->toString(), $displayedOutput);
+        }
+
         if ($scenario === 'status') {
-            self::assertStringContainsString($original->toString(), $test->getDisplay());
-            self::assertStringContainsString($current->toString(), $test->getDisplay());
+            self::assertStringContainsString($current->toString(), $displayedOutput);
         }
     }
 
@@ -207,6 +217,6 @@ final class BootstrapInvitationCommandTest extends TestCase
         yield ['stale', Command::FAILURE, 'recovery refused'];
         yield ['retry', Command::SUCCESS, 'recovery recorded'];
         yield ['resend', Command::SUCCESS, 'recovery recorded'];
-        yield ['interrupted', Command::FAILURE, 'operation interrupted'];
+        yield ['interrupted', Command::FAILURE, 'Inspect this same attempt before retrying.'];
     }
 }

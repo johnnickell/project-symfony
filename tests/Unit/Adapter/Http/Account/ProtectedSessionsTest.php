@@ -59,6 +59,7 @@ use Fight\AccessControl\Domain\AccessControl\Role\RoleRepository;
 use Fight\AccessControl\Domain\AccessControl\User\User;
 use Fight\AccessControl\Domain\AccessControl\User\UserId;
 use Fight\AccessControl\Domain\AccessControl\User\UserRepository;
+use Fight\Common\Adapter\Http\Error\SafeHttpDiagnostics;
 use Fight\Common\Adapter\Http\Error\SafeHttpErrorPolicy;
 use Fight\Common\Application\Error\Exception\ResourceNotFound;
 use Fight\Common\Application\Messaging\Command\CommandBus;
@@ -475,6 +476,11 @@ final class ProtectedSessionsTest extends TestCase
      */
     private function responder(): AccountResponse
     {
-        return new AccountResponse(new AccountCookies(), $this->createStub(Clock::class), new SafeHttpErrorPolicy());
+        return new AccountResponse(
+            new AccountCookies(),
+            $this->createStub(Clock::class),
+            new SafeHttpErrorPolicy(),
+            $this->createStub(SafeHttpDiagnostics::class)
+        );
     }
 }

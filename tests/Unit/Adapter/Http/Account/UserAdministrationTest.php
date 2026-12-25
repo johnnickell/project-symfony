@@ -53,6 +53,7 @@ use Fight\AccessControl\Domain\AccessControl\User\PasswordHash;
 use Fight\AccessControl\Domain\AccessControl\User\User;
 use Fight\AccessControl\Domain\AccessControl\User\UserId;
 use Fight\AccessControl\Domain\AccessControl\User\UserRepository;
+use Fight\Common\Adapter\Http\Error\SafeHttpDiagnostics;
 use Fight\Common\Adapter\Http\Error\SafeHttpErrorPolicy;
 use Fight\Common\Application\Messaging\Command\CommandBus;
 use Fight\Common\Application\Repository\TransactionalUnitOfWork;
@@ -360,7 +361,12 @@ final class UserAdministrationTest extends TestCase
             new DbalAccountAuthAttempts($connection, $clock),
             str_repeat('b', 64)
         ), $clock);
-        $responder = new AccountResponse(new AccountCookies(), $clock, new SafeHttpErrorPolicy());
+        $responder = new AccountResponse(
+            new AccountCookies(),
+            $clock,
+            new SafeHttpErrorPolicy(),
+            $this->createStub(SafeHttpDiagnostics::class)
+        );
 
         $assign = new AssignUserRoleResponder($responder);
         $remove = new RemoveUserRoleResponder($responder);

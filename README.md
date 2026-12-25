@@ -20,7 +20,7 @@ standalone work on its original revision.
 
 ```sh
 if [ ! -e .env ]; then cp -n .env.example .env; fi
-./bin/prepare                      # After placing the retained UI archive; see below
+./bin/prepare                      # Install the locked dependencies and build the UI
 ./bin/phpunit --testsuite Unit     # Focused iteration, not the complete gate
 ./bin/build
 ```

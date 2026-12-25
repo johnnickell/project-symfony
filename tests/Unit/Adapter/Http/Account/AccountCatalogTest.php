@@ -47,6 +47,7 @@ use Fight\AccessControl\Domain\AccessControl\User\Query\ListUsers;
 use Fight\AccessControl\Domain\AccessControl\User\Query\UserView;
 use Fight\AccessControl\Domain\AccessControl\User\UserId;
 use Fight\AccessControl\Domain\AccessControl\User\UserState;
+use Fight\Common\Adapter\Http\Error\SafeHttpDiagnostics;
 use Fight\Common\Adapter\Http\Error\SafeHttpErrorPolicy;
 use Fight\Common\Application\Error\Exception\ResourceNotFound;
 use Fight\Common\Application\Messaging\Query\QueryBus;
@@ -482,7 +483,12 @@ final class AccountCatalogTest extends TestCase
      */
     private function failures(): AccountResponse
     {
-        return new AccountResponse(new AccountCookies(), $this->createStub(Clock::class), new SafeHttpErrorPolicy());
+        return new AccountResponse(
+            new AccountCookies(),
+            $this->createStub(Clock::class),
+            new SafeHttpErrorPolicy(),
+            $this->createStub(SafeHttpDiagnostics::class)
+        );
     }
 
     /**

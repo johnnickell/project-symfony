@@ -41,6 +41,7 @@ use Fight\AccessControl\Domain\AccessControl\User\Command\InvitePendingUser;
 use Fight\AccessControl\Domain\AccessControl\User\User;
 use Fight\AccessControl\Domain\AccessControl\User\UserId;
 use Fight\AccessControl\Domain\AccessControl\User\UserRepository;
+use Fight\Common\Adapter\Http\Error\SafeHttpDiagnostics;
 use Fight\Common\Adapter\Http\Error\SafeHttpErrorPolicy;
 use Fight\Common\Application\Error\Exception\AuthenticationRequired;
 use Fight\Common\Application\Messaging\Command\CommandBus;
@@ -134,6 +135,25 @@ final class AccountInvitationIssuerTest extends TestCase
         yield 'input cannot control role' => [['INVITE_USERS'], $valid + ['role_id' => 'anything'], 400];
         yield 'invalid email' => [['INVITE_USERS'], ['email' => 'not an email', 'mode' => 'ordinary'], 400];
         yield 'managed definition not installed' => [['INVITE_USERS'], $valid, 409];
+    }
+
+    /**
+     * Reports a caught unexpected failure once without exposing its details
+     */
+    public function testReportsCaughtIssuanceFailure(): void
+    {
+        $failure = new RuntimeException('private invitation details');
+        $safeHttpDiagnostics = $this->createMock(SafeHttpDiagnostics::class);
+        $safeHttpDiagnostics->expects($this->once())->method('report')->with($this->identicalTo($failure));
+        $responder = new IssueInvitationResponder(new SafeHttpErrorPolicy(true), $safeHttpDiagnostics);
+
+        $response = $responder->respond($failure);
+
+        self::assertSame(500, $response->getStatusCode());
+        self::assertSame(
+            ['status' => 'error', 'message' => 'Internal server error.'],
+            json_decode((string) $response->getContent(), true, flags: JSON_THROW_ON_ERROR)
+        );
     }
 
     /**
@@ -382,7 +402,7 @@ final class AccountInvitationIssuerTest extends TestCase
             new AccountAuthInput($transport, $attempts, $clock),
             $attempts,
             $issue,
-            new IssueInvitationResponder(new SafeHttpErrorPolicy(true))
+            new IssueInvitationResponder(new SafeHttpErrorPolicy(true), $this->createStub(SafeHttpDiagnostics::class))
         );
     }
 

@@ -21,7 +21,14 @@ Use Symfony-owned Doctrine ORM with XML mappings and an EntityManager-backed `Tr
 
 ## Scope and exclusions
 
-Keep package source untouched and the existing account HTTP contract intact. No first-user HTTP route, credentials in seeds, general managed-policy UI, or blanket transaction-time permission rechecks. Preserve the current slice's operation-specific safeguards.
+Keep package source untouched and preserve the existing account HTTP contract except for the Role
+permission grant and revoke requests in TASK-00043. AccessControl v0.13.0 requires the Role revision
+the caller confirmed. Both requests require `expected_revision` and return the exact settled revision.
+Symfony's Roles page uses React Foundation 0.4.0 for the new contract. Other clients must send the
+confirmed revision and handle a stale-revision conflict by reloading and asking the user to confirm again.
+
+No first-user HTTP route, credentials in seeds, general managed-policy UI, or blanket transaction-time
+permission rechecks. Preserve the current slice's operation-specific safeguards.
 
 ## Acceptance criteria
 

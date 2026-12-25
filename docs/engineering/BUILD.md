@@ -49,7 +49,7 @@ Prerequisites: Docker Compose supporting `up --wait`, Bash, Git and the verified
 The host steps need neither system PHP, Composer nor Python. `./bin/prepare --gate-only` starts only the
 checkout-owned `api`, waits for its FastCGI ping, and installs the Composer lock with dev tools and allowed plugins.
 Hosted CI must verify its exact installed tooling pair before using the same preparation and gate. `./bin/prepare` without the flag starts the [local HTTPS stack](LOCAL_ACCOUNT.md#prepare-the-account-services)
-and requires the retained UI archive. Neither path runs `composer update` or shares vendor files.
+and builds the UI from the npm lockfile. Neither path runs `composer update` or shares vendor files.
 
 Both run `./bin/doctor`: actual container CLI/FPM PHP 8.5.14, session upload progress Off in both, required extensions,
 active Xdebug coverage mode, installed autoload, package versions and provenance against the lock, and real
