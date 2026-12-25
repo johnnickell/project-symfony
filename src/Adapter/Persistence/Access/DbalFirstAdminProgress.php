@@ -116,8 +116,10 @@ final readonly class DbalFirstAdminProgress implements FirstAdminProgress
                 'assign_message' => $reservation->assign->toString()
             ];
             $row = $this->connection->fetchAssociative(
-                'SELECT email, completed FROM first_admin_bootstraps'
-                .' WHERE id = ? AND user_id = ? AND assign_message = ?',
+                <<<'SQL'
+                SELECT email, completed FROM first_admin_bootstraps
+                WHERE id = ? AND user_id = ? AND assign_message = ?
+                SQL,
                 array_values($key)
             );
             if ($row !== false && $row['completed'] === true) {
