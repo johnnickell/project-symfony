@@ -63,7 +63,7 @@ approved scope.
 <!-- planning:human -->
 | Order | Record | Parent | Status | Blockers / gates | PR |
 | --- | --- | --- | --- | --- | --- |
-| 11 | [TASK-00050 — Organize Symfony HTTP Actions and Responders by API version and URL](../tasks/00050-TASK.md) | — | ready-for-human | [TASK-00043 — Adopt atomic Super Admin bootstrap in Symfony](../tasks/00043-TASK.md) | — |
+| — | None | — | — | — | — |
 <!-- /planning:human -->
 
 ## Needs Info
@@ -109,6 +109,7 @@ approved scope.
 | 10 | [TASK-00010 — Adopt Symfony Flex and safe local web diagnostics](../tasks/00010-TASK.md) | [TICKET-00015 — Adopt standard Symfony setup and safe local web diagnostics](00015-TICKET.md) | done | — | https://github.com/johnnickell/project-symfony/pull/49 |
 | 10 | [TASK-00043 — Adopt atomic Super Admin bootstrap in Symfony](../tasks/00043-TASK.md) | [TICKET-00017 — Preserve account data and first-admin setup with Doctrine ORM](00017-TICKET.md) | done | [TASK-00048 — Qualify Common 2 and AccessControl together in Symfony](../tasks/00048-TASK.md), [TASK-00044 — Move fresh Symfony account installs to PostgreSQL](../tasks/00044-TASK.md) | https://github.com/johnnickell/project-symfony/pull/114 |
 | 11 | [TASK-00011 — Move the React workspace to client/](../tasks/00011-TASK.md) | [TICKET-00015 — Adopt standard Symfony setup and safe local web diagnostics](00015-TICKET.md) | done | — | https://github.com/johnnickell/project-symfony/pull/52 |
+| 11 | [TASK-00050 — Organize Symfony HTTP Actions and Responders by API version and URL](../tasks/00050-TASK.md) | — | done | [TASK-00043 — Adopt atomic Super Admin bootstrap in Symfony](../tasks/00043-TASK.md) | https://github.com/johnnickell/project-symfony/pull/118 |
 | 14 | [TASK-00014 — Move the database layout without replaying migrations](../tasks/00014-TASK.md) | [TICKET-00016 — Prepare the isolated local runtime and database layout](00016-TICKET.md) | done | — | https://github.com/johnnickell/project-symfony/pull/54 |
 | 15 | [TASK-00015 — Start two isolated HTTPS checkouts with private services](../tasks/00015-TASK.md) | [TICKET-00016 — Prepare the isolated local runtime and database layout](00016-TICKET.md) | done | — | https://github.com/johnnickell/project-symfony/pull/57 |
 | 16 | [TASK-00016 — Move account persistence to Doctrine ORM without weakening writes](../tasks/00016-TASK.md) | [TICKET-00017 — Preserve account data and first-admin setup with Doctrine ORM](00017-TICKET.md) | done | — | https://github.com/johnnickell/project-symfony/pull/58 |
