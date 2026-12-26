@@ -4,21 +4,18 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Adapter\Http\Account;
 
-use App\Adapter\Http\Account\AccountAdministrationCommit;
 use App\Adapter\Http\Account\AccountCatalogQueries;
 use App\Adapter\Http\Account\RoleMutationFailure;
-use App\Adapter\Http\Action\Api\Role\CreateCustomRoleAction;
-use App\Adapter\Http\Action\Api\Role\GrantCustomRolePermissionAction;
-use App\Adapter\Http\Action\Api\Role\RemoveCustomRoleAction;
-use App\Adapter\Http\Action\Api\Role\RenameCustomRoleAction;
-use App\Adapter\Http\Action\Api\Role\RevokeCustomRolePermissionAction;
+use App\Adapter\Http\Action\Api\V1\Roles\CreateCustomRoleAction;
+use App\Adapter\Http\Action\Api\V1\Roles\Permissions\GrantCustomRolePermissionAction;
+use App\Adapter\Http\Action\Api\V1\Roles\Permissions\RevokeCustomRolePermissionAction;
+use App\Adapter\Http\Action\Api\V1\Roles\RemoveCustomRoleAction;
+use App\Adapter\Http\Action\Api\V1\Roles\RenameCustomRoleAction;
 use App\Adapter\Http\Input\Account\AccountAuthInput;
-use App\Adapter\Http\Input\Account\CustomRoleInput;
-use App\Adapter\Http\Responder\Api\Role\CreateCustomRoleResponder;
-use App\Adapter\Http\Responder\Api\Role\GrantCustomRolePermissionResponder;
-use App\Adapter\Http\Responder\Api\Role\RemoveCustomRoleResponder;
-use App\Adapter\Http\Responder\Api\Role\RenameCustomRoleResponder;
-use App\Adapter\Http\Responder\Api\Role\RevokeCustomRolePermissionResponder;
+use App\Adapter\Http\Responder\Api\V1\Roles\CreateCustomRoleResponder;
+use App\Adapter\Http\Responder\Api\V1\Roles\Permissions\ChangeRolePermissionResponder;
+use App\Adapter\Http\Responder\Api\V1\Roles\RemoveCustomRoleResponder;
+use App\Adapter\Http\Responder\Api\V1\Roles\RenameCustomRoleResponder;
 use App\Adapter\Http\Response\AccountCatalogResponse;
 use App\Adapter\Http\Response\AccountResponse;
 use App\Adapter\Http\Security\Account\AccountAuthAttempts;
@@ -26,11 +23,6 @@ use App\Adapter\Http\Security\Account\AccountCookies;
 use App\Adapter\Http\Security\Account\CookieMutationAdmission;
 use App\Adapter\Http\Security\Account\ProtectedAccountAccess;
 use App\Adapter\Persistence\Access\DbalAccountAuthAttempts;
-use App\Adapter\Persistence\Access\GuardedAccountCommit;
-use App\Adapter\Persistence\Repository\Access\DoctrineRefreshSessionRepository;
-use App\Adapter\Persistence\Repository\Access\DoctrineUserRepository;
-use App\Adapter\Persistence\Repository\BaseRepository;
-use App\Tests\Unit\Adapter\Persistence\Access\MappedAccountRows;
 use Closure;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
@@ -61,7 +53,6 @@ use Fight\Common\Application\Error\Exception\RuleViolation;
 use Fight\Common\Application\Error\Exception\StateConflict;
 use Fight\Common\Application\Messaging\Command\CommandBus;
 use Fight\Common\Application\Messaging\Query\QueryBus;
-use Fight\Common\Application\Repository\TransactionalUnitOfWork;
 use Fight\Common\Domain\Messaging\Command\Command;
 use LogicException;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -86,20 +77,12 @@ use Throwable;
 #[CoversClass(CreateCustomRoleResponder::class)]
 #[CoversClass(RenameCustomRoleResponder::class)]
 #[CoversClass(RemoveCustomRoleResponder::class)]
-#[CoversClass(GrantCustomRolePermissionResponder::class)]
-#[CoversClass(RevokeCustomRolePermissionResponder::class)]
+#[CoversClass(ChangeRolePermissionResponder::class)]
 #[CoversClass(AccountCatalogResponse::class)]
 #[CoversClass(RoleMutationFailure::class)]
 #[CoversClass(AccountCatalogQueries::class)]
-#[CoversClass(CustomRoleInput::class)]
-#[CoversClass(AccountAdministrationCommit::class)]
-#[CoversClass(BaseRepository::class)]
-#[CoversClass(DoctrineUserRepository::class)]
-#[CoversClass(DoctrineRefreshSessionRepository::class)]
 final class CustomRoleMutationTest extends TestCase
 {
-    use MappedAccountRows;
-
     private const string ORIGIN = 'https://symfony-role-unit.example.test';
 
     private const string REVISION = '61cb9549-f18a-4a3e-8ea7-799c1ae52f72:1';
@@ -254,30 +237,13 @@ final class CustomRoleMutationTest extends TestCase
     }
 
     /**
-     * Read authority is not enough, and an initially admitted actor must still hold the exact mutation permission
+     * Requires the exact mutation permission before dispatch
      */
-    public function testPermissionIsIndependentAndRecheckedInsideTransaction(): void
+    public function testReadPermissionDoesNotAdmitMutation(): void
     {
-        $authorized = self::actor('DELETE_ROLES');
-        $limited = new AuthenticatedUserPrincipal(
-            $authorized->getUserId(),
-            $authorized->getRefreshSessionId(),
-            1,
-            [],
-            []
-        );
-        $bus = $this->createMock(CommandBus::class);
         $queries = $this->createMock(QueryBus::class);
         $queries->expects($this->never())->method('fetch');
-        $operationReached = static fn() => self::fail('Lost authority must stop before the package mutation.');
-        $reads = 0;
-        $action = $this->action(static function () use ($authorized, $limited, &$reads): AuthenticatedUserPrincipal {
-            return ++$reads === 1 ? $authorized : $limited;
-        }, $bus, $queries, $operationReached);
-        $body = ['expected_revision' => self::REVISION, 'confirm' => true];
-        $request = self::request('DELETE', $body);
-        self::assertSame(403, $action($request, 'remove', self::ROLE, null)->getStatusCode());
-        self::assertSame(2, $reads);
+        $request = self::request('DELETE', ['expected_revision' => self::REVISION, 'confirm' => true]);
         $readOnly = self::actor('READ_ROLES');
         $action = $this->action(
             static fn(): AuthenticatedUserPrincipal => $readOnly,
@@ -402,7 +368,7 @@ final class CustomRoleMutationTest extends TestCase
     }
 
     /**
-     * Builds the real entry and transaction fence around one observable package dispatch
+     * Builds the Actions around one observable package dispatch
      *
      * @phpstan-param Closure(): AuthenticatedUserPrincipal $principal
      * @phpstan-param CommandBus&MockObject $bus
@@ -418,21 +384,10 @@ final class CustomRoleMutationTest extends TestCase
     ): Closure {
         $access = new ProtectedAccountAccess($principal);
         $db = $this->createStub(Connection::class);
-        $db->method('isTransactionActive')->willReturn(true);
-        $db->method('fetchOne')->willReturn(1);
-        $work = $this->createStub(TransactionalUnitOfWork::class);
-        $work->method('commitTransactional')->willReturnCallback(static fn(callable $run): mixed => $run());
-        $commit = new GuardedAccountCommit($work);
         if ($operation === null) {
             $bus->expects($this->never())->method('execute');
         } else {
-            $bus->expects($this->once())->method('execute')->willReturnCallback(static function (Command $command) use (
-                $commit,
-                $operation
-            ): void {
-                /** @var RoleCommand $command */
-                $commit->commitTransactional(static fn() => $operation($command));
-            });
+            $bus->expects($this->once())->method('execute')->willReturnCallback($operation);
         }
 
         $clock = $this->createStub(Clock::class);
@@ -442,8 +397,6 @@ final class CustomRoleMutationTest extends TestCase
             $clock
         );
 
-        [$lockUser, $lockSession] = $this->mappedIdLocks($db);
-        $guarded = new AccountAdministrationCommit($db, $lockUser, $lockSession, $access, $commit, $bus);
         $catalog = new AccountCatalogResponse();
         $responses = new AccountResponse(
             new AccountCookies(),
@@ -460,29 +413,29 @@ final class CustomRoleMutationTest extends TestCase
         ): JsonResponse => match ($route) {
             'create' => new CreateCustomRoleAction(
                 $access,
-                $input, $guarded, new CreateCustomRoleResponder($catalog, $responses)
+                $input, $bus, new CreateCustomRoleResponder($catalog, $responses)
             )->handle($request),
             'rename' => new RenameCustomRoleAction(
                 $access,
-                $input, $guarded, $queries, new RenameCustomRoleResponder($catalog, $responses)
+                $input, $bus, $queries, new RenameCustomRoleResponder($catalog, $responses)
             )->handle($request, (string) $role),
             'remove' => new RemoveCustomRoleAction(
                 $access,
-                $input, $guarded, new RemoveCustomRoleResponder($responses)
+                $input, $bus, new RemoveCustomRoleResponder($responses)
             )->handle($request, (string) $role),
             'grant' => new GrantCustomRolePermissionAction(
                 $access,
                 $input,
-                $guarded,
+                $bus,
                 new AccountCatalogQueries($queries),
-                new GrantCustomRolePermissionResponder($responses)
+                new ChangeRolePermissionResponder($responses)
             )->handle($request, (string) $role, (string) $permission),
             'revoke' => new RevokeCustomRolePermissionAction(
                 $access,
                 $input,
-                $guarded,
+                $bus,
                 new AccountCatalogQueries($queries),
-                new RevokeCustomRolePermissionResponder($responses)
+                new ChangeRolePermissionResponder($responses)
             )->handle($request, (string) $role, (string) $permission),
             default => throw new LogicException('Unknown Role operation in test')
         };

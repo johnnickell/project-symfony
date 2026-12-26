@@ -12,8 +12,8 @@ At Symfony `65b3cb1398802f78ce16b173cbcf9e1ac849002c`, use the existing prepared
 - The first attempt let `Kernel('dev', false)` resolve the `AccountValidationAction` directly in CLI. The document listed the route, but the request failed in `ControllerResolver`: the Action was not available as a controller service in that composition. The attempt supplied a synthetic HTTPS origin after learning the CLI wrapper does not normally provide `APP_ORIGIN`. This is a local CLI observation, not a diagnosis of the running web entrypoint. Do not infer either that the running web route is broken or that it passed. A later application check must go through the actual configured web entrypoint.
 - The reduced experiment used an in-memory dispatch shim with the real `AccountValidationAction`, `AccountValidationResponder`, safe failure Responder and web wrapper. The declared GET operation ID matched. With `login`, the Action returned 200 `success` and the expected form keys; an unknown form returned the documented 404 `fail` envelope. Both were `application/json` with exact `Cache-Control: no-store`, and neither set cookies. These are selected assertions, not full schema validation. The route is presentation-only: no fabricated use case or package command was needed. No network request, protected data, write, new route or authentication behavior was tested.
 
-Current source locators: [`AccountValidationAction`](../../../src/Adapter/Http/Action/Api/Auth/AccountValidationAction.php),
-[`AccountValidationResponder`](../../../src/Adapter/Http/Responder/Api/Auth/AccountValidationResponder.php) and
+Current source locators: [`ReadValidationAction`](../../../src/Adapter/Http/Action/Api/V1/Validations/ReadValidationAction.php),
+[`ReadValidationResponder`](../../../src/Adapter/Http/Responder/Api/V1/Validations/ReadValidationResponder.php) and
 [`AccountWebKernel`](../../../src/Adapter/Http/Middleware/AccountWebKernel.php). The observations above apply to the experiment revision.
 
 ## Proposed decision

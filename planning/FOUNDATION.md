@@ -6,7 +6,7 @@ release, Packagist publication, template enablement or create-project distributi
 
 | Boundary | Current implementation | Remaining scope |
 | --- | --- | --- |
-| Composition | `src/Adapter/Kernel.php`, `config/services.php`, capability modules in `config/common/` | New bindings require the installed public contract and accepted use case |
+| Composition | `src/Adapter/Kernel.php`, `config/services.php`, ownership modules in `config/common/`, `config/access/` and `config/application/` | New bindings require the installed public contract and accepted use case |
 | HTTP | Twig workspace and host-owned navigation with the published shared React account UI; explicit web JSON boundary; Symfony-owned human account and administration API composed in every environment | [TASK-00009](tasks/00009-TASK.md) is a local slice, with no production rollout |
 | Console | Bare Kernel through `scripts/console.php` and `bin/console`; atomic local Super Admin bootstrap and exact invitation recovery, bounded local delivery command and opt-in Symfony Scheduler worker | No HTTP bootstrap or external mail |
 | Account persistence | PostgreSQL account connection and migrations for users, sessions, grants, catalog, restricted audit and permanent bootstrap evidence; checkout-only Mailpit | [Scoped local setup](../docs/engineering/LOCAL_ACCOUNT.md); no public audit route |

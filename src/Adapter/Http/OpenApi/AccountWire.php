@@ -27,7 +27,7 @@ final class AccountWire
     public const array CURRENT_PASSWORD = [
         'type'      => 'string',
         'minLength' => 1,
-        'maxLength' => AccountAuthInput::LIMITS['existing_password'],
+        'maxLength' => AccountAuthInput::LIMITS['password'],
         'writeOnly' => true
     ];
     public const array NEW_PASSWORD = [
@@ -39,13 +39,13 @@ final class AccountWire
     public const array ACTIVATION_CREDENTIAL = [
         'type'      => 'string',
         'minLength' => 1,
-        'maxLength' => AccountAuthInput::LIMITS['activation_credential'],
+        'maxLength' => AccountAuthInput::LIMITS['activation'],
         'writeOnly' => true
     ];
     public const array RESET_CREDENTIAL = [
         'type'      => 'string',
         'minLength' => 1,
-        'maxLength' => AccountAuthInput::LIMITS['reset_credential'],
+        'maxLength' => AccountAuthInput::LIMITS['reset'],
         'writeOnly' => true
     ];
     public const array CONFIRMED = ['type' => 'boolean', 'enum' => [true]];

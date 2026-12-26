@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Adapter\Http\Security\Account;
 
+use App\Adapter\Http\Action\Api\V1\Auth\Password\ChangePasswordAction;
 use App\Adapter\Http\Input\Account\AccountAuthInput;
 use App\Adapter\Http\Response\AccountResponse;
 use Closure;
@@ -126,7 +127,7 @@ final class AccountBearerAuthenticator extends AbstractAuthenticator
     private function admitPasswordChange(#[SensitiveParameter] Request $request): void
     {
         try {
-            $this->input->changePassword($request);
+            $this->input->changePassword($request, ChangePasswordAction::class.'::handle');
         } catch (InvalidInput | PermissionDenied | RateLimitExceeded $failure) {
             throw new AuthenticationException(previous: $failure);
         } catch (ServiceUnavailable $failure) {

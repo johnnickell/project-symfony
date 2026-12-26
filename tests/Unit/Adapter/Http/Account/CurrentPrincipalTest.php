@@ -4,10 +4,16 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Adapter\Http\Account;
 
-use App\Adapter\Http\Action\Api\Auth\AccountValidationAction;
-use App\Adapter\Http\Action\Api\User\CurrentPrincipalAction;
-use App\Adapter\Http\Responder\Api\Auth\AccountValidationResponder;
-use App\Adapter\Http\Responder\Api\User\CurrentPrincipalResponder;
+use App\Adapter\Http\Action\Api\V1\Auth\ActivateInvitationAction;
+use App\Adapter\Http\Action\Api\V1\Auth\LoginAction;
+use App\Adapter\Http\Action\Api\V1\Auth\Password\ChangePasswordAction;
+use App\Adapter\Http\Action\Api\V1\Auth\PasswordReset\CompletePasswordResetAction;
+use App\Adapter\Http\Action\Api\V1\Auth\PasswordReset\RequestPasswordResetAction;
+use App\Adapter\Http\Action\Api\V1\Me\GetCurrentUserAction;
+use App\Adapter\Http\Action\Api\V1\Validations\ReadValidationAction;
+use App\Adapter\Http\Input\Account\PublicFormSchemas;
+use App\Adapter\Http\Responder\Api\V1\Me\GetCurrentUserResponder;
+use App\Adapter\Http\Responder\Api\V1\Validations\ReadValidationResponder;
 use App\Adapter\Http\Response\AccountResponse;
 use App\Adapter\Http\Security\Account\AccountAccessJwt;
 use App\Adapter\Http\Security\Account\AccountCookies;
@@ -33,10 +39,12 @@ use Fight\Common\Adapter\Auth\Security\JwtDecoder;
 use Fight\Common\Adapter\Auth\Security\JwtEncoder;
 use Fight\Common\Adapter\Http\Error\SafeHttpDiagnostics;
 use Fight\Common\Adapter\Http\Error\SafeHttpErrorPolicy;
+use Fight\Common\Application\Attribute\Validation;
 use Fight\Common\Application\Error\Exception\AuthenticationRequired;
 use Fight\Common\Application\Error\Exception\ResourceNotFound;
 use Fight\Common\Application\Messaging\Query\QueryBus;
 use Fight\Common\Domain\Value\Internet\EmailAddress;
+use LogicException;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -49,10 +57,11 @@ use Symfony\Component\HttpFoundation\RequestStack;
 #[CoversClass(BearerAuthenticationContext::class)]
 #[CoversClass(AccountAccessJwt::class)]
 #[CoversClass(CookieMutationAdmission::class)]
-#[CoversClass(CurrentPrincipalAction::class)]
-#[CoversClass(CurrentPrincipalResponder::class)]
-#[CoversClass(AccountValidationAction::class)]
-#[CoversClass(AccountValidationResponder::class)]
+#[CoversClass(GetCurrentUserAction::class)]
+#[CoversClass(GetCurrentUserResponder::class)]
+#[CoversClass(ReadValidationAction::class)]
+#[CoversClass(ReadValidationResponder::class)]
+#[CoversClass(PublicFormSchemas::class)]
 #[CoversClass(AccountResponse::class)]
 final class CurrentPrincipalTest extends TestCase
 {
@@ -78,13 +87,13 @@ final class CurrentPrincipalTest extends TestCase
         $queries->expects($this->exactly(2))->method('fetch')->with(self::callback(
             static fn ($query): bool => $query instanceof GetUserById && $query->getUserId()->equals($user->getId())
         ))->willReturn(UserView::fromUser($user));
-        $action = new CurrentPrincipalAction(
+        $action = new GetCurrentUserAction(
             new CookieMutationAdmission(self::ORIGIN, str_repeat('k', 32)),
             static function () use (&$responses): AuthenticatedUserPrincipal {
                 return array_shift($responses) ?? throw new PrincipalResolutionException('Terminal session.');
             },
             $queries,
-            new CurrentPrincipalResponder(),
+            new GetCurrentUserResponder(),
             $this->failures()
         );
         $request = Request::create(self::ORIGIN.'/api/v1/me');
@@ -196,11 +205,11 @@ final class CurrentPrincipalTest extends TestCase
         }
 
         $request = Request::create(self::ORIGIN.'/api/v1/me');
-        $action = new CurrentPrincipalAction(
+        $action = new GetCurrentUserAction(
             new CookieMutationAdmission(self::ORIGIN, str_repeat('k', 32)),
             static fn (): AuthenticatedUserPrincipal => $principal,
             $queries,
-            new CurrentPrincipalResponder(),
+            new GetCurrentUserResponder(),
             $this->failures()
         );
         self::assertSame(401, $action->handle($request)->getStatusCode());
@@ -222,9 +231,9 @@ final class CurrentPrincipalTest extends TestCase
      */
     public function testOnlyPublishesSafeVersionedLoginRules(): void
     {
-        $action = new AccountValidationAction(
+        $action = new ReadValidationAction(
             new CookieMutationAdmission(self::ORIGIN, str_repeat('k', 32)),
-            new AccountValidationResponder(),
+            new ReadValidationResponder($this->publicForms()),
             $this->failures()
         );
         $url = self::ORIGIN.'/api/v1/validations/login';
@@ -249,9 +258,9 @@ final class CurrentPrincipalTest extends TestCase
     #[DataProvider('publicCredentialForms')]
     public function testPublishesCredentialFormShape(string $form, array $fields): void
     {
-        $action = new AccountValidationAction(
+        $action = new ReadValidationAction(
             new CookieMutationAdmission(self::ORIGIN, str_repeat('k', 32)),
-            new AccountValidationResponder(),
+            new ReadValidationResponder($this->publicForms()),
             $this->failures()
         );
         $request = Request::create(self::ORIGIN.'/api/v1/validations/'.$form);
@@ -321,5 +330,46 @@ final class CurrentPrincipalTest extends TestCase
             new SafeHttpErrorPolicy(true),
             $this->createStub(SafeHttpDiagnostics::class)
         );
+    }
+
+    /**
+     * Rejects publication of two declarations under one form name
+     */
+    public function testRejectsDuplicateFormName(): void
+    {
+        $this->expectException(LogicException::class);
+        PublicFormSchemas::fromActions([LoginAction::class, LoginAction::class]);
+    }
+
+    /**
+     * Keeps an unsupported server rule private even when its field is public
+     */
+    public function testKeepsServerOnlyFieldRulesPrivate(): void
+    {
+        $validation = new Validation(formName: 'login', rules: [
+            ['field' => 'email', 'label' => 'Email', 'rules' => 'required|email']
+        ]);
+        self::assertSame([], PublicFormSchemas::rejectedFields($validation, [
+            'email' => ['Email must be a valid email address']
+        ]));
+    }
+
+    /**
+     * Projects the same named declarations the container discovers
+     *
+     * @return array<string, array<string, array{client_field: string, rules: list<array{
+     *     type: string, args: list<string>, message: string, depends_on: list<string>
+     * }>}>>
+     */
+    private function publicForms(): array
+    {
+        return PublicFormSchemas::fromActions([
+            ActivateInvitationAction::class,
+            ChangePasswordAction::class,
+            CompletePasswordResetAction::class,
+            LoginAction::class,
+            ReadValidationAction::class,
+            RequestPasswordResetAction::class
+        ]);
     }
 }

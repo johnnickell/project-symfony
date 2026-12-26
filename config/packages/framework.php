@@ -6,12 +6,12 @@ use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigura
 
 return static function (ContainerConfigurator $container): void {
     $container->extension('framework', [
-        'secret' => '%env(default::APP_SECRET)%',
-        'scheduler' => false,
-        'router' => [
+        'secret'    => '%env(default::APP_SECRET)%',
+        'scheduler' => true,
+        'router'    => [
             'resource' => '%kernel.project_dir%/config/routes.php',
-            'type' => 'php',
-            'utf8' => true,
-        ],
+            'type'     => 'php',
+            'utf8'     => true
+        ]
     ]);
 };

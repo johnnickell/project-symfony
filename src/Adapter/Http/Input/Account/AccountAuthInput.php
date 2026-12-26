@@ -30,10 +30,10 @@ use WeakMap;
 final readonly class AccountAuthInput
 {
     public const array LIMITS = [
-        'email'                 => 254,
-        'existing_password'     => 128,
-        'activation_credential' => 512,
-        'reset_credential'      => 4096
+        'email'      => 254,
+        'password'   => 128,
+        'activation' => 512,
+        'reset'      => 4096
     ];
 
     private const int CREDENTIAL_BODY_LIMIT = 32768;
@@ -58,23 +58,25 @@ final readonly class AccountAuthInput
      *
      * @return array{email: string, password: string, remember: bool}
      */
-    public function login(#[SensitiveParameter] Request $request): array
+    public function login(#[SensitiveParameter] Request $request, string $operation): array
     {
-        $input = $this->object($request);
-        if (
-            count(get_object_vars($input)) !== 3 || !is_string($input->email ?? null)
-            || strlen($input->email) > self::LIMITS['email']
-            || !is_string($input->password ?? null) || $input->password === ''
-            || mb_strlen($input->password, 'UTF-8') > self::LIMITS['existing_password']
-            || !is_bool($input->remember ?? null)
-        ) {
-            throw new InvalidInput();
+        $body = $this->object($request);
+        try {
+            /** @var array{email: string, password: string, remember: bool} $input */
+            $input = $this->validateJsonBody($body, $operation);
+            $this->email($input['email']);
+        } catch (FormValidationFailed $formValidationFailed) {
+            // A field error must not mask invalid server-only email syntax or spelling.
+            if (!isset($formValidationFailed->fields['body.email']) && is_string($body->email ?? null)) {
+                $this->email($body->email);
+            }
+
+            throw $formValidationFailed;
         }
 
-        $email = $this->email($input->email);
         $this->attempts->checkEndpoint(AccountAuthOperation::LOGIN, (string) $request->server->get('REMOTE_ADDR'));
 
-        return ['email' => $email->canonical(), 'password' => $input->password, 'remember' => $input->remember];
+        return $input;
     }
 
     /**
@@ -92,15 +94,11 @@ final readonly class AccountAuthInput
     /**
      * Validates a reset request by canonical email without asking whether it exists
      */
-    public function resetRequest(#[SensitiveParameter] Request $request): EmailAddress
+    public function resetRequest(#[SensitiveParameter] Request $request, string $operation): EmailAddress
     {
-        $input = $this->object($request);
-        $raw = $input->email ?? null;
-        if (count(get_object_vars($input)) !== 1 || !is_string($raw) || strlen($raw) > self::LIMITS['email']) {
-            throw new InvalidInput();
-        }
-
-        $email = $this->email($raw);
+        /** @var array{email: string} $input */
+        $input = $this->validateJsonBody($this->object($request), $operation);
+        $email = $this->email($input['email']);
         $this->attempts->checkEndpoint(
             AccountAuthOperation::RESET_REQUEST,
             (string) $request->server->get('REMOTE_ADDR'),
@@ -115,33 +113,22 @@ final readonly class AccountAuthInput
      *
      * @return array{user: UserId, credential: string, password: string}
      */
-    public function redeem(#[SensitiveParameter] Request $request, bool $activation): array
+    public function redeem(#[SensitiveParameter] Request $request, string $operation, bool $activation): array
     {
-        $input = $this->object($request, self::CREDENTIAL_BODY_LIMIT);
-        $credential = $input->credential ?? null;
-        $user = $input->user_id ?? null;
-        if (
-            count(get_object_vars($input)) !== 4 || !is_string($credential) || $credential === ''
-            || ($activation && mb_strlen($credential, 'UTF-8') > self::LIMITS['activation_credential'])
-            || (!$activation && strlen($credential) > self::LIMITS['reset_credential'])
-            || !is_string($user) || strlen($user) !== 36
-        ) {
+        $body = $this->object($request, self::CREDENTIAL_BODY_LIMIT);
+        if (!$activation && is_string($body->credential ?? null) && strlen($body->credential) > self::LIMITS['reset']) {
             throw new InvalidInput();
         }
 
-        $password = $this->confirmedPassword($input);
-        try {
-            $id = UserId::fromString($user);
-        } catch (DomainException) {
-            throw new InvalidInput();
-        }
-
+        /** @var array{user_id: string, credential: string, password: string} $input */
+        $input = $this->validateJsonBody($body, $operation);
+        $id = UserId::fromString($input['user_id']);
         $this->attempts->checkEndpoint(
             $activation ? AccountAuthOperation::ACTIVATE : AccountAuthOperation::RESET_COMPLETE,
             (string) $request->server->get('REMOTE_ADDR')
         );
 
-        return ['user' => $id, 'credential' => $credential, 'password' => $password];
+        return ['user' => $id, 'credential' => $input['credential'], 'password' => $input['password']];
     }
 
     /**
@@ -149,7 +136,7 @@ final readonly class AccountAuthInput
      *
      * @return array{current: string, password: string}
      */
-    public function changePassword(#[SensitiveParameter] Request $request): array
+    public function changePassword(#[SensitiveParameter] Request $request, string $operation): array
     {
         if (isset($this->passwordChanges[$request])) {
             return $this->passwordChanges[$request];
@@ -160,16 +147,9 @@ final readonly class AccountAuthInput
             AccountAuthOperation::CHANGE_PASSWORD,
             (string) $request->server->get('REMOTE_ADDR')
         );
-        $input = $this->decode($request, self::CREDENTIAL_BODY_LIMIT);
-        $current = $input->current_password ?? null;
-        if (
-            count(get_object_vars($input)) !== 3 || !is_string($current) || $current === ''
-            || mb_strlen($current, 'UTF-8') > self::LIMITS['existing_password']
-        ) {
-            throw new InvalidInput();
-        }
-
-        $passwords = ['current' => $current, 'password' => $this->confirmedPassword($input)];
+        /** @var array{current_password: string, password: string} $input */
+        $input = $this->validateJsonBody($this->decode($request, self::CREDENTIAL_BODY_LIMIT), $operation);
+        $passwords = ['current' => $input['current_password'], 'password' => $input['password']];
         $this->passwordChanges[$request] = $passwords;
 
         return $passwords;
@@ -204,43 +184,31 @@ final readonly class AccountAuthInput
     {
         $input = get_object_vars($body);
         $entry = ReflectionMethod::createFromMethodName($operation);
-        $rules = $entry->getAttributes(Validation::class)[0] ?? null;
-        if ($rules === null || $entry->getAttributes(JsonBody::class) === []) {
-            throw new LogicException('Declare raw JSON validation on '.$operation.'.');
+        $attribute = $entry->getAttributes(Validation::class)[0] ?? null;
+        if ($attribute === null) {
+            throw new LogicException('Declare JSON validation on '.$operation.'.');
         }
 
-        // Numeric JSON property names become integer array keys; neither input contract accepts them.
-        foreach (array_keys($input) as $field) {
-            if (!is_string($field)) {
-                throw new InvalidInput();
-            }
+        $validation = $attribute->newInstance();
+        $rules = $validation->rules();
+        if (array_diff_key($input, array_flip(array_column($rules, 'field'))) !== []) {
+            throw new InvalidInput();
         }
 
         try {
-            $this->validation->validate($input, $rules->newInstance()->rules());
-        } catch (ValidationException) {
+            $this->validation->validate($input, $rules);
+        } catch (ValidationException $validationException) {
+            if ($validation->formName() !== null) {
+                $fields = PublicFormSchemas::rejectedFields($validation, $validationException->getErrors());
+                if ($fields !== []) {
+                    throw new FormValidationFailed($fields);
+                }
+            }
+
             throw new InvalidInput();
         }
 
         return $input;
-    }
-
-    /**
-     * Validates shape and exact confirmation before passing on the original password
-     */
-    private function confirmedPassword(#[SensitiveParameter] stdClass $input): string
-    {
-        $password = $input->password ?? null;
-        if (!is_string($password) || ($input->password_confirmation ?? null) !== $password) {
-            throw new InvalidInput();
-        }
-
-        $length = mb_strlen($password, 'UTF-8');
-        if ($length < NewPasswordPolicy::RULES['min'] || $length > NewPasswordPolicy::RULES['max']) {
-            throw new InvalidInput();
-        }
-
-        return $password;
     }
 
     /**
@@ -254,7 +222,7 @@ final readonly class AccountAuthInput
             throw new InvalidInput();
         }
 
-        if ($email->canonical() !== $raw) {
+        if (strlen($raw) > self::LIMITS['email'] || $email->canonical() !== $raw) {
             throw new InvalidInput();
         }
 

@@ -89,10 +89,6 @@ final class AccountFirewallTest extends TestCase
 
         $context = new FirewallAccountContext($storage);
         self::assertSame($principal, $context->principal());
-        $claims = $context->getAuthenticationContext();
-        self::assertSame($principal->getUserId(), $claims->getUserId());
-        self::assertSame($principal->getRefreshSessionId(), $claims->getRefreshSessionId());
-        self::assertSame(2, $claims->getAuthenticationVersion());
 
         $storage->setToken(null);
         $this->expectException(AuthenticationRequired::class);

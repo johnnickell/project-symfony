@@ -15,12 +15,27 @@ use SensitiveParameter;
 final readonly class NewPasswordPolicy
 {
     public const array RULES = [
-        'min'      => 8,
-        'max'      => 128,
-        'guidance' => self::COMPOSITION.' Known-common passwords cannot be used.'
+        'min'      => self::RANGE['min'],
+        'max'      => self::RANGE['max'],
+        'guidance' => <<<'GUIDANCE'
+        Use 8–128 characters: uppercase, lowercase, number and symbol. Known-common passwords cannot be used.
+        GUIDANCE,
+        'fields'   => [
+            [
+                'field' => 'password',
+                'label' => 'password',
+                'rules' => 'required|type[string]|min_length['.self::RANGE['min'].']|max_length['.self::RANGE['max'].']'
+            ],
+            [
+                'field' => 'password_confirmation',
+                'label' => 'passwordConfirmation',
+                'rules' => 'required|type[string]|min_length['.self::RANGE['min'].']|max_length['.self::RANGE['max'].']'
+            ],
+            ['field' => 'password_confirmation', 'label' => 'passwordConfirmation', 'rules' => 'same[password]']
+        ]
     ];
 
-    private const string COMPOSITION = 'Use 8–128 characters: uppercase, lowercase, number and symbol.';
+    private const array RANGE = ['min' => 8, 'max' => 128];
 
     /**
      * Constructs NewPasswordPolicy
