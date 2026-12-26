@@ -68,28 +68,17 @@ git status --porcelain=v1
   parsed inputs is not registered in the account composition. Raw query parsing, credential input and exact closed-field
   checks retain their own rules where the attribute path does not enforce them.
 
-### First administrator: a confirmed local console exception
+### First administrator: confirmed local Console
 
-- **Aligned — explicit admission and injection.** [`scripts/console.php`](../../scripts/console.php) uses the bare
-  Kernel; [`Kernel.php`](../../src/Adapter/Kernel.php) imports `config/account.php` in every environment.
-  [`BootstrapFirstAdminCommand`](../../src/Adapter/Console/Account/BootstrapFirstAdminCommand.php) registers
-  `app:account:bootstrap`, injects `FirstAdmin` and the configured address path, requires `--confirm` and validates
-  the bounded file as an `EmailAddress`. The caller boundary is the trusted local operator, not an authenticated
-  HTTP user; confirmation is not authentication. No HTTP route or OpenAPI operation is expected.
-- **Scoped exception — more than one dispatch.** [`FirstAdmin::invite()`](../../src/Application/Account/FirstAdmin.php)
-  coordinates distinct committed steps, not one ordinary create. [`DbalFirstAdminProgress::reserve()`](../../src/Adapter/Persistence/Access/DbalFirstAdminProgress.php)
-  fences and persists the typed `UserId` and message IDs before dispatch (or reloads the reservation). `FirstAdmin`
-  passes that same `UserId` into `InvitePendingUser` and verifies persisted invitation and audit evidence before
-  conditionally dispatching `AssignRoleToUser`. Both commands use the injected configured `CommandBus`; neither
-  calls a handler directly. Completion checks the assignment and its audit evidence. Reruns reconcile the same
-  reservation rather than repeat completed steps. Package delivery is separate. Inspect
-  [`FirstAdminTest`](../../tests/Unit/Adapter/Account/FirstAdminTest.php) and
-  [`DbalFirstAdminProgressTest`](../../tests/Unit/Adapter/Persistence/Access/DbalFirstAdminProgressTest.php)
-  for admission, correlation and resume behavior. Keep typed ID allocation under the reservation fence.
-- **Aligned in this slice — inward dependencies.** `FirstAdmin` coordinates through injected ports and public
-  package types. The persistence adapter depends on its inward `FirstAdminProgress` contract, not the reverse.
-  The package owns User, typed identity, repository and messages; this slice does not add a shadow `src/Domain`
-  aggregate. Review package dependency direction in the local Deptrac rules, not by copying package internals.
+- **Aligned — explicit admission and injection.** [The Console](../../scripts/console.php) uses the bare
+  [Kernel](../../src/Adapter/Kernel.php). [BootstrapSuperAdminCommand](../../src/Adapter/Console/Account/BootstrapSuperAdminCommand.php)
+  registers `access:bootstrap:admin`, checks the local runtime and explicit confirmation, and validates
+  the configured address. It shows the User ID before it dispatches the shared command synchronously.
+- **Aligned — one owning transaction.** [DbalBootstrapEvidenceRepository](../../src/Adapter/Persistence/Repository/Access/DbalBootstrapEvidenceRepository.php)
+  uses the account catalog fence and retains the permanent record on Doctrine's transaction. The package owns
+  the eligibility decision and atomic account operation. A separate local
+  [invitation command](../../src/Adapter/Console/Account/BootstrapInvitationCommand.php) inspects the same
+  User ID and requires the current delivery ID for recovery. Existing delivery handles committed work.
 
 ### Preserve sign-in and the web/console split
 
@@ -124,16 +113,9 @@ boundary, while Console stays bare. The existing Functional suite retains the no
   before expanding the existing gate; do not reformat generated/vendor files or change Symfony route, configuration
   or migration semantics. Core tooling logic already uses PHP; shell entry wrappers retain Docker/host invocation
   semantics. Review any remaining non-PHP scripts for practicality when changing them, not by blanket conversion.
-- **Gap — Application layout and value shape.** `src/Application/Account/FirstAdmin.php` groups by context but has
-  no responsibility/aggregate namespace. [`FirstAdminReservation`](../../src/Application/Account/FirstAdminReservation.php)
-  is readonly but exposes public properties rather than getters. If migrated, inventory consumers first, including
-  `config/account.php`, `DbalFirstAdminProgress` and the bootstrap tests; retain compatibility for any downstream
-  use and preserve reservation and audit identity. The sampled Action and orchestration use explicit private readonly
-  collaborators and Fight types; the Symfony configurator helpers in `config/account.php` use `use function`.
-  A repo-wide SOLID, naming and helper-usage audit is **unverified**. Deptrac's current Fight Adapter collector
-  covers Common, not AccessControl Adapter; it is not proof of that additional dependency allowance.
-- **Gap — test paths and enforcement granularity.** `tests/Unit/Adapter/Account/FirstAdminTest.php` combines the
-  Console and Application cases instead of mirroring both source paths, and `ProtectedSessionsTest.php` groups
+- **Unverified — project-wide design review.** Deptrac's current Fight Adapter collector covers Common.
+  Inspect other dependency boundaries, naming and helper use separately where they are touched.
+- **Gap — test paths and enforcement granularity.** `ProtectedSessionsTest.php` groups
   several HTTP classes. Align paths when touching these boundaries without splitting cohesive scenarios or dropping
   assertions. Compare expanded Unit/Integration/Functional counts against the [suite balance guide](STANDARDS.md#test-quality-and-suite-balance),
   not a quota. The gate checks project statements, not a separately enforced per-class executable-line metric;

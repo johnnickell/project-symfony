@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "6744b2f4890ac682c14137a7f2801876",
+    "content-hash": "e6f716fd4ecc84c661914a3b6778232b",
     "packages": [
         {
             "name": "doctrine/collections",
@@ -1590,20 +1590,20 @@
         },
         {
             "name": "johnnickell/fight-access-control",
-            "version": "v0.11.0",
+            "version": "v0.13.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/johnnickell/fight-access-control.git",
-                "reference": "6258682512e2c8d76a3fa655dd633167bd8f55b6"
+                "reference": "af3d08573fd7f1e3c6347c667d1df8c0023b729f"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/johnnickell/fight-access-control/zipball/6258682512e2c8d76a3fa655dd633167bd8f55b6",
-                "reference": "6258682512e2c8d76a3fa655dd633167bd8f55b6",
+                "url": "https://api.github.com/repos/johnnickell/fight-access-control/zipball/af3d08573fd7f1e3c6347c667d1df8c0023b729f",
+                "reference": "af3d08573fd7f1e3c6347c667d1df8c0023b729f",
                 "shasum": ""
             },
             "require": {
-                "johnnickell/fight-common": "^1.5.1",
+                "johnnickell/fight-common": "^2.0.0",
                 "php": ">=8.5",
                 "psr/http-message": "^2.0",
                 "psr/http-server-middleware": "^1.0"
@@ -1664,23 +1664,23 @@
             "description": "Framework-neutral identity, credential, session, authorization, and account-lifecycle contracts",
             "support": {
                 "issues": "https://github.com/johnnickell/fight-access-control/issues",
-                "source": "https://github.com/johnnickell/fight-access-control/tree/v0.11.0"
+                "source": "https://github.com/johnnickell/fight-access-control/tree/v0.13.0"
             },
-            "time": "2026-11-20T04:52:57+00:00",
-            "published-time": "2026-11-20T05:25:10+00:00"
+            "time": "2026-12-21T00:41:13+00:00",
+            "published-time": "2026-12-21T00:55:36+00:00"
         },
         {
             "name": "johnnickell/fight-common",
-            "version": "v1.5.1",
+            "version": "v2.0.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/johnnickell/fight-common.git",
-                "reference": "c73690164a9f112dbf14d774c56a7c01519b88aa"
+                "reference": "56cf8f590f68b73b440ca77e64dd4bc977a93e2f"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/johnnickell/fight-common/zipball/c73690164a9f112dbf14d774c56a7c01519b88aa",
-                "reference": "c73690164a9f112dbf14d774c56a7c01519b88aa",
+                "url": "https://api.github.com/repos/johnnickell/fight-common/zipball/56cf8f590f68b73b440ca77e64dd4bc977a93e2f",
+                "reference": "56cf8f590f68b73b440ca77e64dd4bc977a93e2f",
                 "shasum": ""
             },
             "require": {
@@ -1784,24 +1784,7 @@
             "type": "library",
             "autoload": {
                 "files": [
-                    "src/Domain/functions.php",
-                    "src/Application/Mcp/Capability/McpCapability.php",
-                    "src/Application/Mcp/Capability/McpMetadataAwareCapability.php",
-                    "src/Application/Mcp/Capability/McpCapabilityRegistry.php",
-                    "src/Application/Mcp/Protocol/McpRequest.php",
-                    "src/Application/Mcp/Protocol/McpRequestMetadata.php",
-                    "src/Application/Mcp/Protocol/McpRequestDecoder.php",
-                    "src/Application/Mcp/Protocol/McpRequestLimits.php",
-                    "src/Application/Mcp/Protocol/McpResult.php",
-                    "src/Application/Mcp/Protocol/McpJsonResponse.php",
-                    "src/Application/Mcp/Protocol/McpProtocolError.php",
-                    "src/Application/Mcp/Protocol/McpServerInfo.php",
-                    "src/Application/Mcp/Protocol/Exception/McpProtocolException.php",
-                    "src/Application/Mcp/Http/McpOriginPolicy.php",
-                    "src/Application/Mcp/Http/McpInvocationGuard.php",
-                    "src/Application/Mcp/Http/McpMirrorDeclaration.php",
-                    "src/Application/Mcp/Http/McpRequestMirrors.php",
-                    "src/Application/Mcp/Tool/McpProgressReporter.php"
+                    "src/Domain/functions.php"
                 ],
                 "psr-4": {
                     "Fight\\Common\\": "src",
@@ -1815,10 +1798,10 @@
             "description": "A shared PHP library for Hexagonal Architecture, CQRS, and reusable domain primitives",
             "support": {
                 "issues": "https://github.com/johnnickell/fight-common/issues",
-                "source": "https://github.com/johnnickell/fight-common/tree/v1.5.1"
+                "source": "https://github.com/johnnickell/fight-common/tree/v2.0.0"
             },
-            "time": "2026-11-12T17:51:26+00:00",
-            "published-time": "2026-11-13T02:50:01+00:00"
+            "time": "2026-12-12T22:19:32+00:00",
+            "published-time": "2026-12-12T22:38:05+00:00"
         },
         {
             "name": "lcobucci/jwt",
@@ -8566,7 +8549,8 @@
                     "type": "github"
                 }
             ],
-            "time": "2026-09-03T20:38:19+00:00"
+            "time": "2026-09-03T20:38:19+00:00",
+            "published-time": "2026-09-03T20:38:35+00:00"
         },
         {
             "name": "phpunit/php-code-coverage",

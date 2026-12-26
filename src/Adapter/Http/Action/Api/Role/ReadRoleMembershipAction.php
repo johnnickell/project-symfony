@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Adapter\Http\Action\Api\Role;
 
-use App\Adapter\Http\Account\AccountCatalogReferences;
+use App\Adapter\Http\Account\AccountCatalogQueries;
 use App\Adapter\Http\OpenApi\AccountWire;
 use App\Adapter\Http\Responder\Api\Role\ReadRoleMembershipResponder;
 use App\Adapter\Http\Security\Account\CookieMutationAdmission;
@@ -37,7 +37,7 @@ final readonly class ReadRoleMembershipAction
         private CookieMutationAdmission $transport,
         private ProtectedAccountAccess $access,
         private QueryBus $queries,
-        private AccountCatalogReferences $references,
+        private AccountCatalogQueries $accountCatalogQueries,
         private ReadRoleMembershipResponder $responder
     ) {
     }
@@ -66,7 +66,7 @@ final readonly class ReadRoleMembershipAction
             /** @var RoleView $role */
             $role = $this->queries->fetch(new GetRoleById($id));
 
-            return $this->responder->respond($role, $this->references->assignedPermissions($role));
+            return $this->responder->respond($role, $this->accountCatalogQueries->assignedPermissions($role));
         } catch (Throwable $throwable) {
             return $this->responder->respond($throwable);
         }

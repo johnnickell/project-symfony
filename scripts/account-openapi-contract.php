@@ -73,6 +73,13 @@ $schemas = [
         'user_id' => $nullable($uuid), 'assignment' => $enum('unknown', 'unconfirmed', 'confirmed'),
         'audit' => $enum('unconfirmed', 'confirmed'), 'delivery' => $nullable($delivery)
     ]),
+    'PasswordChangeValidationFail' => $object([
+        'status' => $enum('fail'),
+        'data' => $object(['fields' => $object([
+            'body.current_password' => $list($string),
+            'body.password' => $list($string)
+        ], []) + ['minProperties' => 1]])
+    ]),
     'Fail' => $object(['status' => $enum('fail'), 'data' => ['type' => 'object']]),
     'Error' => $object(['status' => $enum('error'), 'message' => $string, 'data' => ['type' => ['object', 'null']]], [
         'status', 'message'

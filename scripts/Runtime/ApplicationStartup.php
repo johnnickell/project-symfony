@@ -53,9 +53,7 @@ final readonly class ApplicationStartup
 
     public function configure(bool $hasDatabase, ?string $probe = null): void
     {
-        echo "Startup phase: checkout keys and assets input\n";
-        $archive = ($this->output ?? $this->path).'/var/cache/account-pack/fight-react-0.1.0.tgz';
-        Native::require(is_file($archive) && !is_link($archive), 'Missing retained UI archive: '.$archive);
+        echo "Startup phase: checkout keys and HTTPS configuration\n";
         $this->prepareKeys($hasDatabase);
         $defaultEdge = <<<'NGINX'
             server {

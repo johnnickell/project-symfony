@@ -2,7 +2,7 @@
 
 The XML files describe the ordinary account records, not the full PostgreSQL schema. Their repositories use fresh
 scalar projections to preserve microseconds, JSON membership and credential digests. Grants instead map the
-installed package classes directly through [GrantMapping](../../src/Adapter/Persistence/Access/GrantMapping.php).
+installed package classes directly through [DoctrineGrantMapping](../../src/Adapter/Persistence/Mapping/Access/DoctrineGrantMapping.php).
 Each grant fetch-joins its package delivery on the same row, then detaches both objects so repeated reads see
 current storage. Reset reads run the package's constructor checks, including both issuing authority counters.
 
@@ -31,6 +31,7 @@ update or use its schema diff as a migration. Keep schema changes in explicit [P
 | User, email claim, Role incarnation, Role and Permission insertion | The claims, dependent rows and conflict outcomes must be visible in the existing catalog or User transaction. User creation needs its row before the FK claim, and role creation couples the incarnation and unique name under a savepoint. Managed bootstrap reads definitions again before commit. DQL has no insert; deferred `persist()` would move failure detection or same-transaction visibility past those checks. |
 | Session start and digest insertion | Start inserts the owning session before its index entry. Rotation reserves the new digest in a savepoint before changing authority so it can return `false` on collision. A deferred insert would discover the collision at flush, too late for that outcome. |
 | Grant generation insertion | A historical-ID or digest collision must return `false` before the transaction settles. An insert collision rolls back to a savepoint. On replacement that also restores the predecessor. DQL updates the predecessor immediately; the successor cannot wait for flush. |
-| Audit evidence insert | Bootstrap initializes its managed catalog and audit inside its own DBAL reservation transaction. It does not flush Doctrine, and the package unit of work rejects nesting. An ORM insert deferred to flush would lose or delay those audit rows. The same append-only writer stays synchronous on the caller's connection for both bootstrap and normal account commands. |
-| First-admin progress and audit correlation | Bootstrap owns a separate singleton reservation/confirmation sequence and the activation gate checks that persisted reservation. Its restricted evidence reads use exact PostgreSQL JSONB containment for correlation, without loading audit payloads. This task leaves the bootstrap transaction and its independently visible checkpoints in place. |
+| Audit evidence insert | The append-only writer stays synchronous on the owning account connection. Commands that write audit evidence commit it with the associated state. |
+| Permanent bootstrap record | The same catalog fence protects eligibility and the managed definitions. The record joins the account transaction and has independent retention. The grant row separately records the bootstrap marker. |
+| Bootstrap replacement expiry | PostgreSQL checks the live clock after acquiring the User and grant row fences and the grant table write lock mode. A replacement that waited past expiry leaves both generations untouched. |
 | Admission counters | Native upsert and row locks serialize the buckets on the independently committed admission connection. The account EntityManager must not enlist those writes in account rollback. |

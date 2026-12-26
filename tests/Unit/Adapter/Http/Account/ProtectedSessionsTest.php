@@ -23,11 +23,11 @@ use App\Adapter\Http\Security\Account\AccountAuthAttempts;
 use App\Adapter\Http\Security\Account\AccountCookies;
 use App\Adapter\Http\Security\Account\CookieMutationAdmission;
 use App\Adapter\Http\Security\Account\ProtectedAccountAccess;
+use App\Adapter\Persistence\Access\AccountCatalogWriteLock;
 use App\Adapter\Persistence\Access\DbalAccountAuthAttempts;
-use App\Adapter\Persistence\Access\DbalCatalog;
-use App\Adapter\Persistence\Access\DoctrineRefreshSessionRepository;
-use App\Adapter\Persistence\Access\DoctrineUserRepository;
 use App\Adapter\Persistence\Access\GuardedAccountCommit;
+use App\Adapter\Persistence\Repository\Access\DoctrineRefreshSessionRepository;
+use App\Adapter\Persistence\Repository\Access\DoctrineUserRepository;
 use App\Adapter\Persistence\Repository\BaseRepository;
 use App\Tests\Unit\Adapter\Persistence\Access\MappedAccountRows;
 use ArrayObject;
@@ -59,6 +59,7 @@ use Fight\AccessControl\Domain\AccessControl\Role\RoleRepository;
 use Fight\AccessControl\Domain\AccessControl\User\User;
 use Fight\AccessControl\Domain\AccessControl\User\UserId;
 use Fight\AccessControl\Domain\AccessControl\User\UserRepository;
+use Fight\Common\Adapter\Http\Error\SafeHttpDiagnostics;
 use Fight\Common\Adapter\Http\Error\SafeHttpErrorPolicy;
 use Fight\Common\Application\Error\Exception\ResourceNotFound;
 use Fight\Common\Application\Messaging\Command\CommandBus;
@@ -82,7 +83,7 @@ use Symfony\Component\HttpFoundation\Request;
 #[CoversClass(CookieMutationAdmission::class)]
 #[CoversClass(CurrentSessionConflict::class)]
 #[CoversClass(DbalAccountAuthAttempts::class)]
-#[CoversClass(DbalCatalog::class)]
+#[CoversClass(AccountCatalogWriteLock::class)]
 #[CoversClass(GuardedAccountCommit::class)]
 #[CoversClass(ListOwnSessionsAction::class)]
 #[CoversClass(ListUserSessionsAction::class)]
@@ -475,6 +476,11 @@ final class ProtectedSessionsTest extends TestCase
      */
     private function responder(): AccountResponse
     {
-        return new AccountResponse(new AccountCookies(), $this->createStub(Clock::class), new SafeHttpErrorPolicy());
+        return new AccountResponse(
+            new AccountCookies(),
+            $this->createStub(Clock::class),
+            new SafeHttpErrorPolicy(),
+            $this->createStub(SafeHttpDiagnostics::class)
+        );
     }
 }

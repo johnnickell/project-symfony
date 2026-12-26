@@ -61,7 +61,7 @@ final readonly class Startup
             Native::mkdir($this->checkout->path.'/'.$directory);
         }
         $this->prepare('npm lock install', ['client/package.json', 'client/package-lock.json'], 'client/node_modules/.package-lock.json',
-            ['assets', 'sh', '-ec', 'node verify-pack.mjs && npm ci --cache ../var/cache/npm']);
+            ['assets', 'sh', '-ec', 'npm ci --cache ../var/cache/npm']);
         $this->phase('frontend build', ['run', '--rm', '--no-deps', '-T', 'assets', 'npm', 'run', 'build']);
     }
 

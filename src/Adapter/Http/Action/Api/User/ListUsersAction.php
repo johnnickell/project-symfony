@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Adapter\Http\Action\Api\User;
 
-use App\Adapter\Http\Account\AccountCatalogReferences;
+use App\Adapter\Http\Account\AccountCatalogQueries;
 use App\Adapter\Http\Input\Account\CatalogPageInput;
 use App\Adapter\Http\OpenApi\AccountWire;
 use App\Adapter\Http\Responder\Api\User\ListUsersResponder;
@@ -35,7 +35,7 @@ final readonly class ListUsersAction
         private CookieMutationAdmission $transport,
         private ProtectedAccountAccess $access,
         private QueryBus $queries,
-        private AccountCatalogReferences $references,
+        private AccountCatalogQueries $accountCatalogQueries,
         private ListUsersResponder $responder
     ) {
     }
@@ -74,7 +74,7 @@ final readonly class ListUsersAction
             /** @var ResultSet<UserView> $result */
             $result = $this->queries->fetch(new ListUsers($pagination));
 
-            return $this->responder->respond($result, $this->references->userRoles($result));
+            return $this->responder->respond($result, $this->accountCatalogQueries->userRoles($result));
         } catch (Throwable $throwable) {
             return $this->responder->respond($throwable);
         }

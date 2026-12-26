@@ -4,8 +4,9 @@ declare(strict_types=1);
 
 namespace App\Adapter\Http\Responder\Api\Invitation;
 
-use App\Adapter\Http\Account\InvitationIssuance;
+use App\Adapter\Http\Account\AccountInvitationIssuer;
 use App\Adapter\Http\OpenApi\AccountWire;
+use Fight\Common\Adapter\Http\Error\SafeHttpDiagnostics;
 use Fight\Common\Adapter\Http\Error\SafeHttpErrorPolicy;
 use Fight\Common\Adapter\Http\Error\SafeHttpMetadata;
 use Fight\Common\Adapter\Http\Error\SafeHttpPresentation;
@@ -19,15 +20,17 @@ use Throwable;
  *
  * Presents confirmed or incomplete issuance without claiming delivery
  *
- * @phpstan-import-type IssuanceData from InvitationIssuance
+ * @phpstan-import-type IssuanceData from AccountInvitationIssuer
  */
 final readonly class IssueInvitationResponder
 {
     /**
      * Constructs IssueInvitationResponder
      */
-    public function __construct(private SafeHttpErrorPolicy $errors)
-    {
+    public function __construct(
+        private SafeHttpErrorPolicy $safeHttpErrorPolicy,
+        private SafeHttpDiagnostics $safeHttpDiagnostics
+    ) {
     }
 
     /**
@@ -59,12 +62,15 @@ final readonly class IssueInvitationResponder
                 $result instanceof RuleViolation => new SafeHttpPresentation(
                     data: ['fields' => ['body.confirm_super_admin' => ['Explicit confirmation is required.']]]
                 ),
-                $this->errors->status($result) === 401 => new SafeHttpPresentation(
+                $this->safeHttpErrorPolicy->status($result) === 401 => new SafeHttpPresentation(
                     metadata: new SafeHttpMetadata(challenge: 'Bearer')
                 ),
                 default => null
             };
-            [$status, $envelope, $failureHeaders] = $this->errors->present($result, $projection);
+            [$status, $envelope, $failureHeaders] = $this->safeHttpErrorPolicy->present($result, $projection);
+            if ($status >= 500) {
+                $this->safeHttpDiagnostics->report($result);
+            }
 
             return new JsonResponse($envelope->toArray(), $status, $headers + $failureHeaders);
         }

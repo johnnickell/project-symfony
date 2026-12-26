@@ -13,7 +13,6 @@ use Fight\AccessControl\Application\AccessControl\User\PasswordManagement;
 use Fight\AccessControl\Domain\AccessControl\Authorization\AuthenticatedUserPrincipal;
 use Fight\AccessControl\Domain\AccessControl\Authorization\Exception\PrincipalResolutionException;
 use Fight\Common\Application\Error\Exception\AuthenticationRequired;
-use Fight\Common\Application\Error\Exception\StateConflict;
 use ProjectTooling\OpenApi\OpenApiOperation;
 use SensitiveParameter;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -64,11 +63,7 @@ final readonly class ChangePasswordAction
             $input = $this->input->changePassword($request);
             $id = ($this->principals)()->getUserId();
             ($this->policy)()->requireAccepted($input['password']);
-            try {
-                $this->passwords->changePassword($id, $input['current'], $input['password']);
-            } catch (AuthenticationRequired) {
-                throw new StateConflict();
-            }
+            $this->passwords->changePassword($id, $input['current'], $input['password']);
 
             return $this->responder->respond(null);
         } catch (PrincipalResolutionException) {

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Adapter\Http\Account;
 
 use App\Adapter\Http\Security\Account\ProtectedAccountAccess;
-use App\Application\Account\HumanAccountPolicy;
+use App\Application\Account\ManagedAccountPolicy;
 use Doctrine\DBAL\Connection;
 use Fight\AccessControl\Domain\AccessControl\Authorization\AuthenticatedUserPrincipal;
 use Fight\AccessControl\Domain\AccessControl\Role\Role;
@@ -38,7 +38,7 @@ final readonly class UserAdministration
     public function __construct(
         private Connection $connection,
         private AccountAdministrationCommit $commit,
-        private HumanAccountPolicy $policy,
+        private ManagedAccountPolicy $managedAccountPolicy,
         private ProtectedAccountAccess $access,
         private UserRepository $users,
         private RoleRepository $roles
@@ -118,7 +118,7 @@ final readonly class UserAdministration
                 throw new StateConflict();
             }
 
-            $adminId = HumanAccountPolicy::ROLE_IDS[Role::SUPER_ADMIN_NAME];
+            $adminId = ManagedAccountPolicy::ROLE_IDS[Role::SUPER_ADMIN_NAME];
             if ($roleId->toString() === $adminId || $role->getName()->toString() === Role::SUPER_ADMIN_NAME) {
                 if (!$assign || $roleId->toString() !== $adminId) {
                     throw new StateConflict();
@@ -149,7 +149,7 @@ final readonly class UserAdministration
      */
     private function preventLastAdminDisable(User $user): void
     {
-        $adminId = HumanAccountPolicy::ROLE_IDS[Role::SUPER_ADMIN_NAME];
+        $adminId = ManagedAccountPolicy::ROLE_IDS[Role::SUPER_ADMIN_NAME];
         if (!array_any($user->getRoleIds(), static fn(RoleId $id): bool => $id->toString() === $adminId)) {
             return;
         }
@@ -171,7 +171,7 @@ final readonly class UserAdministration
     private function superAdmin(): void
     {
         try {
-            $this->policy->superAdmin();
+            $this->managedAccountPolicy->superAdmin();
         } catch (LogicException) {
             throw new StateConflict();
         }

@@ -29,7 +29,8 @@ final readonly class ChangePasswordResponder
         'account_password_change',
         ['changed' => AccountWire::CONFIRMED],
         [...AccountWire::MUTATE, 422, 429],
-        setsCookies: true
+        setsCookies: true,
+        special: [422 => ['$ref' => '#/components/schemas/PasswordChangeValidationFail']]
     )]
     public function respond(?Throwable $result): JsonResponse
     {

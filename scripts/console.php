@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use App\Adapter\Console\Account\BootstrapInvitationCommand;
+use App\Adapter\Console\Account\BootstrapSuperAdminCommand;
 use App\Adapter\Kernel;
 use App\Migrations\Version20261225155833;
 use Doctrine\Migrations\Metadata\Storage\TableMetadataStorage;
@@ -9,8 +11,12 @@ use Doctrine\Migrations\Tools\Console\Command\MigrateCommand;
 use Doctrine\Migrations\Version\AlphabeticalComparator;
 use Doctrine\Migrations\Version\Version;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
+use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\ConsoleEvents;
 use Symfony\Component\Console\Event\ConsoleCommandEvent;
+use Symfony\Component\Console\Event\ConsoleErrorEvent;
+use Symfony\Component\Console\Event\ConsoleEvent;
+use Symfony\Component\Console\Event\ConsoleTerminateEvent;
 use SymfonyStarter\Runtime\VerifiedOrigin;
 
 require_once __DIR__.'/Runtime/VerifiedOrigin.php';
@@ -25,7 +31,26 @@ return static function (array $context): Application {
     $kernel = new Kernel($context['APP_ENV'], (bool) $context['APP_DEBUG']);
     $kernel->boot();
     $container = $kernel->getContainer();
-    $container->get('event_dispatcher')->addListener(ConsoleEvents::COMMAND, static function (ConsoleCommandEvent $event) use ($container): void {
+    $bootstrap = static fn(ConsoleEvent $event): bool => in_array(
+        $event->getCommand()?->getName(),
+        [BootstrapSuperAdminCommand::NAME, BootstrapInvitationCommand::NAME],
+        true
+    );
+    $dispatcher = $container->get('event_dispatcher');
+    // Symfony's error and termination diagnostics can render the incoming argv.
+    $dispatcher->addListener(ConsoleEvents::ERROR, static function (ConsoleErrorEvent $event) use ($bootstrap): void {
+        if ($bootstrap($event)) {
+            $event->setError(new RuntimeException('Bootstrap could not accept the command input. Use command help.'));
+            $event->setExitCode(Command::INVALID);
+            $event->stopPropagation();
+        }
+    }, PHP_INT_MAX);
+    $dispatcher->addListener(ConsoleEvents::TERMINATE, static function (ConsoleTerminateEvent $event) use ($bootstrap): void {
+        if ($bootstrap($event)) {
+            $event->stopPropagation();
+        }
+    }, PHP_INT_MAX);
+    $dispatcher->addListener(ConsoleEvents::COMMAND, static function (ConsoleCommandEvent $event) use ($container): void {
         if (!$event->getCommand() instanceof MigrateCommand) {
             return;
         }

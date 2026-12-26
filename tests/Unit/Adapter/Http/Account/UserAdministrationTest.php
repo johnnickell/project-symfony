@@ -23,25 +23,22 @@ use App\Adapter\Http\Security\Account\AccountAuthAttempts;
 use App\Adapter\Http\Security\Account\AccountCookies;
 use App\Adapter\Http\Security\Account\CookieMutationAdmission;
 use App\Adapter\Http\Security\Account\ProtectedAccountAccess;
+use App\Adapter\Persistence\Access\AccountCatalogWriteLock;
 use App\Adapter\Persistence\Access\DbalAccountAuthAttempts;
-use App\Adapter\Persistence\Access\DbalCatalog;
-use App\Adapter\Persistence\Access\DoctrineRefreshSessionRepository;
-use App\Adapter\Persistence\Access\DoctrineUserRepository;
 use App\Adapter\Persistence\Access\GuardedAccountCommit;
+use App\Adapter\Persistence\Repository\Access\DoctrineRefreshSessionRepository;
+use App\Adapter\Persistence\Repository\Access\DoctrineUserRepository;
 use App\Adapter\Persistence\Repository\BaseRepository;
-use App\Application\Account\HumanAccountPolicy;
+use App\Application\Account\ManagedAccountPolicy;
 use App\Tests\Unit\Adapter\Persistence\Access\MappedAccountRows;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Result;
 use Fight\AccessControl\Application\AccessControl\Timing\Service\Clock;
-use Fight\AccessControl\Domain\AccessControl\Audit\AuditEvidenceRepository;
-use Fight\AccessControl\Domain\AccessControl\Audit\SystemId;
 use Fight\AccessControl\Domain\AccessControl\Authorization\AuthenticatedUserPrincipal;
 use Fight\AccessControl\Domain\AccessControl\Authorization\PrincipalPermission;
 use Fight\AccessControl\Domain\AccessControl\Permission\PermissionId;
 use Fight\AccessControl\Domain\AccessControl\Permission\PermissionName;
-use Fight\AccessControl\Domain\AccessControl\Permission\PermissionRepository;
 use Fight\AccessControl\Domain\AccessControl\RefreshSession\RefreshSessionId;
 use Fight\AccessControl\Domain\AccessControl\Role\Role;
 use Fight\AccessControl\Domain\AccessControl\Role\RoleId;
@@ -56,6 +53,7 @@ use Fight\AccessControl\Domain\AccessControl\User\PasswordHash;
 use Fight\AccessControl\Domain\AccessControl\User\User;
 use Fight\AccessControl\Domain\AccessControl\User\UserId;
 use Fight\AccessControl\Domain\AccessControl\User\UserRepository;
+use Fight\Common\Adapter\Http\Error\SafeHttpDiagnostics;
 use Fight\Common\Adapter\Http\Error\SafeHttpErrorPolicy;
 use Fight\Common\Application\Messaging\Command\CommandBus;
 use Fight\Common\Application\Repository\TransactionalUnitOfWork;
@@ -85,9 +83,9 @@ use Symfony\Component\HttpFoundation\Request;
 #[CoversClass(RemoveUserRoleResponder::class)]
 #[CoversClass(CookieMutationAdmission::class)]
 #[CoversClass(DbalAccountAuthAttempts::class)]
-#[CoversClass(DbalCatalog::class)]
+#[CoversClass(AccountCatalogWriteLock::class)]
 #[CoversClass(GuardedAccountCommit::class)]
-#[CoversClass(HumanAccountPolicy::class)]
+#[CoversClass(ManagedAccountPolicy::class)]
 #[CoversClass(ProtectedAccountAccess::class)]
 #[CoversClass(AccountResponse::class)]
 #[CoversClass(UserAdministration::class)]
@@ -237,19 +235,13 @@ final class UserAdministrationTest extends TestCase
      */
     public function testLastAdminCheckUsesTheAuthoritativeManagedDefinition(): void
     {
-        $captured = [];
-        $roles = $this->createStub(RoleRepository::class);
-        $roles->method('add')->willReturnCallback(static function (Role $role) use (&$captured): void {
-            $captured[$role->getName()->toString()] = $role;
-        });
-        $policy = new HumanAccountPolicy(
-            $this->createStub(PermissionRepository::class),
-            $roles,
-            $this->createStub(AuditEvidenceRepository::class)
+        $definition = ManagedAccountPolicy::definition()->getRoles()[1];
+        $admin = Role::defineManaged(
+            $definition->getId(),
+            $definition->getName(),
+            $definition->getPermissionIds(),
+            new DateTimeImmutable()
         );
-        $policy->initialize(new DateTimeImmutable(), SystemId::generate());
-
-        $admin = $captured[Role::SUPER_ADMIN_NAME];
         $target = $this->target();
         $target->assignRole($admin->getId(), new DateTimeImmutable());
 
@@ -358,11 +350,7 @@ final class UserAdministrationTest extends TestCase
         $administration = new UserAdministration(
             $connection,
             new AccountAdministrationCommit($connection, $lockUser, $lockSession, $access, $guard, $bus),
-            new HumanAccountPolicy(
-                $this->createStub(PermissionRepository::class),
-                $roles,
-                $this->createStub(AuditEvidenceRepository::class)
-            ),
+            new ManagedAccountPolicy($roles),
             $access,
             $users,
             $roles
@@ -373,7 +361,12 @@ final class UserAdministrationTest extends TestCase
             new DbalAccountAuthAttempts($connection, $clock),
             str_repeat('b', 64)
         ), $clock);
-        $responder = new AccountResponse(new AccountCookies(), $clock, new SafeHttpErrorPolicy());
+        $responder = new AccountResponse(
+            new AccountCookies(),
+            $clock,
+            new SafeHttpErrorPolicy(),
+            $this->createStub(SafeHttpDiagnostics::class)
+        );
 
         $assign = new AssignUserRoleResponder($responder);
         $remove = new RemoveUserRoleResponder($responder);
@@ -398,7 +391,7 @@ final class UserAdministrationTest extends TestCase
     private function adminRole(): Role
     {
         return Role::defineManaged(
-            RoleId::fromString(HumanAccountPolicy::ROLE_IDS[Role::SUPER_ADMIN_NAME]),
+            RoleId::fromString(ManagedAccountPolicy::ROLE_IDS[Role::SUPER_ADMIN_NAME]),
             RoleName::fromString(Role::SUPER_ADMIN_NAME),
             [],
             new DateTimeImmutable()

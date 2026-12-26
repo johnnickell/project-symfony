@@ -6,15 +6,15 @@ import {
   ResetRequestJourney, RolesPage, UsersPage, createAccountSession, evaluateAccess,
   takeActivation, takeReset, useAccountSession, useAuthority, useAuthorityPresentation,
   type AccessRequirement, type AccountSession, type AdministrationNotice, type ApiConfiguration, type CatalogRole,
-} from '@fight/react/account';
+} from '@fight-systems/react-foundation/account';
 import {
   BrandProvider, Button, ContentPanel, ContentState, PageHeading, ShellLayout,
   ThemePreferenceStore, browserThemeEnvironment,
-} from '@fight/react/controls';
+} from '@fight-systems/react-foundation/controls';
 import { WorkspaceFrame, type WorkspaceLink } from './workspace-frame';
 import fightMarkDark from '../vendor/johnnickell/fight-common/docs/assets/identity/fight-mark-one-color-dark.svg';
 import fightMarkLight from '../vendor/johnnickell/fight-common/docs/assets/identity/fight-mark-one-color-light.svg';
-import '@fight/react/styles.css';
+import '@fight-systems/react-foundation/styles.css';
 import './brand.css';
 
 const runtime: ApiConfiguration = { schemaVersion: 2, apiBasePath: '/api/v1' };

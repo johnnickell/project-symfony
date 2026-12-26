@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type Rea
 import {
   BrandLink, Button, PresentationIcon, ThemeSelector, useBrand,
   type PresentationIconName, type ThemePreferenceStore,
-} from '@fight/react/controls';
+} from '@fight-systems/react-foundation/controls';
 
 const narrowWorkspace = '(max-width: 860px)';
 

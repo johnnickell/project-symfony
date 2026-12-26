@@ -2,7 +2,7 @@
 id: TICKET-00017
 epic: EPIC-00005
 title: Preserve account data and first-admin setup with Doctrine ORM
-status: ready-for-agent
+status: done
 approved: yes
 blocked_by: TICKET-00016
 ---
@@ -21,13 +21,20 @@ Use Symfony-owned Doctrine ORM with XML mappings and an EntityManager-backed `Tr
 
 ## Scope and exclusions
 
-Keep package source untouched and the existing account HTTP contract intact. No first-user HTTP route, credentials in seeds, general managed-policy UI, or blanket transaction-time permission rechecks. Preserve the current slice's operation-specific safeguards.
+Keep package source untouched and preserve the existing account HTTP contract except for the Role
+permission grant and revoke requests in TASK-00043. AccessControl v0.13.0 requires the Role revision
+the caller confirmed. Both requests require `expected_revision` and return the exact settled revision.
+Symfony's Roles page uses React Foundation 0.4.0 for the new contract. Other clients must send the
+confirmed revision and handle a stale-revision conflict by reloading and asking the user to confirm again.
+
+No first-user HTTP route, credentials in seeds, general managed-policy UI, or blanket transaction-time
+permission rechecks. Preserve the current slice's operation-specific safeguards.
 
 ## Acceptance criteria
 
 - [ ] On the PostgreSQL account store, verify that coupled Doctrine writes and enabled audit commit or roll back together and that separate admission counters keep their independent commit behavior. Verify the approved schema, migration history and data disposition. Retain the original [TASK-00016](../tasks/00016-TASK.md) evidence for its MySQL subject; it does not qualify the PostgreSQL store.
 - [ ] Use two real connections to exercise both relevant writer orders. Verify exact stored state and live reference protection, no writes on refusal, and truthful reporting of uncertain commits.
-- [ ] Verify atomic bootstrap and exact recovery under [TASK-00043](../tasks/00043-TASK.md), including a single complete committed outcome under contention, no delivery on rollback, a safe rerun after confirmed rollback, and no repeat bootstrap after commit. No staged MySQL re-entry proof is required.
+- [ ] Verify atomic bootstrap and exact recovery through [TASK-00043](../tasks/00043-TASK.md). Exercise normal first setup in the native runtime. Use focused application tests to verify distinct, safe refusal and uncertain-outcome messages.
 
 ## Dependencies and verification
 
@@ -39,7 +46,7 @@ Keep the checkout isolation and foundation requirement from [TICKET-00016](00016
 | Order | Record | Parent | Status | Blockers / gates | PR |
 | --- | --- | --- | --- | --- | --- |
 | 7 | [TASK-00044 — Move fresh Symfony account installs to PostgreSQL](../tasks/00044-TASK.md) | [TICKET-00017 — Preserve account data and first-admin setup with Doctrine ORM](00017-TICKET.md) | done | [TASK-00016 — Move account persistence to Doctrine ORM without weakening writes](../tasks/00016-TASK.md) | https://github.com/johnnickell/project-symfony/pull/113 |
-| 10 | [TASK-00043 — Adopt atomic Super Admin bootstrap in Symfony](../tasks/00043-TASK.md) | [TICKET-00017 — Preserve account data and first-admin setup with Doctrine ORM](00017-TICKET.md) | ready-for-agent | [TASK-00048 — Qualify Common 2 and AccessControl together in Symfony](../tasks/00048-TASK.md), [TASK-00044 — Move fresh Symfony account installs to PostgreSQL](../tasks/00044-TASK.md); execution authorization missing | — |
+| 10 | [TASK-00043 — Adopt atomic Super Admin bootstrap in Symfony](../tasks/00043-TASK.md) | [TICKET-00017 — Preserve account data and first-admin setup with Doctrine ORM](00017-TICKET.md) | done | [TASK-00048 — Qualify Common 2 and AccessControl together in Symfony](../tasks/00048-TASK.md), [TASK-00044 — Move fresh Symfony account installs to PostgreSQL](../tasks/00044-TASK.md) | https://github.com/johnnickell/project-symfony/pull/114 |
 | 16 | [TASK-00016 — Move account persistence to Doctrine ORM without weakening writes](../tasks/00016-TASK.md) | [TICKET-00017 — Preserve account data and first-admin setup with Doctrine ORM](00017-TICKET.md) | done | — | https://github.com/johnnickell/project-symfony/pull/58 |
 | 17 | [TASK-00017 — Prove first-admin setup resumes safely after interruption](../tasks/00017-TASK.md) | [TICKET-00017 — Preserve account data and first-admin setup with Doctrine ORM](00017-TICKET.md) | wontfix | [TASK-00016 — Move account persistence to Doctrine ORM without weakening writes](../tasks/00016-TASK.md) | — |
 <!-- /planning:children -->
