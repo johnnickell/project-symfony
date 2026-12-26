@@ -4,25 +4,28 @@ declare(strict_types=1);
 
 namespace App\Adapter\Http\Account;
 
-use App\Adapter\Http\Security\Account\ProtectedAccountAccess;
+use App\Adapter\Persistence\Access\AccountCatalogWriteLock;
+use App\Adapter\Persistence\Access\GuardedAccountCommit;
 use App\Application\Account\ManagedAccountPolicy;
+use Closure;
 use Doctrine\DBAL\Connection;
 use Fight\AccessControl\Domain\AccessControl\Authorization\AuthenticatedUserPrincipal;
+use Fight\AccessControl\Domain\AccessControl\Permission\PermissionName;
 use Fight\AccessControl\Domain\AccessControl\Role\Role;
 use Fight\AccessControl\Domain\AccessControl\Role\RoleId;
 use Fight\AccessControl\Domain\AccessControl\Role\RoleRepository;
 use Fight\AccessControl\Domain\AccessControl\User\Command\AssignRoleToUser;
 use Fight\AccessControl\Domain\AccessControl\User\Command\DisableUser;
-use Fight\AccessControl\Domain\AccessControl\User\Command\EnableUser;
 use Fight\AccessControl\Domain\AccessControl\User\Command\RemoveRoleFromUser;
-use Fight\AccessControl\Domain\AccessControl\User\Command\RestoreUser;
 use Fight\AccessControl\Domain\AccessControl\User\User;
 use Fight\AccessControl\Domain\AccessControl\User\UserId;
 use Fight\AccessControl\Domain\AccessControl\User\UserRepository;
 use Fight\AccessControl\Domain\AccessControl\User\UserState;
 use Fight\Common\Application\Error\Exception\InvalidInput;
+use Fight\Common\Application\Error\Exception\PermissionDenied;
 use Fight\Common\Application\Error\Exception\ResourceNotFound;
 use Fight\Common\Application\Error\Exception\StateConflict;
+use Fight\Common\Application\Messaging\Command\CommandBus;
 use LogicException;
 
 /**
@@ -34,44 +37,36 @@ final readonly class UserAdministration
 {
     /**
      * Constructs UserAdministration
+     *
+     * @phpstan-param Closure(UserId): bool $lockUserForWrite
      */
     public function __construct(
         private Connection $connection,
-        private AccountAdministrationCommit $commit,
+        private GuardedAccountCommit $commit,
+        private CommandBus $commands,
+        private Closure $lockUserForWrite,
         private ManagedAccountPolicy $managedAccountPolicy,
-        private ProtectedAccountAccess $access,
         private UserRepository $users,
         private RoleRepository $roles
     ) {
     }
 
     /**
-     * Dispatches lifecycle changes after checking the exact target inside the owner transaction
+     * Checks last-active-Super-Admin eligibility during the package disablement transaction
      */
-    public function changeLifecycle(
-        AuthenticatedUserPrincipal $actor,
-        UserLifecycleOperation $operation,
-        UserId $target,
-        DisableUser|EnableUser|RestoreUser $command
-    ): void {
-        $this->commit->execute($actor, $operation->permission(), $command, function () use (
-            $actor,
-            $target,
-            $operation
-        ): void {
-            if ($operation !== UserLifecycleOperation::RESTORE && $target->equals($actor->getUserId())) {
-                throw new StateConflict();
-            }
-
-            $user = $this->lockedTarget($target);
+    public function disable(DisableUser $command): void
+    {
+        $this->commit->dispatch(function () use ($command): void {
+            AccountCatalogWriteLock::lock($this->connection);
+            $user = $this->lockedTarget($command->getUserId());
             if ($user === null) {
                 throw new StateConflict();
             }
 
-            if ($operation === UserLifecycleOperation::DISABLE && $user->getState() === UserState::ACTIVE) {
+            if ($user->getState() === UserState::ACTIVE) {
                 $this->preventLastAdminDisable($user);
             }
-        });
+        }, fn() => $this->commands->execute($command));
     }
 
     /**
@@ -85,53 +80,69 @@ final readonly class UserAdministration
         bool $confirmElevation
     ): void {
         $id = $actor->getUserId();
+        if ($target->equals($id)) {
+            throw new StateConflict();
+        }
+
+        $elevated = $roleId->toString() === ManagedAccountPolicy::ROLE_IDS[Role::SUPER_ADMIN_NAME];
+        if ($elevated) {
+            // Preserve target and role error precedence for requests to elevate another user.
+            $this->assertActiveTarget($target, $this->users->getById($target));
+            $this->assignmentRole($roleId, $assign, true);
+            if (!$actor->hasPermission(PermissionName::fromString('ASSIGN_SUPER_ADMIN'))) {
+                throw new PermissionDenied();
+            }
+
+            if (!$confirmElevation) {
+                throw new InvalidInput();
+            }
+        }
+
         $command = match ($assign) {
             true  => new AssignRoleToUser($id, $target, $roleId),
             false => new RemoveRoleFromUser($id, $target, $roleId)
         };
-        $this->commit->execute($actor, 'MANAGE_USER_ROLES', $command, function () use (
-            $id,
-            $target,
-            $roleId,
-            $assign,
-            $confirmElevation
-        ): void {
-            if ($target->equals($id)) {
-                throw new StateConflict();
-            }
-
-            $user = $this->lockedTarget($target);
-            if ($user === null) {
-                throw new ResourceNotFound();
-            }
-
-            if ($user->getState() !== UserState::ACTIVE) {
-                throw new StateConflict();
-            }
-
-            $role = $this->roles->getById($roleId);
-            if ($role === null) {
-                throw new ResourceNotFound();
-            }
-
-            if (!$role->getId()->equals($roleId)) {
-                throw new StateConflict();
-            }
-
-            $adminId = ManagedAccountPolicy::ROLE_IDS[Role::SUPER_ADMIN_NAME];
-            if ($roleId->toString() === $adminId || $role->getName()->toString() === Role::SUPER_ADMIN_NAME) {
-                if (!$assign || $roleId->toString() !== $adminId) {
-                    throw new StateConflict();
-                }
-
-                $this->access->requirePermission('ASSIGN_SUPER_ADMIN');
-                if (!$confirmElevation) {
-                    throw new InvalidInput();
-                }
-
+        $this->commit->dispatch(function () use ($target, $roleId, $assign, $elevated): void {
+            AccountCatalogWriteLock::lock($this->connection);
+            $this->assertActiveTarget($target, $this->lockedTarget($target));
+            $this->assignmentRole($roleId, $assign, $elevated);
+            if ($elevated) {
                 $this->superAdmin();
             }
-        });
+        }, fn() => $this->commands->execute($command));
+    }
+
+    /**
+     * Requires the exact active user for assignment
+     */
+    private function assertActiveTarget(UserId $target, ?User $user): void
+    {
+        if ($user === null || !$user->getId()->equals($target)) {
+            throw new ResourceNotFound();
+        }
+
+        if ($user->getState() !== UserState::ACTIVE) {
+            throw new StateConflict();
+        }
+    }
+
+    /**
+     * Checks managed role eligibility against the exact role identity
+     */
+    private function assignmentRole(RoleId $roleId, bool $assign, bool $elevated): void
+    {
+        $role = $this->roles->getById($roleId);
+        if ($role === null) {
+            throw new ResourceNotFound();
+        }
+
+        if (
+            !$role->getId()->equals($roleId)
+            || ($elevated && !$assign)
+            || (!$elevated && $role->getName()->toString() === Role::SUPER_ADMIN_NAME)
+        ) {
+            throw new StateConflict();
+        }
     }
 
     /**
@@ -139,7 +150,7 @@ final readonly class UserAdministration
      */
     private function lockedTarget(UserId $target): ?User
     {
-        $user = $this->commit->lockUser($target) ? $this->users->getById($target) : null;
+        $user = ($this->lockUserForWrite)($target) ? $this->users->getById($target) : null;
 
         return $user?->getId()->equals($target) ? $user : null;
     }

@@ -61,7 +61,8 @@ final class Kernel extends BaseKernel
 
         $container->import(dirname(__DIR__, 2).'/config/services.php');
         $container->import(dirname(__DIR__, 2).'/config/common/*.php');
-        $container->import(dirname(__DIR__, 2).'/config/account.php');
+        $container->import(dirname(__DIR__, 2).'/config/access/*.php');
+        $container->import(dirname(__DIR__, 2).'/config/application/*.php');
 
         if ($this->environment === 'test') {
             $container->import(dirname(__DIR__, 2).'/config/services_test.php');

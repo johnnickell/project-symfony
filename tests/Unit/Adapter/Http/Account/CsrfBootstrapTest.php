@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Adapter\Http\Account;
 
-use App\Adapter\Http\Action\Api\Auth\CsrfBootstrapAction;
-use App\Adapter\Http\Responder\Api\Auth\CsrfBootstrapResponder;
+use App\Adapter\Http\Action\Api\V1\Auth\CsrfBootstrapAction;
+use App\Adapter\Http\Responder\Api\V1\Auth\CsrfBootstrapResponder;
 use App\Adapter\Http\Security\Account\AccountCookies;
 use App\Adapter\Http\Security\Account\CookieMutationAdmission;
 use DateTimeImmutable;

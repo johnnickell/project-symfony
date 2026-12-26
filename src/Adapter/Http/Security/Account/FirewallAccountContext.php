@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace App\Adapter\Http\Security\Account;
 
-use Fight\AccessControl\Application\AccessControl\Authorization\Service\AuthenticationContext;
-use Fight\AccessControl\Application\AccessControl\Authorization\Service\AuthenticationContextProvider;
 use Fight\AccessControl\Domain\AccessControl\Authorization\AuthenticatedUserPrincipal;
 use Fight\Common\Application\Error\Exception\AuthenticationRequired;
 use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInterface;
@@ -15,7 +13,7 @@ use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInt
  *
  * Reads the firewall's identity without re-reading bearer credentials
  */
-final readonly class FirewallAccountContext implements AuthenticationContextProvider
+final readonly class FirewallAccountContext
 {
     /**
      * Constructs FirewallAccountContext
@@ -29,27 +27,11 @@ final readonly class FirewallAccountContext implements AuthenticationContextProv
      */
     public function principal(): AuthenticatedUserPrincipal
     {
-        return $this->identity()->principal;
-    }
-
-    /**
-     * Returns verified claims for existing checks that require a fresh resolution
-     */
-    public function getAuthenticationContext(): AuthenticationContext
-    {
-        return $this->identity()->getAuthenticationContext();
-    }
-
-    /**
-     * Requires a human authenticated by this firewall
-     */
-    private function identity(): AccountIdentity
-    {
         $user = $this->tokens->getToken()?->getUser();
         if (!$user instanceof AccountIdentity) {
             throw new AuthenticationRequired();
         }
 
-        return $user;
+        return $user->principal;
     }
 }

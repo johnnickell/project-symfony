@@ -9,18 +9,20 @@ use Fight\Common\Adapter\Auth\Security\PhpPasswordValidator;
 use Fight\Common\Application\Auth\Security\PasswordHasher;
 use Fight\Common\Application\Auth\Security\PasswordValidator;
 use Fight\Common\Application\Auth\Security\TokenDecoder;
-use Fight\Common\Application\Auth\Security\TokenEncoder;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
 
 return static function (ContainerConfigurator $container): void {
     $services = $container->services();
     $services->defaults()->autowire()->autoconfigure();
-    $services->set(PhpPasswordHasher::class)->arg('$algorithm', PASSWORD_ARGON2ID);
-    $services->alias(PasswordHasher::class, PhpPasswordHasher::class);
-    $services->set(PhpPasswordValidator::class)->arg('$algorithm', PASSWORD_ARGON2ID);
-    $services->alias(PasswordValidator::class, PhpPasswordValidator::class);
-    $services->set(JwtEncoder::class)->arg('$hexSecret', '%env(FIGHT_COMMON_JWT_SECRET)%');
-    $services->alias(TokenEncoder::class, JwtEncoder::class);
-    $services->set(JwtDecoder::class)->arg('$hexSecret', '%env(FIGHT_COMMON_JWT_SECRET)%');
+
+    $signingKey = '%env(trim:file:resolve:ACCOUNT_SIGNING_KEY_FILE)%';
+    $services->set(JwtEncoder::class)->args([$signingKey]);
+    $services->set(JwtDecoder::class)->args([$signingKey]);
     $services->alias(TokenDecoder::class, JwtDecoder::class);
+
+    $passwordOptions = ['memory_cost' => 19456, 'time_cost' => 2, 'threads' => 1];
+    $services->set(PhpPasswordHasher::class)->args([PASSWORD_ARGON2ID, $passwordOptions]);
+    $services->set(PhpPasswordValidator::class)->args([PASSWORD_ARGON2ID, $passwordOptions]);
+    $services->alias(PasswordHasher::class, PhpPasswordHasher::class);
+    $services->alias(PasswordValidator::class, PhpPasswordValidator::class);
 };

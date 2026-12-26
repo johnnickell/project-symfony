@@ -37,9 +37,11 @@ retry, ordering, idempotency or exactly-once guarantee. Document each guarantee 
 ## Symfony composition
 
 Symfony owns namespace loading, service definitions, aliases, autoconfiguration, compiler passes, environment
-configuration and every persistence/presentation adapter. There is no Fight bundle. Keep the composition root in
-`src/Adapter/Kernel.php`, `config/services.php`, and capability-scoped `config/common/` modules. These modules use
-Symfony's `ContainerConfigurator`; do not import another framework's container, registration signatures or globs.
+configuration and every persistence/presentation adapter. The Kernel loads Symfony and bundle settings from
+`config/packages/` first, applying the environment directory after the shared settings. It then loads parameters
+from `config/services.php`, Fight Common integration from `config/common/`, explicit AccessControl bindings
+from `config/access/`, and project services from `config/application/`. In tests it loads `config/services_test.php`
+last. Repository implementations and their package interface aliases live together in `config/application/repositories.php`.
 
 Reuse shared registered services, handlers and buses. Do not construct a parallel service graph or use a
 container in Domain/Application code. Service-aware routers and compiler passes are composition machinery.
@@ -54,7 +56,11 @@ Existing lazy messaging visibility is owned adapter behavior, not permission to 
 ## Transport and future integrations
 
 Use `handle()` on HTTP Actions and `respond()` on Responders under the [engineering standards](docs/engineering/STANDARDS.md#http).
-Actions declare Symfony routes on `handle()`. Configuration imports web and account API routes in every environment.
+Actions declare Symfony routes on `handle()`. Follow the URL under `Action/Api/V1/`. For example,
+`/api/v1/me/sessions` maps to `Me/Sessions/ListOwnSessionsAction`. Put its presentation under
+`Responder/Api/V1/`, sharing a Responder where contracts match. Symfony discovers conventional Actions and
+Responders by namespace and autowires their dependencies. Keep special arguments and development-only
+controllers explicit. Configuration imports the web and account API routes in every environment.
 Only the unenrolled `dev` loopback edge enables private web diagnostics. The web entrypoint otherwise pins
 debug off and uses the ordinary composition even if the selected dotenv environment is `dev` or `test`.
 Isolated tests boot the test Kernel explicitly. The [homepage Action](src/Adapter/Http/Action/Web/HomeAction.php)
@@ -93,8 +99,9 @@ HTTPS → AccountWebKernel → Symfony routing → stateless API firewall
 The firewall verifies signed access claims once and uses the package's public principal provider to resolve the
 current User, session, Roles and Permissions. No JWT role or permission claim is used. The Symfony voter checks
 exact permission declarations on that identity. `/me` uses the configured query bus for its safe User view.
-Existing transaction and package guards still resolve fresh authority under their original boundaries, using
-verified claims from the Symfony identity rather than reading the Authorization header again.
+Actions check applicable target scope before dispatch. An admitted request can complete using that decision.
+Permission changes apply to subsequent requests. Package transactions enforce target consistency, credential
+validity, revisions and atomic audit.
 
 Activation and reset use exact-origin, bounded JSON with the nonce proof and a purpose-specific link credential.
 The reset request charges endpoint, peer and pseudonymous email budgets together and dispatches through the configured
@@ -168,20 +175,22 @@ queries. Recovery acts only on the exact eligible marked generation. Replacement
 that first changes the predecessor. Only the local Console exposes bootstrap and its recovery operations.
 
 Protected session routes use independent permissions for self-service and cross-user reads and revocations.
-Revocation rechecks the actor under the catalog, User and current session locks inside the package transaction.
-The administrative package handler also checks the installed managed Role and Permission and an existing target. Session lists sort by creation then ID; they omit owner IDs and unavailable device metadata
+Administrative admission checks the installed managed Role and Permission and the exact target before dispatch.
+The released package session port verifies target identity. Session lists sort by creation then ID. They omit owner
+IDs and unavailable device metadata
 is shown as unknown. Only Logout ends the current session from its own browser. The package commits revocation
 and restricted audit together; successful API responses and the package success event contain no reason.
 
-Invitation status requires `READ_USERS`; recovery requires `MANAGE_USER_INVITATIONS`. The guarded package
-transaction rechecks the actor under the catalog, User and current session locks and fences the target User.
+Invitation status requires `READ_USERS`. Recovery requires `MANAGE_USER_INVITATIONS` and checks invitation
+origin before dispatch. The package rechecks origin for correction. Retry and resend use the target User
+lock for the starter’s bootstrap-only Console boundary until their package use cases provide it.
 Retry only acts on an eligible generation; resend or correction can replace that generation, not the account.
 HTTP status and recovery admit ordinary invitations. The package query reports the persisted delivery status.
 The worker acts separately. Protected invitation requests use independently committed 60-second rolling
 actor budgets, with an additional target budget for recovery.
 
 HTTP issuance checks `INVITE_USERS` and, separately for a confirmed elevated invitation, `ASSIGN_SUPER_ADMIN`.
-Its two bus dispatches each check fresh authority and the exact role and target inside the package transaction.
+The two package transactions check the exact role and target before writing.
 The commits remain independent; post-commit notification failures do not undo them. A safe incomplete response
 reports only inspected state and never retries. A 201 additionally requires the intended membership, correlated
 package audit and the safe delivery view.
@@ -189,18 +198,18 @@ package audit and the safe delivery view.
 The protected directory and catalogs use package queries and explicit safe views. Each catalog has its own
 read permission; Role membership requires both Role and Permission read rights. As for active sessions, Doctrine
 counts and fetches the page separately using the same filter. Pages sort the full set with a stable ID tie-breaker.
-Concurrent writes can briefly change the count between reads; transaction-time authorization does not use that count.
+Concurrent writes can briefly change the count between reads.
 User role labels resolve by exact ID and expose no
 permission data. The workspace supplies the packed User detail with its administration service and an outcome
 callback, so it can show the result of a confirmed change alongside refreshed state. User lifecycle and assignment
-Actions require exact permissions and confirmation before
-package work. In the package transaction the catalog, actor, session and target checks guard against changes
-in authority or eligibility. Disable protects the last active managed Super Admin; assignment requires an
-active other user, and changing to Super Admin needs separate permission and confirmation. The package owns
-the state change and its audit.
+Actions require exact permissions and confirmation before package work. Assigning Super Admin requires a separate
+permission and confirmation. The transaction protects the last active managed Super Admin and checks the exact
+assignment target and role. The package owns the state change and its audit. The last-active-Super-Admin rule is
+existing Symfony behavior. AccessControl TASK-00303 specifies disablement without that guarantee, so adopting
+its use case is where the starter removes this rule.
 
-Custom Role Actions recheck the exact mutation permission under the same catalog, actor and session fence.
-The released handlers own target eligibility, revision checks, membership changes and audit on that connection.
+Custom Role Actions check the exact mutation permission and dispatch directly. The released handlers own target
+eligibility, revision checks, membership changes and audit.
 Rename and removal map stale displayed revisions and later write conflicts to the same safe HTTP 409. Grant
 and revoke carry a single confirmed desired membership, not a bulk change; a no-op does not create a second
 mutation audit record. Acknowledgements do not carry authority snapshots. The workspace holds the packed Roles

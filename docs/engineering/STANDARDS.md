@@ -56,9 +56,9 @@ This replaces the earlier invokable-Action preference. The homepage example is
 - A purely presentational HTML page needs no invented command, query, handler or Domain layer. Preserve its route,
   content, escaping and configured application name. Do not impose JSend on HTML.
 - Keep PHP properties camelCase; explicitly map JSON and database fields to snake_case where those contracts exist.
-- Authentication/transport gates are early checks, not the sole policy authority. Enforce permission, ownership and
-  target decisions against authoritative state on every entry path. Role names, UI reachability, service presence
-  and client-provided authority do not grant access. Do not duplicate package-owned invariants.
+- Authenticate callers and check permissions and applicable target scope before dispatch on every entry path.
+  Use that admission decision for the request. Keep target consistency, credential validity, revisions and audit
+  in the owning operation. Reuse package-owned invariants.
 - Sanitize public errors. A generic lookup failure is not automatically a public 404. Exact envelopes, validation,
   error/OpenAPI and security semantics remain with WF-003 and downstream requirements.
 

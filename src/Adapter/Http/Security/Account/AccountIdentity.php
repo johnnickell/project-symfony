@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Adapter\Http\Security\Account;
 
-use Fight\AccessControl\Application\AccessControl\Authorization\Service\AuthenticationContext;
 use Fight\AccessControl\Domain\AccessControl\Authorization\AuthenticatedUserPrincipal;
 use Symfony\Component\Security\Core\User\UserInterface;
 
@@ -20,18 +19,6 @@ final readonly class AccountIdentity implements UserInterface
      */
     public function __construct(public AuthenticatedUserPrincipal $principal)
     {
-    }
-
-    /**
-     * Returns verified identities and version for authoritative rechecks
-     */
-    public function getAuthenticationContext(): AuthenticationContext
-    {
-        return new AuthenticationContext(
-            $this->principal->getUserId(),
-            $this->principal->getRefreshSessionId(),
-            $this->principal->getAuthenticationVersion()
-        );
     }
 
     /**

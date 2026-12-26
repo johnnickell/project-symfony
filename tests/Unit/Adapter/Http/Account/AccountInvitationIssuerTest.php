@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Adapter\Http\Account;
 
 use App\Adapter\Http\Account\AccountInvitationIssuer;
-use App\Adapter\Http\Action\Api\Invitation\IssueInvitationAction;
+use App\Adapter\Http\Action\Api\V1\Invitations\IssueInvitationAction;
 use App\Adapter\Http\Input\Account\AccountAuthInput;
-use App\Adapter\Http\Responder\Api\Invitation\IssueInvitationResponder;
+use App\Adapter\Http\Responder\Api\V1\Invitations\IssueInvitationResponder;
 use App\Adapter\Http\Security\Account\AccountAuthAttempts;
 use App\Adapter\Http\Security\Account\CookieMutationAdmission;
 use App\Adapter\Http\Security\Account\ProtectedAccountAccess;
@@ -44,12 +44,12 @@ use Fight\AccessControl\Domain\AccessControl\User\UserRepository;
 use Fight\Common\Adapter\Http\Error\SafeHttpDiagnostics;
 use Fight\Common\Adapter\Http\Error\SafeHttpErrorPolicy;
 use Fight\Common\Application\Error\Exception\AuthenticationRequired;
+use Fight\Common\Application\Error\Exception\StateConflict;
 use Fight\Common\Application\Messaging\Command\CommandBus;
 use Fight\Common\Application\Messaging\Event\EventDispatchFailed;
 use Fight\Common\Application\Messaging\Query\QueryBus;
 use Fight\Common\Application\Repository\TransactionalUnitOfWork;
 use Fight\Common\Domain\Messaging\Command\CommandMessage;
-use Fight\Common\Domain\Value\Internet\EmailAddress;
 use LogicException;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -100,14 +100,12 @@ final class AccountInvitationIssuerTest extends TestCase
         $roles = $this->createStub(RoleRepository::class);
         $uow = $this->createStub(TransactionalUnitOfWork::class);
         $db = $this->createStub(Connection::class);
-        [$lockUser, $lockSession] = $this->authorityLocks($db);
+        $lockUser = $this->userWriteLock($db);
         $issue = new AccountInvitationIssuer(
             $db,
             $lockUser,
-            $lockSession,
             new GuardedAccountCommit($uow),
             new ManagedAccountPolicy($roles),
-            $access,
             $this->createStub(UserRepository::class),
             $roles,
             $commands,
@@ -166,26 +164,9 @@ final class AccountInvitationIssuerTest extends TestCase
         ?string $membership,
         ?string $audit
     ): void {
-        $elevated = $scenario === 'elevation removed';
+        $elevated = $scenario === 'elevated success';
         $actor = $this->principal(['INVITE_USERS', 'ASSIGN_SUPER_ADMIN']);
-        $reads = 0;
-        $initialReads = $elevated ? 2 : 1;
-        $principal = match ($scenario) {
-            'bearer changed' => $this->principal(['INVITE_USERS']),
-            'elevation removed' => new AuthenticatedUserPrincipal(
-                $actor->getUserId(),
-                $actor->getRefreshSessionId(),
-                1,
-                [],
-                [$actor->getPermissions()[0]]
-            ),
-            default => $actor
-        };
-        $access = new ProtectedAccountAccess(
-            static function () use ($actor, $principal, $initialReads, &$reads): AuthenticatedUserPrincipal {
-                return ++$reads <= $initialReads ? $actor : $principal;
-            }
-        );
+        $access = new ProtectedAccountAccess(static fn(): AuthenticatedUserPrincipal => $actor);
         $now = new DateTimeImmutable('2026-12-02T00:00:00Z');
         $clock = $this->createStub(Clock::class);
         $clock->method('now')->willReturn($now);
@@ -201,12 +182,13 @@ final class AccountInvitationIssuerTest extends TestCase
         $roles = $this->createStub(RoleRepository::class);
         $policy = new ManagedAccountPolicy($roles);
         $admin = ManagedAccountPolicy::definition()->getRoles()[1];
-        $roles->method('getById')->willReturn($elevated ? Role::defineManaged(
+        $role = $elevated ? Role::defineManaged(
             $admin->getId(),
             $admin->getName(),
             $admin->getPermissionIds(),
             $now
-        ) : $role);
+        ) : $role;
+        $roles->method('getById')->willReturn($role);
         $roles->method('validateCurrent')->willReturn($scenario !== 'role changed');
         $db = $this->createStub(Connection::class);
         $db->method('isTransactionActive')->willReturn(true);
@@ -219,11 +201,6 @@ final class AccountInvitationIssuerTest extends TestCase
         $uow->method('commitTransactional')->willReturnCallback(static fn(callable $work): mixed => $work());
         $commit = new GuardedAccountCommit($uow);
         $users = $this->createStub(UserRepository::class);
-        $users->method('getByEmail')->willReturn($scenario === 'address occupied' ? User::invite(
-            UserId::generate(),
-            EmailAddress::fromString('person@example.test'),
-            $now
-        ) : null);
         $users->method('getById')->willReturnCallback(static function () use (&$target): ?User {
             return $target;
         });
@@ -234,7 +211,11 @@ final class AccountInvitationIssuerTest extends TestCase
                     return;
                 }
 
-                $commit->commitTransactional(static function () use ($invitation, &$target, $now): void {
+                $commit->commitTransactional(static function () use ($invitation, &$target, $now, $scenario): void {
+                    if ($scenario === 'address occupied') {
+                        throw new StateConflict();
+                    }
+
                     $target = User::invite($invitation->getUserId(), $invitation->getEmail(), $now);
                 });
                 if ($scenario === 'invitation notification failed') {
@@ -276,19 +257,12 @@ final class AccountInvitationIssuerTest extends TestCase
                 )
             };
         });
-        $missingId = match ($scenario) {
-            'actor gone'   => $actor->getUserId()->toString(),
-            'session gone' => $actor->getRefreshSessionId()->toString(),
-            default        => null
-        };
-        [$lockUser, $lockSession] = $this->mappedIdLocks($db, $missingId);
+        $lockUser = $this->mappedUserWriteLock($db);
         $issue = new AccountInvitationIssuer(
             $db,
             $lockUser,
-            $lockSession,
             $commit,
             $policy,
-            $access,
             $users,
             $roles,
             $commands,
@@ -320,6 +294,7 @@ final class AccountInvitationIssuerTest extends TestCase
     public static function outcomes(): iterable
     {
         yield ['success', 201, 'confirmed', 'confirmed'];
+        yield ['elevated success', 201, 'confirmed', 'confirmed'];
         yield ['invitation notification failed', 503, 'unconfirmed', 'unconfirmed'];
         yield ['assignment notification failed', 503, 'confirmed', 'confirmed'];
         yield ['suppressed', 503, 'unknown', 'unconfirmed'];
@@ -329,10 +304,6 @@ final class AccountInvitationIssuerTest extends TestCase
         yield ['target changed', 503, 'unconfirmed', 'unconfirmed'];
         yield ['role changed', 409, null, null];
         yield ['address occupied', 409, null, null];
-        yield ['actor gone', 401, null, null];
-        yield ['session gone', 401, null, null];
-        yield ['bearer changed', 403, null, null];
-        yield ['elevation removed', 403, null, null];
     }
 
     /**

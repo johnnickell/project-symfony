@@ -5,15 +5,19 @@ declare(strict_types=1);
 namespace App\Adapter\Http\Account;
 
 use App\Adapter\Http\Security\Account\AccountAuthAttempts;
+use App\Adapter\Persistence\Access\GuardedAccountCommit;
+use Closure;
 use Fight\AccessControl\Domain\AccessControl\ActivationGrant\Query\FindInvitationDeliveryStatus;
 use Fight\AccessControl\Domain\AccessControl\ActivationGrant\Query\InvitationDeliveryStatusView;
 use Fight\AccessControl\Domain\AccessControl\Authorization\AuthenticatedUserPrincipal;
+use Fight\AccessControl\Domain\AccessControl\User\Command\CorrectPendingInvitation;
 use Fight\AccessControl\Domain\AccessControl\User\UserId;
 use Fight\AccessControl\Domain\AccessControl\User\UserRepository;
 use Fight\Common\Application\Error\Exception\PermissionDenied;
 use Fight\Common\Application\Error\Exception\ResourceNotFound;
 use Fight\Common\Application\Error\Exception\ServiceUnavailable;
 use Fight\Common\Application\Error\Exception\StateConflict;
+use Fight\Common\Application\Messaging\Command\CommandBus;
 use Fight\Common\Application\Messaging\Event\EventDispatchFailed;
 use Fight\Common\Application\Messaging\Query\QueryBus;
 use Fight\Common\Domain\Messaging\Command\Command;
@@ -27,12 +31,16 @@ final readonly class AccountInvitationRecovery
 
     /**
      * Constructs AccountInvitationRecovery
+     *
+     * @phpstan-param Closure(UserId): bool $lockUserForWrite
      */
     public function __construct(
         private AccountAuthAttempts $accountAuthAttempts,
         private UserRepository $userRepository,
         private QueryBus $queryBus,
-        private AccountAdministrationCommit $accountAdministrationCommit
+        private GuardedAccountCommit $commit,
+        private CommandBus $commands,
+        private Closure $lockUserForWrite
     ) {
     }
 
@@ -57,19 +65,17 @@ final readonly class AccountInvitationRecovery
             $recoveryOperation
         );
         try {
-            $this->accountAdministrationCommit->execute(
-                $principal,
-                self::PERMISSION,
-                $recoveryCommand,
-                function () use ($invitedUserId): void {
-                    if (
-                        !$this->accountAdministrationCommit->lockUser($invitedUserId)
-                        || $this->isBootstrap($invitedUserId)
-                    ) {
-                        throw new PermissionDenied();
-                    }
+            if ($recoveryCommand instanceof CorrectPendingInvitation) {
+                $this->commands->execute($recoveryCommand);
+
+                return;
+            }
+
+            $this->commit->dispatch(function () use ($invitedUserId): void {
+                if (!($this->lockUserForWrite)($invitedUserId) || $this->isBootstrap($invitedUserId)) {
+                    throw new PermissionDenied();
                 }
-            );
+            }, fn() => $this->commands->execute($recoveryCommand));
         } catch (EventDispatchFailed) {
             throw new ServiceUnavailable();
         } catch (ResourceNotFound) {

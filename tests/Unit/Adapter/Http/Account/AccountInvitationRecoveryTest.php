@@ -4,31 +4,21 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Adapter\Http\Account;
 
-use App\Adapter\Http\Account\AccountAdministrationCommit;
 use App\Adapter\Http\Account\AccountInvitationRecovery;
-use App\Adapter\Http\Action\Api\Invitation\CorrectInvitationEmailAction;
-use App\Adapter\Http\Action\Api\Invitation\ReadInvitationStatusAction;
-use App\Adapter\Http\Action\Api\Invitation\ResendInvitationAction;
-use App\Adapter\Http\Action\Api\Invitation\RetryInvitationAction;
+use App\Adapter\Http\Action\Api\V1\Invitations\CorrectInvitationEmailAction;
+use App\Adapter\Http\Action\Api\V1\Invitations\ReadInvitationStatusAction;
+use App\Adapter\Http\Action\Api\V1\Invitations\ResendInvitationAction;
+use App\Adapter\Http\Action\Api\V1\Invitations\RetryInvitationAction;
 use App\Adapter\Http\Input\Account\AccountAuthInput;
-use App\Adapter\Http\Responder\Api\Invitation\CorrectInvitationEmailResponder;
-use App\Adapter\Http\Responder\Api\Invitation\InvitationStatusResponder;
-use App\Adapter\Http\Responder\Api\Invitation\ResendInvitationResponder;
-use App\Adapter\Http\Responder\Api\Invitation\RetryInvitationResponder;
+use App\Adapter\Http\Responder\Api\V1\Invitations\ReadInvitationStatusResponder;
+use App\Adapter\Http\Responder\Api\V1\Invitations\RecoverInvitationResponder;
 use App\Adapter\Http\Response\AccountResponse;
 use App\Adapter\Http\Security\Account\AccountAuthAttempts;
 use App\Adapter\Http\Security\Account\AccountCookies;
 use App\Adapter\Http\Security\Account\CookieMutationAdmission;
 use App\Adapter\Http\Security\Account\ProtectedAccountAccess;
-use App\Adapter\Persistence\Access\AccountCatalogWriteLock;
 use App\Adapter\Persistence\Access\DbalAccountAuthAttempts;
 use App\Adapter\Persistence\Access\GuardedAccountCommit;
-use App\Adapter\Persistence\Repository\Access\DoctrineRefreshSessionRepository;
-use App\Adapter\Persistence\Repository\Access\DoctrineUserRepository;
-use App\Adapter\Persistence\Repository\BaseRepository;
-use App\Tests\Unit\Adapter\Persistence\Access\MappedAccountRows;
-use ArrayObject;
-use Closure;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Fight\AccessControl\Application\AccessControl\Timing\Service\Clock;
@@ -64,32 +54,23 @@ use Symfony\Component\HttpFoundation\Request;
 /**
  * Verifies authorized invitation reconciliation without interpreting delivery as receipt
  */
-#[CoversClass(AccountAdministrationCommit::class)]
 #[CoversClass(AccountAuthAttempts::class)]
 #[CoversClass(AccountAuthInput::class)]
 #[CoversClass(AccountCookies::class)]
 #[CoversClass(CookieMutationAdmission::class)]
 #[CoversClass(DbalAccountAuthAttempts::class)]
-#[CoversClass(AccountCatalogWriteLock::class)]
 #[CoversClass(GuardedAccountCommit::class)]
-#[CoversClass(InvitationStatusResponder::class)]
+#[CoversClass(ReadInvitationStatusResponder::class)]
 #[CoversClass(ProtectedAccountAccess::class)]
 #[CoversClass(ReadInvitationStatusAction::class)]
 #[CoversClass(AccountInvitationRecovery::class)]
 #[CoversClass(RetryInvitationAction::class)]
 #[CoversClass(ResendInvitationAction::class)]
 #[CoversClass(CorrectInvitationEmailAction::class)]
-#[CoversClass(RetryInvitationResponder::class)]
-#[CoversClass(ResendInvitationResponder::class)]
-#[CoversClass(CorrectInvitationEmailResponder::class)]
+#[CoversClass(RecoverInvitationResponder::class)]
 #[CoversClass(AccountResponse::class)]
-#[CoversClass(BaseRepository::class)]
-#[CoversClass(DoctrineUserRepository::class)]
-#[CoversClass(DoctrineRefreshSessionRepository::class)]
 final class AccountInvitationRecoveryTest extends TestCase
 {
-    use MappedAccountRows;
-
     private const string ORIGIN = 'https://invitation.example.test';
 
     /**
@@ -125,7 +106,7 @@ final class AccountInvitationRecoveryTest extends TestCase
         $request = Request::create(self::ORIGIN);
         $clock = $this->clock();
         $transport = $this->transport();
-        $present = new InvitationStatusResponder();
+        $present = new ReadInvitationStatusResponder();
         $attempts = $this->attempts($clock);
         $action = new ReadInvitationStatusAction(
             $transport,
@@ -192,7 +173,6 @@ final class AccountInvitationRecoveryTest extends TestCase
             $ordinary,
             $ordinary,
             $ordinary,
-            $ordinary,
             $marked,
             $ordinary,
             $ordinary,
@@ -224,16 +204,19 @@ final class AccountInvitationRecoveryTest extends TestCase
             $attempts,
             $users,
             $queries,
-            $this->commit($access, $guard, $commands)
+            $guard,
+            $commands,
+            static fn(UserId $id): bool => $id->equals($target->getId())
         );
         $responses = $this->responder();
-        $retry = new RetryInvitationAction($transport, $access, $recovery, new RetryInvitationResponder($responses));
-        $resend = new ResendInvitationAction($transport, $access, $recovery, new ResendInvitationResponder($responses));
+        $recover = new RecoverInvitationResponder($responses);
+        $retry = new RetryInvitationAction($transport, $access, $recovery, $recover);
+        $resend = new ResendInvitationAction($transport, $access, $recovery, $recover);
         $correct = new CorrectInvitationEmailAction(
             new AccountAuthInput($transport, $attempts, $clock),
             $access,
             $recovery,
-            new CorrectInvitationEmailResponder($responses)
+            $recover
         );
         $post = Request::create(self::ORIGIN, 'POST', server: ['HTTP_ORIGIN' => self::ORIGIN]);
         $post->headers->remove('Content-Type');
@@ -267,103 +250,12 @@ final class AccountInvitationRecoveryTest extends TestCase
     }
 
     /**
-     * Rejects all recovery commands if the synthetic actor loses permission after request admission
+     * Runs the callback at the transaction boundary
      */
-    public function testRecoveryRequiresAuthorityAtCommit(): void
-    {
-        $target = $this->user();
-        $users = $this->createStub(UserRepository::class);
-        $users->method('getById')->willReturn($target);
-        $queries = $this->createStub(QueryBus::class);
-        $queries->method('fetch')->willReturn(new CredentialDeliveryAbsent());
-        $actor = UserId::generate();
-        $session = RefreshSessionId::generate();
-        $allowed = new AuthenticatedUserPrincipal($actor, $session, 1, [], [
-            new PrincipalPermission(PermissionId::generate(), PermissionName::fromString('MANAGE_USER_INVITATIONS'))
-        ]);
-        $denied = new AuthenticatedUserPrincipal($actor, $session, 1, [], []);
-        /** @var ArrayObject<string, bool> $state */
-        $state = new ArrayObject(['atCommit' => false]);
-        $access = new ProtectedAccountAccess(static fn(): AuthenticatedUserPrincipal =>
-            $state['atCommit'] ? $denied : $allowed);
-        $guard = $this->guard(static function () use ($state): void {
-            $state['atCommit'] = true;
-        });
-        $commands = $this->createStub(CommandBus::class);
-        $writes = [];
-        $commands->method('execute')->willReturnCallback(
-            static function (Command $command) use ($guard, &$writes): void {
-                $guard->commitTransactional(static function () use (&$writes, $command): void {
-                    $writes[] = $command::class;
-                });
-            }
-        );
-        $clock = $this->clock();
-        $transport = $this->transport();
-        $attempts = $this->attempts($clock);
-        $recovery = new AccountInvitationRecovery(
-            $attempts,
-            $users,
-            $queries,
-            $this->commit($access, $guard, $commands)
-        );
-        $responses = $this->responder();
-        $retry = new RetryInvitationAction($transport, $access, $recovery, new RetryInvitationResponder($responses));
-        $resend = new ResendInvitationAction($transport, $access, $recovery, new ResendInvitationResponder($responses));
-        $correct = new CorrectInvitationEmailAction(
-            new AccountAuthInput($transport, $attempts, $clock),
-            $access,
-            $recovery,
-            new CorrectInvitationEmailResponder($responses)
-        );
-        $post = Request::create(self::ORIGIN, 'POST', server: ['HTTP_ORIGIN' => self::ORIGIN]);
-        $post->headers->remove('Content-Type');
-
-        $patch = Request::create(self::ORIGIN, 'PATCH', server: [
-            'HTTP_ORIGIN' => self::ORIGIN, 'CONTENT_TYPE' => 'application/json'
-        ], content: '{"email":"updated@example.test"}');
-        foreach (['retry' => $retry, 'resend' => $resend, 'email' => $correct] as $operation => $action) {
-            $state['atCommit'] = false;
-            $request = $operation === 'email' ? $patch : $post;
-            $result = $action->handle($request, $target->getId()->toString());
-            self::assertTrue($state['atCommit'], 'The already-admitted operation must reach the transaction boundary.');
-            self::assertSame(403, $result->getStatusCode(), $operation);
-            self::assertSame([], $writes, 'No User, grant, delivery or audit work may run inside the transaction.');
-        }
-    }
-
-    /**
-     * Supplies the existing guard with synthetic locked identities
-     */
-    private function commit(
-        ProtectedAccountAccess $access,
-        GuardedAccountCommit $guard,
-        CommandBus $commands
-    ): AccountAdministrationCommit {
-        $db = $this->createStub(Connection::class);
-        $db->method('isTransactionActive')->willReturn(true);
-        $db->method('fetchOne')->willReturn('present');
-
-        [$lockUser, $lockSession] = $this->mappedIdLocks($db);
-
-        return new AccountAdministrationCommit($db, $lockUser, $lockSession, $access, $guard, $commands);
-    }
-
-    /**
-     * Runs the callback at a simulated transaction boundary
-     *
-     * @phpstan-param (Closure(): void)|null $atCommit
-     */
-    private function guard(?Closure $atCommit = null): GuardedAccountCommit
+    private function guard(): GuardedAccountCommit
     {
         $unit = $this->createStub(TransactionalUnitOfWork::class);
-        $unit->method('commitTransactional')->willReturnCallback(
-            static function (callable $operation) use ($atCommit): mixed {
-                $atCommit?->__invoke();
-
-                return $operation();
-            }
-        );
+        $unit->method('commitTransactional')->willReturnCallback(static fn(callable $operation): mixed => $operation());
 
         return new GuardedAccountCommit($unit);
     }

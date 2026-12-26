@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Adapter\Http\Account;
 
-use App\Adapter\Http\Action\Api\Auth\AccountValidationAction;
-use App\Adapter\Http\Action\Api\Invitation\IssueInvitationAction;
+use App\Adapter\Http\Action\Api\V1\Invitations\IssueInvitationAction;
+use App\Adapter\Http\Action\Api\V1\Validations\ReadValidationAction;
 use App\Adapter\Http\Input\Account\AccountAuthInput;
 use App\Adapter\Http\Input\Account\AccountAuthOperation;
 use App\Adapter\Http\Security\Account\AccountAuthAttempts;
@@ -48,7 +48,7 @@ final class AccountAuthInputTest extends TestCase
         $admission = new CookieMutationAdmission(self::ORIGIN, str_repeat('s', 64));
         $input = $this->input($this->createStub(Connection::class), $admission);
         $this->expectException(LogicException::class);
-        $input->validatedMutation($this->request($admission, '{}'), 'POST', AccountValidationAction::class.'::handle');
+        $input->validatedMutation($this->request($admission, '{}'), 'POST', ReadValidationAction::class.'::handle');
     }
 
     /**

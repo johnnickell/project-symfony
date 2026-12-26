@@ -20,7 +20,6 @@ use Fight\AccessControl\Application\AccessControl\PasswordResetGrant\Service\Pas
 use Fight\AccessControl\Domain\AccessControl\ActivationGrant\ActivationGrant;
 use Fight\AccessControl\Domain\AccessControl\PasswordResetGrant\PasswordResetGrant;
 use Fight\AccessControl\Domain\AccessControl\PasswordResetGrant\PasswordResetGrantRepository;
-use Fight\AccessControl\Domain\AccessControl\RefreshSession\RefreshSessionId;
 use Fight\AccessControl\Domain\AccessControl\Role\RoleRepository;
 use Fight\AccessControl\Domain\AccessControl\User\UserId;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -97,29 +96,29 @@ trait MappedAccountRows
     }
 
     /**
-     * Builds mapped repositories with synthetic identities for ID-only locks
+     * Builds mapped repositories with synthetic identities for an ID-only User lock
      *
-     * @return array{Closure(UserId): bool, Closure(RefreshSessionId): bool}
+     * @return Closure(UserId): bool
      */
-    private function mappedIdLocks(Connection&Stub $connection, ?string $missingId = null): array
+    private function mappedUserWriteLock(Connection&Stub $connection): Closure
     {
         $connection->method('executeQuery')->willReturnCallback(
-            function (string $sql, array $params) use ($missingId): Result {
+            function (string $sql, array $params): Result {
                 $id = $params[0];
 
-                return $id === $missingId ? $this->scalarResult() : $this->projectedResult($sql, ['id' => $id]);
+                return $this->projectedResult($sql, ['id' => $id]);
             }
         );
 
-        return $this->authorityLocks($connection);
+        return $this->userWriteLock($connection);
     }
 
     /**
-     * Returns owning locks over a connection with already configured test results
+     * Returns the User write lock over a connection with already configured test results
      *
-     * @return array{Closure(UserId): bool, Closure(RefreshSessionId): bool}
+     * @return Closure(UserId): bool
      */
-    private function authorityLocks(Connection&Stub $connection): array
+    private function userWriteLock(Connection&Stub $connection): Closure
     {
         $manager = $this->mappedManager($connection);
         $sessions = new DoctrineRefreshSessionRepository($connection, $manager);
@@ -131,7 +130,7 @@ trait MappedAccountRows
             $manager
         );
 
-        return [$users->lock(...), $sessions->lock(...)];
+        return $users->lock(...);
     }
 
     /**

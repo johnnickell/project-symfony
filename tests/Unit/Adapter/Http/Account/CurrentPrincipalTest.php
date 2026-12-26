@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Adapter\Http\Account;
 
-use App\Adapter\Http\Action\Api\Auth\AccountValidationAction;
-use App\Adapter\Http\Action\Api\User\CurrentPrincipalAction;
-use App\Adapter\Http\Responder\Api\Auth\AccountValidationResponder;
-use App\Adapter\Http\Responder\Api\User\CurrentPrincipalResponder;
+use App\Adapter\Http\Action\Api\V1\Me\GetCurrentUserAction;
+use App\Adapter\Http\Action\Api\V1\Validations\ReadValidationAction;
+use App\Adapter\Http\Responder\Api\V1\Me\GetCurrentUserResponder;
+use App\Adapter\Http\Responder\Api\V1\Validations\ReadValidationResponder;
 use App\Adapter\Http\Response\AccountResponse;
 use App\Adapter\Http\Security\Account\AccountAccessJwt;
 use App\Adapter\Http\Security\Account\AccountCookies;
@@ -49,10 +49,10 @@ use Symfony\Component\HttpFoundation\RequestStack;
 #[CoversClass(BearerAuthenticationContext::class)]
 #[CoversClass(AccountAccessJwt::class)]
 #[CoversClass(CookieMutationAdmission::class)]
-#[CoversClass(CurrentPrincipalAction::class)]
-#[CoversClass(CurrentPrincipalResponder::class)]
-#[CoversClass(AccountValidationAction::class)]
-#[CoversClass(AccountValidationResponder::class)]
+#[CoversClass(GetCurrentUserAction::class)]
+#[CoversClass(GetCurrentUserResponder::class)]
+#[CoversClass(ReadValidationAction::class)]
+#[CoversClass(ReadValidationResponder::class)]
 #[CoversClass(AccountResponse::class)]
 final class CurrentPrincipalTest extends TestCase
 {
@@ -78,13 +78,13 @@ final class CurrentPrincipalTest extends TestCase
         $queries->expects($this->exactly(2))->method('fetch')->with(self::callback(
             static fn ($query): bool => $query instanceof GetUserById && $query->getUserId()->equals($user->getId())
         ))->willReturn(UserView::fromUser($user));
-        $action = new CurrentPrincipalAction(
+        $action = new GetCurrentUserAction(
             new CookieMutationAdmission(self::ORIGIN, str_repeat('k', 32)),
             static function () use (&$responses): AuthenticatedUserPrincipal {
                 return array_shift($responses) ?? throw new PrincipalResolutionException('Terminal session.');
             },
             $queries,
-            new CurrentPrincipalResponder(),
+            new GetCurrentUserResponder(),
             $this->failures()
         );
         $request = Request::create(self::ORIGIN.'/api/v1/me');
@@ -196,11 +196,11 @@ final class CurrentPrincipalTest extends TestCase
         }
 
         $request = Request::create(self::ORIGIN.'/api/v1/me');
-        $action = new CurrentPrincipalAction(
+        $action = new GetCurrentUserAction(
             new CookieMutationAdmission(self::ORIGIN, str_repeat('k', 32)),
             static fn (): AuthenticatedUserPrincipal => $principal,
             $queries,
-            new CurrentPrincipalResponder(),
+            new GetCurrentUserResponder(),
             $this->failures()
         );
         self::assertSame(401, $action->handle($request)->getStatusCode());
@@ -222,9 +222,9 @@ final class CurrentPrincipalTest extends TestCase
      */
     public function testOnlyPublishesSafeVersionedLoginRules(): void
     {
-        $action = new AccountValidationAction(
+        $action = new ReadValidationAction(
             new CookieMutationAdmission(self::ORIGIN, str_repeat('k', 32)),
-            new AccountValidationResponder(),
+            new ReadValidationResponder(),
             $this->failures()
         );
         $url = self::ORIGIN.'/api/v1/validations/login';
@@ -249,9 +249,9 @@ final class CurrentPrincipalTest extends TestCase
     #[DataProvider('publicCredentialForms')]
     public function testPublishesCredentialFormShape(string $form, array $fields): void
     {
-        $action = new AccountValidationAction(
+        $action = new ReadValidationAction(
             new CookieMutationAdmission(self::ORIGIN, str_repeat('k', 32)),
-            new AccountValidationResponder(),
+            new ReadValidationResponder(),
             $this->failures()
         );
         $request = Request::create(self::ORIGIN.'/api/v1/validations/'.$form);
