@@ -11,6 +11,7 @@ use App\Adapter\Http\Responder\Api\V1\Auth\ActivateInvitationResponder;
 use Closure;
 use Fight\AccessControl\Application\AccessControl\User\Authentication\UserAuthentication;
 use Fight\AccessControl\Domain\AccessControl\Audit\AnonymousId;
+use Fight\Common\Application\Attribute\Validation;
 use Fight\Common\Application\Error\Exception\AuthenticationRequired;
 use Fight\Common\Application\Error\Exception\StateConflict;
 use ProjectTooling\OpenApi\OpenApiOperation;
@@ -55,6 +56,15 @@ final readonly class ActivateInvitationAction
             'password_confirmation' => AccountWire::NEW_PASSWORD
         ]
     )]
+    #[Validation(formName: 'invitation_activation', rules: [
+        ...NewPasswordPolicy::RULES['fields'],
+        ['field' => 'user_id', 'label' => 'User', 'rules' => 'required|type[string]'],
+        [
+            'field' => 'credential',
+            'label' => 'Activation credential',
+            'rules' => 'required|type[string]|min_length[1]|max_length['.AccountAuthInput::LIMITS['activation'].']'
+        ]
+    ])]
     #[Route(
         '/api/v1/auth/activate',
         name: 'account_activate',
@@ -64,7 +74,7 @@ final readonly class ActivateInvitationAction
     public function handle(#[SensitiveParameter] Request $request): JsonResponse
     {
         try {
-            $input = $this->input->redeem($request, activation: true);
+            $input = $this->input->redeem($request, __METHOD__, activation: true);
             ($this->policy)()->requireAccepted($input['password']);
             $tokens = $this->authentication->activate(
                 $input['user'],

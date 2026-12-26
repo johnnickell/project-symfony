@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Adapter\Http\Account;
 
-use App\Adapter\Persistence\Access\AccountCatalogWriteLock;
 use App\Adapter\Persistence\Access\GuardedAccountCommit;
 use App\Application\Account\ManagedAccountPolicy;
 use Closure;
@@ -130,7 +129,6 @@ final readonly class AccountInvitationIssuer
         EmailAddress $emailAddress,
         bool $assigning
     ): void {
-        AccountCatalogWriteLock::lock($this->connection);
         if (!$this->roleRepository->validateCurrent($managedRole)) {
             throw new StateConflict();
         }

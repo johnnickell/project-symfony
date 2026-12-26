@@ -6,15 +6,13 @@ namespace App\Adapter\Http\Action\Api\V1\Roles;
 
 use App\Adapter\Http\Account\RoleMutationFailure;
 use App\Adapter\Http\Input\Account\AccountAuthInput;
-use App\Adapter\Http\Input\Account\CustomRoleInput;
-use App\Adapter\Http\Input\Account\JsonBody;
 use App\Adapter\Http\OpenApi\AccountWire;
 use App\Adapter\Http\Responder\Api\V1\Roles\CreateCustomRoleResponder;
 use App\Adapter\Http\Security\Account\ProtectedAccountAccess;
 use Fight\AccessControl\Domain\AccessControl\Role\Command\CreateCustomRole;
 use Fight\AccessControl\Domain\AccessControl\Role\RoleId;
+use Fight\AccessControl\Domain\AccessControl\Role\RoleName;
 use Fight\Common\Application\Attribute\Validation;
-use Fight\Common\Application\Error\Exception\InvalidInput;
 use Fight\Common\Application\Messaging\Command\CommandBus;
 use ProjectTooling\OpenApi\OpenApiOperation;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -57,8 +55,9 @@ final readonly class CreateCustomRoleAction
             ]
         ]
     )]
-    #[JsonBody]
-    #[Validation(rules: [['field' => 'name', 'label' => 'Role mutation input', 'rules' => 'required']])]
+    #[Validation(rules: [
+        ['field' => 'name', 'label' => 'Role name', 'rules' => 'required|type[string]|max_length[255]']
+    ])]
     #[IsGranted('PERMISSION_TO:'.self::PERMISSION)]
     #[Route(
         '/api/v1/roles',
@@ -70,14 +69,11 @@ final readonly class CreateCustomRoleAction
     {
         try {
             $actor = $this->access->requirePermission(self::PERMISSION);
+            /** @var array{name: string} $body */
             $body = $this->input->validatedMutation($request, 'POST', __METHOD__);
-            $fields = array_flip(['name']);
-            if (count($body) !== count($fields) || array_diff_key($body, $fields) !== []) {
-                throw new InvalidInput();
-            }
 
             $id = RoleId::generate();
-            $command = new CreateCustomRole($actor->getUserId(), $id, CustomRoleInput::name($body['name']));
+            $command = new CreateCustomRole($actor->getUserId(), $id, RoleName::fromString($body['name']));
             $this->commands->execute($command);
 
             return $this->responder->respond($id);

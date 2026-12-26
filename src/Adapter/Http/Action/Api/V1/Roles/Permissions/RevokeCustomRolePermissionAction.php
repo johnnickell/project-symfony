@@ -7,7 +7,6 @@ namespace App\Adapter\Http\Action\Api\V1\Roles\Permissions;
 use App\Adapter\Http\Account\AccountCatalogQueries;
 use App\Adapter\Http\Account\RoleMutationFailure;
 use App\Adapter\Http\Input\Account\AccountAuthInput;
-use App\Adapter\Http\Input\Account\JsonBody;
 use App\Adapter\Http\OpenApi\AccountWire;
 use App\Adapter\Http\Responder\Api\V1\Roles\Permissions\ChangeRolePermissionResponder;
 use App\Adapter\Http\Security\Account\ProtectedAccountAccess;
@@ -16,7 +15,6 @@ use Fight\AccessControl\Domain\AccessControl\Role\Command\RevokePermissionFromCu
 use Fight\AccessControl\Domain\AccessControl\Role\RoleId;
 use Fight\AccessControl\Domain\AccessControl\Role\RoleRevision;
 use Fight\Common\Application\Attribute\Validation;
-use Fight\Common\Application\Error\Exception\InvalidInput;
 use Fight\Common\Application\Messaging\Command\CommandBus;
 use ProjectTooling\OpenApi\OpenApiOperation;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -54,10 +52,9 @@ final readonly class RevokeCustomRolePermissionAction
         AccountWire::BEARER,
         body: ['confirm' => AccountWire::CONFIRMED, 'expected_revision' => AccountWire::ROLE_REVISION]
     )]
-    #[JsonBody]
     #[Validation(rules: [
-        ['field' => 'confirm', 'label' => 'Role mutation input', 'rules' => 'required'],
-        ['field' => 'expected_revision', 'label' => 'Role revision', 'rules' => 'required']
+        ['field' => 'expected_revision', 'label' => 'Role revision', 'rules' => 'required|type[string]'],
+        ['field' => 'confirm', 'label' => 'Confirmation', 'rules' => 'required|true']
     ])]
     #[IsGranted('PERMISSION_TO:'.self::PERMISSION)]
     #[Route(
@@ -71,13 +68,6 @@ final readonly class RevokeCustomRolePermissionAction
         try {
             $actor = $this->access->requirePermission(self::PERMISSION);
             $body = $this->input->validatedMutation($request, 'DELETE', __METHOD__);
-            $fields = array_flip(['confirm', 'expected_revision']);
-            if (
-                count($body) !== count($fields) || array_diff_key($body, $fields) !== []
-                || ($body['confirm'] ?? null) !== true
-            ) {
-                throw new InvalidInput();
-            }
 
             $id = RoleId::fromString(ProtectedAccountAccess::canonicalId($roleId));
             $permission = PermissionId::fromString(ProtectedAccountAccess::canonicalId($permissionId));

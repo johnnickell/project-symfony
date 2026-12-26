@@ -8,6 +8,7 @@ use App\Adapter\Http\Input\Account\AccountAuthInput;
 use App\Adapter\Http\OpenApi\AccountWire;
 use App\Adapter\Http\Responder\Api\V1\Auth\LoginResponder;
 use Fight\AccessControl\Application\AccessControl\User\Authentication\UserAuthentication;
+use Fight\Common\Application\Attribute\Validation;
 use ProjectTooling\OpenApi\OpenApiOperation;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -45,6 +46,19 @@ final readonly class LoginAction
             'remember' => ['type' => 'boolean']
         ]
     )]
+    #[Validation(formName: 'login', rules: [
+        [
+            'field' => 'email',
+            'label' => 'email',
+            'rules' => 'required|type[string]|min_length[1]|max_length['.AccountAuthInput::LIMITS['email'].']'
+        ],
+        [
+            'field' => 'password',
+            'label' => 'password',
+            'rules' => 'required|type[string]|min_length[1]|max_length['.AccountAuthInput::LIMITS['password'].']'
+        ],
+        ['field' => 'remember', 'label' => 'Remember', 'rules' => 'required|type[bool]']
+    ])]
     #[Route(
         '/api/v1/auth/login',
         name: 'account_login',
@@ -54,7 +68,7 @@ final readonly class LoginAction
     public function handle(Request $request): JsonResponse
     {
         try {
-            $input = $this->input->login($request);
+            $input = $this->input->login($request, __METHOD__);
             $tokens = $this->authentication->login($input['email'], $input['password'], $input['remember']);
 
             return $this->responder->respond($tokens);

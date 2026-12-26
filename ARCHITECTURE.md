@@ -202,11 +202,10 @@ Concurrent writes can briefly change the count between reads.
 User role labels resolve by exact ID and expose no
 permission data. The workspace supplies the packed User detail with its administration service and an outcome
 callback, so it can show the result of a confirmed change alongside refreshed state. User lifecycle and assignment
-Actions require exact permissions and confirmation before package work. Assigning Super Admin requires a separate
-permission and confirmation. The transaction protects the last active managed Super Admin and checks the exact
-assignment target and role. The package owns the state change and its audit. The last-active-Super-Admin rule is
-existing Symfony behavior. AccessControl TASK-00303 specifies disablement without that guarantee, so adopting
-its use case is where the starter removes this rule.
+Actions require exact permissions and confirmation before dispatch. Disablement uses the package's eligibility
+and audit rules. Assigning Super Admin requires a separate permission and confirmation. The existing exact
+target and Role compatibility checks remain during assignment until the package assignment use cases replace
+them.
 
 Custom Role Actions check the exact mutation permission and dispatch directly. The released handlers own target
 eligibility, revision checks, membership changes and audit.
@@ -216,9 +215,12 @@ mutation audit record. Acknowledgements do not carry authority snapshots. The wo
 page's pending permission operation across authority refresh. With fresh read access in the same table visit,
 the pack reopens the panel and reads committed membership. A table query change discards the pending reread,
 not the server operation. The client does not retry the write. The private OpenAPI export combines the `local` route collection with
-operation attributes on Actions, response attributes on Responders and released AccessControl component schemas. The HTTP surface
-exposes only the allowlisted form metadata, not the document. Activation and reset forms describe the two password fields;
-link identifiers and credentials are supplied separately by the packed client and validated on the server.
+operation attributes on Actions, response attributes on Responders and released AccessControl component schemas.
+The public validation endpoint serves browser-safe rules projected from the five named Action declarations
+when Symfony builds its container. React Foundation uses these rules with Formik and maps the
+approved HTTP 400 field feedback. Server-only failures keep their generic errors. Activation and reset
+forms describe the two password fields. The client supplies link identifiers and credentials separately
+for server validation.
 
 New schemas, mappings, repositories, migrations, records and presentation models belong here, but implementation
 requires an accepted, authorized TASK. Preserve legacy requirement authority under

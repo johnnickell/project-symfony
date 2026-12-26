@@ -6,7 +6,6 @@ namespace App\Adapter\Http\Action\Api\V1\Users\Sessions;
 
 use App\Adapter\Http\Account\SessionAdministration;
 use App\Adapter\Http\Input\Account\AccountAuthInput;
-use App\Adapter\Http\Input\Account\JsonBody;
 use App\Adapter\Http\OpenApi\AccountWire;
 use App\Adapter\Http\Responder\Api\V1\Sessions\RevokeSessionResponder;
 use App\Adapter\Http\Security\Account\ProtectedAccountAccess;
@@ -63,8 +62,9 @@ final readonly class RevokeUserSessionAction
         AccountWire::BEARER,
         body: ['reason' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 500]]
     )]
-    #[JsonBody]
-    #[Validation(rules: [['field' => 'reason', 'label' => 'Reason', 'rules' => 'required']])]
+    #[Validation(rules: [
+        ['field' => 'reason', 'label' => 'Reason', 'rules' => 'required|type[string]|max_length[500]']
+    ])]
     #[IsGranted('PERMISSION_TO:'.self::PERMISSION)]
     #[Route(
         '/api/v1/users/{userId}/sessions/{sessionId}',
@@ -87,7 +87,9 @@ final readonly class RevokeUserSessionAction
                 throw new PermissionDenied();
             }
 
-            $reason = $this->reason($this->input->validateJsonBody($body, __METHOD__));
+            /** @var array{reason: string} $input */
+            $input = $this->input->validateJsonBody($body, __METHOD__);
+            $reason = $this->reason($input['reason']);
 
             $session = $this->sessions->getById($id);
             if ($session === null || !$session->getId()->equals($id) || !$session->getUserId()->equals($owner)) {
@@ -109,16 +111,9 @@ final readonly class RevokeUserSessionAction
 
     /**
      * Validates one bounded explanation, not URLs or likely secrets
-     *
-     * @param array<string, mixed> $input
      */
-    private function reason(#[SensitiveParameter] array $input): SessionRevocationReason
+    private function reason(#[SensitiveParameter] string $raw): SessionRevocationReason
     {
-        $raw = $input['reason'] ?? null;
-        if (count($input) !== 1 || !is_string($raw) || mb_strlen($raw, 'UTF-8') > 500) {
-            throw new InvalidInput();
-        }
-
         try {
             $reason = SessionRevocationReason::fromString($raw);
         } catch (SessionRevocationReasonException) {

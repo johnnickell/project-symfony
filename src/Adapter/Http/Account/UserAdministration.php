@@ -15,7 +15,6 @@ use Fight\AccessControl\Domain\AccessControl\Role\Role;
 use Fight\AccessControl\Domain\AccessControl\Role\RoleId;
 use Fight\AccessControl\Domain\AccessControl\Role\RoleRepository;
 use Fight\AccessControl\Domain\AccessControl\User\Command\AssignRoleToUser;
-use Fight\AccessControl\Domain\AccessControl\User\Command\DisableUser;
 use Fight\AccessControl\Domain\AccessControl\User\Command\RemoveRoleFromUser;
 use Fight\AccessControl\Domain\AccessControl\User\User;
 use Fight\AccessControl\Domain\AccessControl\User\UserId;
@@ -47,26 +46,9 @@ final readonly class UserAdministration
         private Closure $lockUserForWrite,
         private ManagedAccountPolicy $managedAccountPolicy,
         private UserRepository $users,
-        private RoleRepository $roles
+        private RoleRepository $roles,
+        private string $managedSuperAdminRoleId
     ) {
-    }
-
-    /**
-     * Checks last-active-Super-Admin eligibility during the package disablement transaction
-     */
-    public function disable(DisableUser $command): void
-    {
-        $this->commit->dispatch(function () use ($command): void {
-            AccountCatalogWriteLock::lock($this->connection);
-            $user = $this->lockedTarget($command->getUserId());
-            if ($user === null) {
-                throw new StateConflict();
-            }
-
-            if ($user->getState() === UserState::ACTIVE) {
-                $this->preventLastAdminDisable($user);
-            }
-        }, fn() => $this->commands->execute($command));
     }
 
     /**
@@ -84,7 +66,7 @@ final readonly class UserAdministration
             throw new StateConflict();
         }
 
-        $elevated = $roleId->toString() === ManagedAccountPolicy::ROLE_IDS[Role::SUPER_ADMIN_NAME];
+        $elevated = $roleId->toString() === $this->managedSuperAdminRoleId;
         if ($elevated) {
             // Preserve target and role error precedence for requests to elevate another user.
             $this->assertActiveTarget($target, $this->users->getById($target));
@@ -104,7 +86,8 @@ final readonly class UserAdministration
         };
         $this->commit->dispatch(function () use ($target, $roleId, $assign, $elevated): void {
             AccountCatalogWriteLock::lock($this->connection);
-            $this->assertActiveTarget($target, $this->lockedTarget($target));
+            $user = ($this->lockUserForWrite)($target) ? $this->users->getById($target) : null;
+            $this->assertActiveTarget($target, $user);
             $this->assignmentRole($roleId, $assign, $elevated);
             if ($elevated) {
                 $this->superAdmin();
@@ -141,37 +124,6 @@ final readonly class UserAdministration
             || ($elevated && !$assign)
             || (!$elevated && $role->getName()->toString() === Role::SUPER_ADMIN_NAME)
         ) {
-            throw new StateConflict();
-        }
-    }
-
-    /**
-     * Resolves only a still-current target after its identity row has been locked
-     */
-    private function lockedTarget(UserId $target): ?User
-    {
-        $user = ($this->lockUserForWrite)($target) ? $this->users->getById($target) : null;
-
-        return $user?->getId()->equals($target) ? $user : null;
-    }
-
-    /**
-     * Rejects disabling the last active Super Admin under the catalog fence
-     */
-    private function preventLastAdminDisable(User $user): void
-    {
-        $adminId = ManagedAccountPolicy::ROLE_IDS[Role::SUPER_ADMIN_NAME];
-        if (!array_any($user->getRoleIds(), static fn(RoleId $id): bool => $id->toString() === $adminId)) {
-            return;
-        }
-
-        $this->superAdmin();
-        $sql = <<<'SQL'
-            SELECT 1 FROM users
-            WHERE id <> ? AND state = ? AND jsonb_exists(role_ids, ?) LIMIT 1
-            SQL;
-        $other = $this->connection->fetchOne($sql, [$user->getId()->toString(), UserState::ACTIVE->value, $adminId]);
-        if ($other === false) {
             throw new StateConflict();
         }
     }

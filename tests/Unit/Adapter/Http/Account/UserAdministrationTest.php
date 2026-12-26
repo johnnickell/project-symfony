@@ -32,6 +32,7 @@ use Doctrine\DBAL\Result;
 use Fight\AccessControl\Application\AccessControl\Timing\Service\Clock;
 use Fight\AccessControl\Domain\AccessControl\Authorization\AuthenticatedUserPrincipal;
 use Fight\AccessControl\Domain\AccessControl\Authorization\PrincipalPermission;
+use Fight\AccessControl\Domain\AccessControl\ManagedPolicy\ManagedPolicy;
 use Fight\AccessControl\Domain\AccessControl\Permission\PermissionId;
 use Fight\AccessControl\Domain\AccessControl\Permission\PermissionName;
 use Fight\AccessControl\Domain\AccessControl\RefreshSession\RefreshSessionId;
@@ -58,6 +59,9 @@ use Fight\Common\Domain\Value\Internet\EmailAddress;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Config\FileLocator;
+use Symfony\Component\DependencyInjection\ContainerBuilder;
+use Symfony\Component\DependencyInjection\Loader\PhpFileLoader;
 use Symfony\Component\HttpFoundation\Request;
 
 /**
@@ -150,8 +154,6 @@ final class UserAdministrationTest extends TestCase
         [$restore] = $this->actions($target, null, $this->principal('RESTORE_USERS'), null, operation: 'restore');
         $restoreRequest = $this->request('POST', ['confirm' => true, 'restoration_state' => 'active']);
         self::assertSame(409, $restore->handle($restoreRequest, UserId::generate()->toString())->getStatusCode());
-        [$unlocked] = $this->actions($target, null, $actor, null, unlocked: $target->getId());
-        self::assertSame(409, $unlocked->handle($request(), $id)->getStatusCode());
         $withoutRights = new AuthenticatedUserPrincipal(
             $actor->getUserId(),
             $actor->getRefreshSessionId(),
@@ -210,26 +212,26 @@ final class UserAdministrationTest extends TestCase
     }
 
     /**
-     * Fails closed before disabling an elevated target if the managed definition is inconsistent
+     * Dispatches disablement even when the target's installed managed Role definition is incomplete
      */
-    public function testInvalidAdminDefinitionPreventsDisablingItsMember(): void
+    public function testDisablementDoesNotRequireManagedRoleDefinition(): void
     {
         $target = $this->target();
         $role = $this->adminRole();
         $target->assignRole($role->getId(), new DateTimeImmutable());
-        [$action] = $this->actions($target, $role, $this->principal('DISABLE_USERS'), null);
-        self::assertSame(409, $action->handle(
+        [$action] = $this->actions($target, $role, $this->principal('DISABLE_USERS'), DisableUser::class);
+        self::assertSame(200, $action->handle(
             $this->request('POST', ['confirm' => true]),
             $target->getId()->toString()
         )->getStatusCode());
     }
 
     /**
-     * Protects the last installed administrator while allowing another to be disabled
+     * Resolves the installed elevated definition for assignment
      */
-    public function testLastAdminCheckUsesTheAuthoritativeManagedDefinition(): void
+    public function testElevationUsesTheAuthoritativeManagedDefinition(): void
     {
-        $definition = ManagedAccountPolicy::definition()->getRoles()[1];
+        $definition = $this->managedPolicy()->getRoles()[1];
         $admin = Role::defineManaged(
             $definition->getId(),
             $definition->getName(),
@@ -239,13 +241,8 @@ final class UserAdministrationTest extends TestCase
         $target = $this->target();
         $target->assignRole($admin->getId(), new DateTimeImmutable());
 
-        $actor = $this->principal('DISABLE_USERS', 'MANAGE_USER_ROLES', 'ASSIGN_SUPER_ADMIN');
+        $actor = $this->principal('MANAGE_USER_ROLES', 'ASSIGN_SUPER_ADMIN');
         $id = $target->getId()->toString();
-        [$last] = $this->actions($target, $admin, $actor, null, otherAdmin: false);
-        $disable = fn(): Request => $this->request('POST', ['confirm' => true]);
-        self::assertSame(409, $last->handle($disable(), $id)->getStatusCode());
-        [$notLast] = $this->actions($target, $admin, $actor, DisableUser::class);
-        self::assertSame(200, $notLast->handle($disable(), $id)->getStatusCode());
         [, $assign] = $this->actions($target, $admin, $actor, AssignRoleToUser::class);
         $confirmed = $this->request('PUT', ['confirm' => true, 'confirm_super_admin' => true]);
         self::assertSame(200, $assign->handle($confirmed, $id, $admin->getId()->toString())->getStatusCode());
@@ -274,8 +271,6 @@ final class UserAdministrationTest extends TestCase
         ?Role $role,
         AuthenticatedUserPrincipal $actor,
         ?string $expected,
-        ?UserId $unlocked = null,
-        bool $otherAdmin = true,
         string $operation = 'disable',
         bool $assigning = true
     ): array {
@@ -289,28 +284,21 @@ final class UserAdministrationTest extends TestCase
         $connection = $this->createStub(Connection::class);
         $connection->method('isTransactionActive')->willReturn(true);
         $locks = [];
-        $connection->method('fetchOne')->willReturnCallback(static function (string $sql) use (
-            $otherAdmin,
-            &$locks
-        ): int|false {
+        $connection->method('fetchOne')->willReturnCallback(static function (string $sql) use (&$locks): int {
             if (str_contains($sql, 'catalog_fences')) {
                 $locks[] = 'catalog';
             }
 
-            return !str_contains($sql, 'jsonb_exists') || $otherAdmin ? 1 : false;
+            return 1;
         });
         $connection->method('executeQuery')->willReturnCallback(
-            function (string $sql, array $params) use ($unlocked, &$locks): Result {
+            function (string $sql, array $params) use (&$locks): Result {
                 self::assertMatchesRegularExpression(
                     '/^SELECT \w+\.id AS \w+ FROM \w+ \w+ WHERE \w+\.id = \? FOR UPDATE$/',
                     $sql
                 );
                 $id = $params[0];
                 $locks[] = $id;
-
-                if ($id === $unlocked?->toString()) {
-                    return $this->scalarResult();
-                }
 
                 return $this->projectedResult($sql, ['id' => $id]);
             }
@@ -325,7 +313,7 @@ final class UserAdministrationTest extends TestCase
             $target,
             &$locks
         ): void {
-            if ($command instanceof EnableUser || $command instanceof RestoreUser) {
+            if ($command instanceof DisableUser || $command instanceof EnableUser || $command instanceof RestoreUser) {
                 if (!$command->getUserId()->equals($target->getId())) {
                     throw new ResourceNotFound();
                 }
@@ -348,9 +336,10 @@ final class UserAdministrationTest extends TestCase
             $guard,
             $bus,
             $this->userWriteLock($connection),
-            new ManagedAccountPolicy($roles),
+            new ManagedAccountPolicy($this->managedPolicy(), $roles),
             $users,
-            $roles
+            $roles,
+            $this->managedPolicy()->getRoles()[1]->getId()->toString()
         );
         $clock = $this->createStub(Clock::class);
         $transport = new CookieMutationAdmission(self::ORIGIN, str_repeat('a', 64));
@@ -377,7 +366,7 @@ final class UserAdministrationTest extends TestCase
             match ($operation) {
                 'enable' => new EnableUserAction($access, $input, $bus, $change),
                 'restore' => new RestoreUserAction($access, $input, $bus, $change),
-                default => new DisableUserAction($access, $input, $administration, $change)
+                default => new DisableUserAction($access, $input, $bus, $change)
             },
             $roleAction
         ];
@@ -389,7 +378,7 @@ final class UserAdministrationTest extends TestCase
     private function adminRole(): Role
     {
         return Role::defineManaged(
-            RoleId::fromString(ManagedAccountPolicy::ROLE_IDS[Role::SUPER_ADMIN_NAME]),
+            $this->managedPolicy()->getRoles()[1]->getId(),
             RoleName::fromString(Role::SUPER_ADMIN_NAME),
             [],
             new DateTimeImmutable()
@@ -441,5 +430,19 @@ final class UserAdministrationTest extends TestCase
         return Request::create(self::ORIGIN, $method, server: [
             'CONTENT_TYPE' => 'application/json', 'HTTP_ORIGIN' => self::ORIGIN
         ], content: json_encode($body, JSON_THROW_ON_ERROR));
+    }
+
+    /**
+     * Loads the same managed definitions as the application container
+     */
+    private function managedPolicy(): ManagedPolicy
+    {
+        $container = new ContainerBuilder();
+        new PhpFileLoader($container, new FileLocator(dirname(__DIR__, 5).'/config/access'))->load('policy.php');
+
+        $policy = $container->get(ManagedPolicy::class);
+        self::assertInstanceOf(ManagedPolicy::class, $policy);
+
+        return $policy;
     }
 }

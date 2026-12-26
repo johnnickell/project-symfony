@@ -15,6 +15,7 @@ use Fight\AccessControl\Domain\AccessControl\Audit\AnonymousId;
 use Fight\AccessControl\Domain\AccessControl\RefreshSession\RefreshCredential;
 use Fight\AccessControl\Domain\AccessControl\RefreshSession\RefreshSessionRepository;
 use Fight\AccessControl\Domain\AccessControl\User\UserId;
+use Fight\Common\Application\Attribute\Validation;
 use Fight\Common\Application\Error\Exception\AuthenticationRequired;
 use Fight\Common\Application\Error\Exception\StateConflict;
 use ProjectTooling\OpenApi\OpenApiOperation;
@@ -61,6 +62,11 @@ final readonly class CompletePasswordResetAction
             'password_confirmation' => AccountWire::NEW_PASSWORD
         ]
     )]
+    #[Validation(formName: 'password_reset_completion', rules: [
+        ...NewPasswordPolicy::RULES['fields'],
+        ['field' => 'user_id', 'label' => 'User', 'rules' => 'required|type[string]'],
+        ['field' => 'credential', 'label' => 'Reset credential', 'rules' => 'required|type[string]|min_length[1]']
+    ])]
     #[Route(
         '/api/v1/auth/password-reset/complete',
         name: 'account_password_reset_complete',
@@ -70,7 +76,7 @@ final readonly class CompletePasswordResetAction
     public function handle(#[SensitiveParameter] Request $request): JsonResponse
     {
         try {
-            $input = $this->input->redeem($request, activation: false);
+            $input = $this->input->redeem($request, __METHOD__, activation: false);
             $clear = $this->matchesBrowser($request, $input['user']);
             ($this->policy)()->requireAccepted($input['password']);
             $this->passwords->resetPassword(

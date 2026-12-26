@@ -67,6 +67,8 @@ return static function (ContainerConfigurator $container): void {
         $services->set($service)->arg('$connection', $account)
             ->arg('$lockUserForWrite', closure([service(DoctrineUserRepository::class), 'lock']));
     }
+    $services->get(UserAdministration::class)
+        ->arg('$managedSuperAdminRoleId', '%account.managed_super_admin_role_id%');
     $services->set(AccountInvitationRecovery::class)
         ->arg('$lockUserForWrite', closure([service(DoctrineUserRepository::class), 'lock']));
 };

@@ -6,7 +6,6 @@ namespace App\Adapter\Http\Action\Api\V1\Invitations;
 
 use App\Adapter\Http\Account\AccountInvitationIssuer;
 use App\Adapter\Http\Input\Account\AccountAuthInput;
-use App\Adapter\Http\Input\Account\JsonBody;
 use App\Adapter\Http\OpenApi\AccountWire;
 use App\Adapter\Http\Responder\Api\V1\Invitations\IssueInvitationResponder;
 use App\Adapter\Http\Security\Account\AccountAuthAttempts;
@@ -60,9 +59,14 @@ final readonly class IssueInvitationAction
         ],
         required: ['email', 'mode']
     )]
-    #[JsonBody]
     #[Validation(rules: [
-        ['field' => 'mode', 'label' => 'Invitation mode', 'rules' => 'required|in_list[ordinary,super_admin]']
+        ['field' => 'email', 'label' => 'Invitation email', 'rules' => 'required|type[string]'],
+        [
+            'field' => 'mode',
+            'label' => 'Invitation mode',
+            'rules' => 'required|type[string]|in_list[ordinary,super_admin]'
+        ],
+        ['field' => 'confirm_super_admin', 'label' => 'Confirm Super Admin', 'rules' => 'type[bool]']
     ])]
     #[IsGranted('PERMISSION_TO:'.self::PERMISSION)]
     #[Route('/api/v1/invitations', name: 'account_invitation_issue', methods: ['POST'])]
@@ -70,14 +74,11 @@ final readonly class IssueInvitationAction
     {
         try {
             $principal = $this->access->requirePermission(self::PERMISSION);
+            /** @var array{email: string, mode: string, confirm_super_admin?: bool} $input */
             $input = $this->input->validatedMutation($request, 'POST', __METHOD__);
-            $email = $input['email'] ?? null;
-            $mode = $input['mode'] ?? null;
-            if (
-                array_diff_key($input, array_flip(['email', 'mode', 'confirm_super_admin'])) !== []
-                || !is_string($email) || strlen($email) > AccountAuthInput::LIMITS['email']
-                || (array_key_exists('confirm_super_admin', $input) && !is_bool($input['confirm_super_admin']))
-            ) {
+            $email = $input['email'];
+            $mode = $input['mode'];
+            if (strlen($email) > AccountAuthInput::LIMITS['email']) {
                 throw new InvalidInput();
             }
 

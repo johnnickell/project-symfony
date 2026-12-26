@@ -12,7 +12,6 @@ use App\Adapter\Http\Action\Api\V1\Roles\Permissions\RevokeCustomRolePermissionA
 use App\Adapter\Http\Action\Api\V1\Roles\RemoveCustomRoleAction;
 use App\Adapter\Http\Action\Api\V1\Roles\RenameCustomRoleAction;
 use App\Adapter\Http\Input\Account\AccountAuthInput;
-use App\Adapter\Http\Input\Account\CustomRoleInput;
 use App\Adapter\Http\Responder\Api\V1\Roles\CreateCustomRoleResponder;
 use App\Adapter\Http\Responder\Api\V1\Roles\Permissions\ChangeRolePermissionResponder;
 use App\Adapter\Http\Responder\Api\V1\Roles\RemoveCustomRoleResponder;
@@ -82,7 +81,6 @@ use Throwable;
 #[CoversClass(AccountCatalogResponse::class)]
 #[CoversClass(RoleMutationFailure::class)]
 #[CoversClass(AccountCatalogQueries::class)]
-#[CoversClass(CustomRoleInput::class)]
 final class CustomRoleMutationTest extends TestCase
 {
     private const string ORIGIN = 'https://symfony-role-unit.example.test';

@@ -49,8 +49,9 @@ the Action's `handle()` method; do not import Slim callable syntax or PSR respon
 This replaces the earlier invokable-Action preference. The homepage example is
 `src/Adapter/Http/Action/Web/HomeAction.php` with `HomeResponder.php` in the same presentation boundary.
 
-- Actions map validated input and trusted actor/target context, dispatch one package or justified owned use case,
-  and delegate presentation. No business policy, persistence, transaction control or external-provider work.
+- Actions validate input, admit the caller, build a typed Command or Query and dispatch through its bus.
+  Responders present the result. AccessControl owns business eligibility, invariants, orchestration,
+  transactions, audit requirements and recovery.
 - Responders receive safe Views or explicit presentation context. They do not fetch missing business data or make
   policy decisions. Do not expose entities, hashes, credentials, grants or persistence models.
 - A purely presentational HTML page needs no invented command, query, handler or Domain layer. Preserve its route,
@@ -65,6 +66,12 @@ This replaces the earlier invokable-Action preference. The homepage example is
 Where supported metadata is used, group attributes in source order: OpenAPI → input source → Validation → access
 requirements → other metadata, one attribute block each. Preserve repeatable-group ordering and supported targets;
 Responder metadata normally describes responses. This is presentation order, not security execution order.
+
+Declare supported form validation on the receiving Action using Fight Common's `#[Validation]`.
+Name declarations only for forms that the browser renders. Project browser-safe field rules when
+building the container and let React Foundation hand them to Formik. Keep server checks authoritative
+and omit transport, credentials and server-only rules from the public result. See the
+[shared PHP-to-Formik standard](https://github.com/johnnickell/fight-agent-os/pull/672).
 
 ## PHP and naming
 

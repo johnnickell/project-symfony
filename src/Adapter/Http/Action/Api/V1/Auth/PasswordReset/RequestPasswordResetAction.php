@@ -9,6 +9,7 @@ use App\Adapter\Http\OpenApi\AccountWire;
 use App\Adapter\Http\Responder\Api\V1\Auth\PasswordReset\RequestPasswordResetResponder;
 use Closure;
 use Fight\AccessControl\Domain\AccessControl\PasswordResetGrant\Command\RequestPasswordReset;
+use Fight\Common\Application\Attribute\Validation;
 use Fight\Common\Application\Error\Exception\StateConflict;
 use Fight\Common\Application\Messaging\Command\CommandBus;
 use ProjectTooling\OpenApi\OpenApiOperation;
@@ -50,6 +51,13 @@ final readonly class RequestPasswordResetAction
         AccountWire::NONCE,
         body: ['email' => AccountWire::EMAIL]
     )]
+    #[Validation(formName: 'password_reset_request', rules: [
+        [
+            'field' => 'email',
+            'label' => 'email',
+            'rules' => 'required|type[string]|min_length[1]|max_length['.AccountAuthInput::LIMITS['email'].']'
+        ]
+    ])]
     #[Route(
         '/api/v1/auth/password-reset',
         name: 'account_password_reset',
@@ -59,7 +67,7 @@ final readonly class RequestPasswordResetAction
     public function handle(#[SensitiveParameter] Request $request): JsonResponse
     {
         try {
-            $email = $this->input->resetRequest($request);
+            $email = $this->input->resetRequest($request, __METHOD__);
             $started = ($this->monotonicNanoseconds)(true);
             try {
                 $this->commands->execute(new RequestPasswordReset($email));

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Adapter\Http\Response;
 
 use App\Adapter\Http\Account\CurrentSessionConflict;
+use App\Adapter\Http\Input\Account\FormValidationFailed;
 use App\Adapter\Http\Input\Account\NewPasswordPolicy;
 use App\Adapter\Http\Input\Account\NewPasswordRejected;
 use App\Adapter\Http\Security\Account\AccountCookies;
@@ -45,6 +46,7 @@ final readonly class AccountResponse
     {
         $currentPasswordMismatch = $failure instanceof CurrentPasswordMismatch;
         $presentation = match (true) {
+            $failure instanceof FormValidationFailed => new SafeHttpPresentation(data: ['fields' => $failure->fields]),
             $currentPasswordMismatch => new SafeHttpPresentation(
                 data: ['fields' => ['body.current_password' => ['Current password is incorrect.']]]
             ),

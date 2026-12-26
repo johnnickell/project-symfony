@@ -6,7 +6,6 @@ namespace App\Adapter\Http\Action\Api\V1\Roles;
 
 use App\Adapter\Http\Account\RoleMutationFailure;
 use App\Adapter\Http\Input\Account\AccountAuthInput;
-use App\Adapter\Http\Input\Account\JsonBody;
 use App\Adapter\Http\OpenApi\AccountWire;
 use App\Adapter\Http\Responder\Api\V1\Roles\RemoveCustomRoleResponder;
 use App\Adapter\Http\Security\Account\ProtectedAccountAccess;
@@ -14,7 +13,6 @@ use Fight\AccessControl\Domain\AccessControl\Role\Command\RemoveCustomRole;
 use Fight\AccessControl\Domain\AccessControl\Role\RoleId;
 use Fight\AccessControl\Domain\AccessControl\Role\RoleRevision;
 use Fight\Common\Application\Attribute\Validation;
-use Fight\Common\Application\Error\Exception\InvalidInput;
 use Fight\Common\Application\Messaging\Command\CommandBus;
 use ProjectTooling\OpenApi\OpenApiOperation;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -54,8 +52,10 @@ final readonly class RemoveCustomRoleAction
             'confirm'           => AccountWire::CONFIRMED
         ]
     )]
-    #[JsonBody]
-    #[Validation(rules: [['field' => 'expected_revision', 'label' => 'Role mutation input', 'rules' => 'required']])]
+    #[Validation(rules: [
+        ['field' => 'expected_revision', 'label' => 'Role revision', 'rules' => 'required|type[string]'],
+        ['field' => 'confirm', 'label' => 'Confirmation', 'rules' => 'required|true']
+    ])]
     #[IsGranted('PERMISSION_TO:'.self::PERMISSION)]
     #[Route(
         '/api/v1/roles/{roleId}',
@@ -68,13 +68,6 @@ final readonly class RemoveCustomRoleAction
         try {
             $actor = $this->access->requirePermission(self::PERMISSION);
             $body = $this->input->validatedMutation($request, 'DELETE', __METHOD__);
-            $fields = array_flip(['expected_revision', 'confirm']);
-            if (
-                count($body) !== count($fields) || array_diff_key($body, $fields) !== []
-                || ($body['confirm'] ?? null) !== true
-            ) {
-                throw new InvalidInput();
-            }
 
             $id = RoleId::fromString(ProtectedAccountAccess::canonicalId($roleId));
             $command = new RemoveCustomRole(

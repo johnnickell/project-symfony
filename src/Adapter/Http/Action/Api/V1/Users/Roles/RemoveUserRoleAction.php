@@ -6,14 +6,12 @@ namespace App\Adapter\Http\Action\Api\V1\Users\Roles;
 
 use App\Adapter\Http\Account\UserAdministration;
 use App\Adapter\Http\Input\Account\AccountAuthInput;
-use App\Adapter\Http\Input\Account\JsonBody;
 use App\Adapter\Http\OpenApi\AccountWire;
 use App\Adapter\Http\Responder\Api\V1\Users\Roles\ChangeUserRoleResponder;
 use App\Adapter\Http\Security\Account\ProtectedAccountAccess;
 use Fight\AccessControl\Domain\AccessControl\Role\RoleId;
 use Fight\AccessControl\Domain\AccessControl\User\UserId;
 use Fight\Common\Application\Attribute\Validation;
-use Fight\Common\Application\Error\Exception\InvalidInput;
 use ProjectTooling\OpenApi\OpenApiOperation;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -51,8 +49,7 @@ final readonly class RemoveUserRoleAction
         AccountWire::BEARER,
         body: ['confirm' => AccountWire::CONFIRMED]
     )]
-    #[JsonBody]
-    #[Validation(rules: [['field' => 'confirm', 'label' => 'Confirmation', 'rules' => 'required']])]
+    #[Validation(rules: [['field' => 'confirm', 'label' => 'Confirmation', 'rules' => 'required|true']])]
     #[IsGranted('PERMISSION_TO:'.self::PERMISSION)]
     #[Route(
         '/api/v1/users/{userId}/roles/{roleId}',
@@ -63,13 +60,7 @@ final readonly class RemoveUserRoleAction
     {
         try {
             $actor = $this->access->requirePermission(self::PERMISSION);
-            $body = $this->input->validatedMutation($request, 'DELETE', __METHOD__);
-            $allowed = ['confirm'];
-            if (
-                ($body['confirm'] ?? null) !== true || array_diff_key($body, array_flip($allowed)) !== []
-            ) {
-                throw new InvalidInput();
-            }
+            $this->input->validatedMutation($request, 'DELETE', __METHOD__);
 
             $target = UserId::fromString(ProtectedAccountAccess::canonicalId($userId));
             $role = RoleId::fromString(ProtectedAccountAccess::canonicalId($roleId));

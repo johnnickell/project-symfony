@@ -12,7 +12,6 @@ use App\Adapter\Persistence\Repository\Access\DoctrinePermissionRepository;
 use App\Adapter\Persistence\Repository\Access\DoctrineRefreshSessionRepository;
 use App\Adapter\Persistence\Repository\Access\DoctrineRoleRepository;
 use App\Adapter\Persistence\Repository\Access\DoctrineUserRepository;
-use App\Application\Account\ManagedAccountPolicy;
 use Fight\AccessControl\Application\AccessControl\PasswordResetGrant\Service\PasswordResetRevocationService;
 use Fight\AccessControl\Domain\AccessControl\ActivationGrant\ActivationGrantRepository;
 use Fight\AccessControl\Domain\AccessControl\Audit\AuditEvidenceRepository;
@@ -20,7 +19,6 @@ use Fight\AccessControl\Domain\AccessControl\Bootstrap\BootstrapEvidenceReposito
 use Fight\AccessControl\Domain\AccessControl\PasswordResetGrant\PasswordResetGrantRepository;
 use Fight\AccessControl\Domain\AccessControl\Permission\PermissionRepository;
 use Fight\AccessControl\Domain\AccessControl\RefreshSession\RefreshSessionRepository;
-use Fight\AccessControl\Domain\AccessControl\Role\Role;
 use Fight\AccessControl\Domain\AccessControl\Role\RoleId;
 use Fight\AccessControl\Domain\AccessControl\Role\RoleRepository;
 use Fight\AccessControl\Domain\AccessControl\User\UserRepository;
@@ -66,7 +64,7 @@ return static function (ContainerConfigurator $container): void {
     $services->set(DbalBootstrapEvidenceRepository::class)->args([
         $account,
         inline_service(RoleId::class)->factory([RoleId::class, 'fromString'])
-            ->args([ManagedAccountPolicy::ROLE_IDS[Role::SUPER_ADMIN_NAME]])
+            ->args(['%account.managed_super_admin_role_id%'])
     ]);
     $services->alias(BootstrapEvidenceRepository::class, DbalBootstrapEvidenceRepository::class);
 };

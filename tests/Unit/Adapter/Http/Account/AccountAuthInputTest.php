@@ -4,6 +4,11 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Adapter\Http\Account;
 
+use App\Adapter\Http\Action\Api\V1\Auth\ActivateInvitationAction;
+use App\Adapter\Http\Action\Api\V1\Auth\LoginAction;
+use App\Adapter\Http\Action\Api\V1\Auth\Password\ChangePasswordAction;
+use App\Adapter\Http\Action\Api\V1\Auth\PasswordReset\CompletePasswordResetAction;
+use App\Adapter\Http\Action\Api\V1\Auth\PasswordReset\RequestPasswordResetAction;
 use App\Adapter\Http\Action\Api\V1\Invitations\IssueInvitationAction;
 use App\Adapter\Http\Action\Api\V1\Validations\ReadValidationAction;
 use App\Adapter\Http\Input\Account\AccountAuthInput;
@@ -74,7 +79,7 @@ final class AccountAuthInputTest extends TestCase
         $admission = new CookieMutationAdmission(self::ORIGIN, str_repeat('k', 32));
         $this->expectException(InvalidInput::class);
 
-        $this->input($db, $admission)->login($this->request($admission, $body));
+        $this->input($db, $admission)->login($this->request($admission, $body), LoginAction::class.'::handle');
     }
 
     /**
@@ -112,9 +117,10 @@ final class AccountAuthInputTest extends TestCase
         $request = $this->request($transport, $body);
         $this->expectException(InvalidInput::class);
         match ($operation) {
-            'request' => $input->resetRequest($request),
-            'change' => $input->changePassword($request),
-            default => $input->redeem($request, activation: $operation === 'activate'),
+            'request' => $input->resetRequest($request, RequestPasswordResetAction::class.'::handle'),
+            'change' => $input->changePassword($request, ChangePasswordAction::class.'::handle'),
+            'activate' => $input->redeem($request, ActivateInvitationAction::class.'::handle', activation: true),
+            default => $input->redeem($request, CompletePasswordResetAction::class.'::handle', activation: false),
         };
     }
 
@@ -155,7 +161,7 @@ final class AccountAuthInputTest extends TestCase
         $request->headers->set($name, $value);
         $this->expectException(PermissionDenied::class);
 
-        $this->input($db, $admission)->login($request);
+        $this->input($db, $admission)->login($request, LoginAction::class.'::handle');
     }
 
     /**
@@ -211,10 +217,12 @@ final class AccountAuthInputTest extends TestCase
             return 1;
         });
         $admission = new CookieMutationAdmission(self::ORIGIN, str_repeat('k', 32));
-        $request = $this->request($admission, '{"email":"test@example.test","password":"synthetic","remember":true}');
+        $password = ' '.str_repeat('ü', 126).' ';
+        $body = ['email' => 'test@example.test', 'password' => $password, 'remember' => false];
+        $request = $this->request($admission, json_encode($body, JSON_THROW_ON_ERROR));
         self::assertSame(
-            ['email' => 'test@example.test', 'password' => 'synthetic', 'remember' => true],
-            $this->input($db, $admission)->login($request)
+            $body,
+            $this->input($db, $admission)->login($request, LoginAction::class.'::handle')
         );
         $key = str_repeat('a', 64);
         $expected = [

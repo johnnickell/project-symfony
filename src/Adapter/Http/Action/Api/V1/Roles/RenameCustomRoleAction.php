@@ -6,8 +6,6 @@ namespace App\Adapter\Http\Action\Api\V1\Roles;
 
 use App\Adapter\Http\Account\RoleMutationFailure;
 use App\Adapter\Http\Input\Account\AccountAuthInput;
-use App\Adapter\Http\Input\Account\CustomRoleInput;
-use App\Adapter\Http\Input\Account\JsonBody;
 use App\Adapter\Http\OpenApi\AccountWire;
 use App\Adapter\Http\Responder\Api\V1\Roles\RenameCustomRoleResponder;
 use App\Adapter\Http\Security\Account\ProtectedAccountAccess;
@@ -15,9 +13,9 @@ use Fight\AccessControl\Domain\AccessControl\Role\Command\RenameCustomRole;
 use Fight\AccessControl\Domain\AccessControl\Role\Query\GetRoleById;
 use Fight\AccessControl\Domain\AccessControl\Role\Query\RoleView;
 use Fight\AccessControl\Domain\AccessControl\Role\RoleId;
+use Fight\AccessControl\Domain\AccessControl\Role\RoleName;
 use Fight\AccessControl\Domain\AccessControl\Role\RoleRevision;
 use Fight\Common\Application\Attribute\Validation;
-use Fight\Common\Application\Error\Exception\InvalidInput;
 use Fight\Common\Application\Error\Exception\ResourceNotFound;
 use Fight\Common\Application\Messaging\Command\CommandBus;
 use Fight\Common\Application\Messaging\Query\QueryBus;
@@ -65,8 +63,10 @@ final readonly class RenameCustomRoleAction
             'expected_revision' => ['$ref' => '#/components/schemas/Fight.AccessControl.RoleRevision']
         ]
     )]
-    #[JsonBody]
-    #[Validation(rules: [['field' => 'expected_revision', 'label' => 'Role mutation input', 'rules' => 'required']])]
+    #[Validation(rules: [
+        ['field' => 'name', 'label' => 'Role name', 'rules' => 'required|type[string]|max_length[255]'],
+        ['field' => 'expected_revision', 'label' => 'Role revision', 'rules' => 'required|type[string]']
+    ])]
     #[IsGranted('PERMISSION_TO:'.self::PERMISSION)]
     #[Route(
         '/api/v1/roles/{roleId}',
@@ -78,17 +78,14 @@ final readonly class RenameCustomRoleAction
     {
         try {
             $actor = $this->access->requirePermission(self::PERMISSION);
+            /** @var array{name: string, expected_revision: string} $body */
             $body = $this->input->validatedMutation($request, 'PATCH', __METHOD__);
-            $fields = array_flip(['name', 'expected_revision']);
-            if (count($body) !== count($fields) || array_diff_key($body, $fields) !== []) {
-                throw new InvalidInput();
-            }
 
             $id = RoleId::fromString(ProtectedAccountAccess::canonicalId($roleId));
             $command = new RenameCustomRole(
                 $actor->getUserId(),
                 $id,
-                CustomRoleInput::name($body['name']),
+                RoleName::fromString($body['name']),
                 RoleRevision::fromString($body['expected_revision'])
             );
             $this->commands->execute($command);

@@ -6,7 +6,6 @@ namespace App\Adapter\Http\Action\Api\V1\Invitations;
 
 use App\Adapter\Http\Account\AccountInvitationRecovery;
 use App\Adapter\Http\Input\Account\AccountAuthInput;
-use App\Adapter\Http\Input\Account\JsonBody;
 use App\Adapter\Http\OpenApi\AccountWire;
 use App\Adapter\Http\Responder\Api\V1\Invitations\RecoverInvitationResponder;
 use App\Adapter\Http\Security\Account\ProtectedAccountAccess;
@@ -50,8 +49,7 @@ final readonly class CorrectInvitationEmailAction
         AccountWire::BEARER,
         body: ['email' => AccountWire::EMAIL]
     )]
-    #[JsonBody]
-    #[Validation(rules: [['field' => 'email', 'label' => 'Invitation email', 'rules' => 'required']])]
+    #[Validation(rules: [['field' => 'email', 'label' => 'Invitation email', 'rules' => 'required|type[string]']])]
     #[IsGranted('PERMISSION_TO:'.AccountInvitationRecovery::PERMISSION)]
     #[Route(
         '/api/v1/invitations/{userId}/email',
@@ -63,9 +61,10 @@ final readonly class CorrectInvitationEmailAction
         try {
             $principal = $this->access->requirePermission(AccountInvitationRecovery::PERMISSION);
             $target = UserId::fromString(ProtectedAccountAccess::canonicalId($userId));
+            /** @var array{email: string} $input */
             $input = $this->input->validatedMutation($request, 'PATCH', __METHOD__);
-            $raw = $input['email'] ?? null;
-            if (count($input) !== 1 || !is_string($raw) || strlen($raw) > AccountAuthInput::LIMITS['email']) {
+            $raw = $input['email'];
+            if (strlen($raw) > AccountAuthInput::LIMITS['email']) {
                 throw new InvalidInput();
             }
 

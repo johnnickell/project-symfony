@@ -4,17 +4,15 @@ declare(strict_types=1);
 
 namespace App\Adapter\Http\Action\Api\V1\Users;
 
-use App\Adapter\Http\Account\UserAdministration;
 use App\Adapter\Http\Input\Account\AccountAuthInput;
-use App\Adapter\Http\Input\Account\JsonBody;
 use App\Adapter\Http\OpenApi\AccountWire;
 use App\Adapter\Http\Responder\Api\V1\Users\ChangeUserLifecycleResponder;
 use App\Adapter\Http\Security\Account\ProtectedAccountAccess;
 use Fight\AccessControl\Domain\AccessControl\User\Command\DisableUser;
 use Fight\AccessControl\Domain\AccessControl\User\UserId;
 use Fight\Common\Application\Attribute\Validation;
-use Fight\Common\Application\Error\Exception\InvalidInput;
 use Fight\Common\Application\Error\Exception\StateConflict;
+use Fight\Common\Application\Messaging\Command\CommandBus;
 use ProjectTooling\OpenApi\OpenApiOperation;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -37,7 +35,7 @@ final readonly class DisableUserAction
     public function __construct(
         private ProtectedAccountAccess $access,
         private AccountAuthInput $input,
-        private UserAdministration $administration,
+        private CommandBus $commands,
         private ChangeUserLifecycleResponder $responder
     ) {
     }
@@ -52,8 +50,7 @@ final readonly class DisableUserAction
         AccountWire::BEARER,
         body: ['confirm' => AccountWire::CONFIRMED]
     )]
-    #[JsonBody]
-    #[Validation(rules: [['field' => 'confirm', 'label' => 'Confirmation', 'rules' => 'required']])]
+    #[Validation(rules: [['field' => 'confirm', 'label' => 'Confirmation', 'rules' => 'required|true']])]
     #[IsGranted('PERMISSION_TO:'.self::PERMISSION)]
     #[Route(
         '/api/v1/users/{userId}/disable',
@@ -64,17 +61,14 @@ final readonly class DisableUserAction
     {
         try {
             $actor = $this->access->requirePermission(self::PERMISSION);
-            $body = $this->input->validatedMutation($request, 'POST', __METHOD__);
+            $this->input->validatedMutation($request, 'POST', __METHOD__);
             $target = UserId::fromString(ProtectedAccountAccess::canonicalId($userId));
-            if (($body['confirm'] ?? null) !== true || count($body) !== 1) {
-                throw new InvalidInput();
-            }
 
             if ($target->equals($actor->getUserId())) {
                 throw new StateConflict();
             }
 
-            $this->administration->disable(new DisableUser($actor->getUserId(), $target));
+            $this->commands->execute(new DisableUser($actor->getUserId(), $target));
 
             return $this->responder->respond(null);
         } catch (Throwable $throwable) {

@@ -229,6 +229,8 @@ final class AccountInvitationRecoveryTest extends TestCase
         self::assertSame(403, $retry->handle($post, $id)->getStatusCode());
         self::assertSame(400, $correct->handle($patch('{"email":false}'), $id)->getStatusCode());
         self::assertSame(400, $correct->handle($patch('{"email":"not an address"}'), $id)->getStatusCode());
+        $overlongEmail = json_encode(['email' => str_repeat('é', 128)], JSON_THROW_ON_ERROR);
+        self::assertSame(400, $correct->handle($patch($overlongEmail), $id)->getStatusCode());
         self::assertSame(503, $retry->handle($post, $id)->getStatusCode());
         self::assertSame(409, $resend->handle($post, $id)->getStatusCode());
         $recovered = $correct->handle($patch('{"email":"Updated@example.test"}'), $id);

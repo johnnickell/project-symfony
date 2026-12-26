@@ -13,8 +13,10 @@ use App\Adapter\Http\Action\Api\V1\Auth\PasswordReset\CompletePasswordResetActio
 use App\Adapter\Http\Action\Api\V1\Auth\PasswordReset\RequestPasswordResetAction;
 use App\Adapter\Http\Action\Api\V1\Auth\RefreshAction;
 use App\Adapter\Http\Input\Account\AccountAuthInput;
+use App\Adapter\Http\Input\Account\FormValidationFailed;
 use App\Adapter\Http\Input\Account\NewPasswordPolicy;
 use App\Adapter\Http\Input\Account\NewPasswordRejected;
+use App\Adapter\Http\Input\Account\PublicFormSchemas;
 use App\Adapter\Http\Responder\Api\V1\Auth\ActivateInvitationResponder;
 use App\Adapter\Http\Responder\Api\V1\Auth\LoginResponder;
 use App\Adapter\Http\Responder\Api\V1\Auth\LogoutResponder;
@@ -83,6 +85,8 @@ use Throwable;
  */
 #[CoversClass(AccountAuthAttempts::class)]
 #[CoversClass(AccountAuthInput::class)]
+#[CoversClass(FormValidationFailed::class)]
+#[CoversClass(PublicFormSchemas::class)]
 #[CoversClass(AccountBearerAuthenticator::class)]
 #[CoversClass(AccountCookies::class)]
 #[CoversClass(AccountIdentity::class)]
@@ -385,6 +389,24 @@ final class AccountSessionActionsTest extends TestCase
         );
         $responder = new ActivateInvitationResponder($this->responder());
         $action = new ActivateInvitationAction($this->input(), $this->policy(...), $auth, $responder);
+        $mismatch = str_replace(
+            '"password_confirmation":"Mismatch9!"',
+            '"password_confirmation":"Something8!"',
+            $this->redemption($user->getId(), 'Mismatch9!', self::REFRESH)
+        );
+        $shape = $action->handle($this->request(null, $mismatch));
+        self::assertSame(400, $shape->getStatusCode());
+        self::assertSame(['status' => 'fail', 'data' => [
+            'fields' => ['body.password_confirmation' => ['The passwords must match.']]
+        ]], json_decode((string) $shape->getContent(), true, flags: JSON_THROW_ON_ERROR));
+
+        $badCredential = $action->handle($this->request(null, $this->redemption($user->getId(), '', '')));
+        self::assertSame(400, $badCredential->getStatusCode());
+        self::assertSame(
+            ['status' => 'fail', 'data' => ['message' => 'Invalid input.']],
+            json_decode((string) $badCredential->getContent(), true, flags: JSON_THROW_ON_ERROR)
+        );
+
         $common = $action->handle($this->request(null, $this->redemption($user->getId(), 'Fixture1!', self::REFRESH)));
         self::assertSame(422, $common->getStatusCode());
         $envelope = json_decode((string) $common->getContent(), true, flags: JSON_THROW_ON_ERROR);

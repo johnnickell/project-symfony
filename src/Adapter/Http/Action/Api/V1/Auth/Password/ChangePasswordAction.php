@@ -12,6 +12,7 @@ use Closure;
 use Fight\AccessControl\Application\AccessControl\User\PasswordManagement;
 use Fight\AccessControl\Domain\AccessControl\Authorization\AuthenticatedUserPrincipal;
 use Fight\AccessControl\Domain\AccessControl\Authorization\Exception\PrincipalResolutionException;
+use Fight\Common\Application\Attribute\Validation;
 use Fight\Common\Application\Error\Exception\AuthenticationRequired;
 use ProjectTooling\OpenApi\OpenApiOperation;
 use SensitiveParameter;
@@ -56,11 +57,19 @@ final readonly class ChangePasswordAction
             'password_confirmation' => AccountWire::NEW_PASSWORD
         ]
     )]
+    #[Validation(formName: 'password_change', rules: [
+        [
+            'field' => 'current_password',
+            'label' => 'currentPassword',
+            'rules' => 'required|type[string]|min_length[1]|max_length['.AccountAuthInput::LIMITS['password'].']'
+        ],
+        ...NewPasswordPolicy::RULES['fields']
+    ])]
     #[Route('/api/v1/auth/password/change', name: 'account_password_change', methods: ['POST'])]
     public function handle(#[SensitiveParameter] Request $request): JsonResponse
     {
         try {
-            $input = $this->input->changePassword($request);
+            $input = $this->input->changePassword($request, __METHOD__);
             $id = ($this->principals)()->getUserId();
             ($this->policy)()->requireAccepted($input['password']);
             $this->passwords->changePassword($id, $input['current'], $input['password']);
