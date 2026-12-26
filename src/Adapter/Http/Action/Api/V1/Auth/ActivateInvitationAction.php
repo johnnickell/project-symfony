@@ -58,7 +58,7 @@ final readonly class ActivateInvitationAction
     )]
     #[Validation(formName: 'invitation_activation', rules: [
         ...NewPasswordPolicy::RULES['fields'],
-        ['field' => 'user_id', 'label' => 'User', 'rules' => 'required|type[string]'],
+        ['field' => 'user_id', 'label' => 'User', 'rules' => 'required|type[string]|exact_length[36]|uuid'],
         [
             'field' => 'credential',
             'label' => 'Activation credential',

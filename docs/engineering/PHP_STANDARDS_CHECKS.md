@@ -58,15 +58,15 @@ git status --porcelain=v1
 - **Aligned — entry, injection and ownership.** [`ListOwnSessionsAction`](../../src/Adapter/Http/Action/Api/V1/Me/Sessions/ListOwnSessionsAction.php)
   owns `GET /api/v1/me/sessions`; [`ListUserSessionsAction`](../../src/Adapter/Http/Action/Api/V1/Users/Sessions/ListUserSessionsAction.php)
   owns `GET /api/v1/users/{userId}/sessions`. Symfony imports them in every environment. They check transport and current
-  authority, validate the target and bounded query input, and dispatch one package query. Each has a dedicated
-  Responder; shared formatting does not fetch missing data. See [`ProtectedSessionsTest`](../../tests/Unit/Adapter/Http/Account/ProtectedSessionsTest.php).
+  authority, validate the target and bounded query input, and dispatch one package query. They share a
+  Responder for the matched response contract. See [`ProtectedSessionsTest`](../../tests/Unit/Adapter/Http/Account/ProtectedSessionsTest.php).
 - **Aligned — permission and export.** Each Action declares the exact `IsGranted` permission. The private export
   reads those attributes; the Action still checks live authority before dispatch. The Responder documents the
   safe `SessionPage` envelope and supported outcomes.
-- **Scoped input validation.** Account Actions with `#[JsonBody]` use Fight Common `#[Validation]` rules after
-  checking the operation's authority and reading the bounded original JSON object. The package subscriber for
-  parsed inputs is not registered in the account composition. Raw query parsing, credential input and exact closed-field
-  checks retain their own rules where the attribute path does not enforce them.
+- **Scoped input validation.** Account Actions declare supported body rules with Fight Common's
+  `#[Validation]` and check the original bounded JSON. Only named declarations publish a browser-safe
+  subset at container build time. Transport, raw query parsing, private credentials and closed-field
+  admission keep their server-side checks.
 
 ### First administrator: confirmed local Console
 

@@ -60,9 +60,20 @@ final readonly class AccountAuthInput
      */
     public function login(#[SensitiveParameter] Request $request, string $operation): array
     {
-        /** @var array{email: string, password: string, remember: bool} $input */
-        $input = $this->validateJsonBody($this->object($request), $operation);
-        $this->email($input['email']);
+        $body = $this->object($request);
+        try {
+            /** @var array{email: string, password: string, remember: bool} $input */
+            $input = $this->validateJsonBody($body, $operation);
+            $this->email($input['email']);
+        } catch (FormValidationFailed $formValidationFailed) {
+            // A field error must not mask invalid server-only email syntax or spelling.
+            if (!isset($formValidationFailed->fields['body.email']) && is_string($body->email ?? null)) {
+                $this->email($body->email);
+            }
+
+            throw $formValidationFailed;
+        }
+
         $this->attempts->checkEndpoint(AccountAuthOperation::LOGIN, (string) $request->server->get('REMOTE_ADDR'));
 
         return $input;
@@ -104,21 +115,14 @@ final readonly class AccountAuthInput
      */
     public function redeem(#[SensitiveParameter] Request $request, string $operation, bool $activation): array
     {
+        $body = $this->object($request, self::CREDENTIAL_BODY_LIMIT);
+        if (!$activation && is_string($body->credential ?? null) && strlen($body->credential) > self::LIMITS['reset']) {
+            throw new InvalidInput();
+        }
+
         /** @var array{user_id: string, credential: string, password: string} $input */
-        $input = $this->validateJsonBody($this->object($request, self::CREDENTIAL_BODY_LIMIT), $operation);
-        if (
-            (!$activation && strlen($input['credential']) > self::LIMITS['reset'])
-            || strlen($input['user_id']) !== 36
-        ) {
-            throw new InvalidInput();
-        }
-
-        try {
-            $id = UserId::fromString($input['user_id']);
-        } catch (DomainException) {
-            throw new InvalidInput();
-        }
-
+        $input = $this->validateJsonBody($body, $operation);
+        $id = UserId::fromString($input['user_id']);
         $this->attempts->checkEndpoint(
             $activation ? AccountAuthOperation::ACTIVATE : AccountAuthOperation::RESET_COMPLETE,
             (string) $request->server->get('REMOTE_ADDR')

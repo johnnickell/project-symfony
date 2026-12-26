@@ -64,7 +64,7 @@ final readonly class CompletePasswordResetAction
     )]
     #[Validation(formName: 'password_reset_completion', rules: [
         ...NewPasswordPolicy::RULES['fields'],
-        ['field' => 'user_id', 'label' => 'User', 'rules' => 'required|type[string]'],
+        ['field' => 'user_id', 'label' => 'User', 'rules' => 'required|type[string]|exact_length[36]|uuid'],
         ['field' => 'credential', 'label' => 'Reset credential', 'rules' => 'required|type[string]|min_length[1]']
     ])]
     #[Route(

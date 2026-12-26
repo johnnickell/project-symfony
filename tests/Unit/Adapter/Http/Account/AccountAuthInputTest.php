@@ -13,6 +13,7 @@ use App\Adapter\Http\Action\Api\V1\Invitations\IssueInvitationAction;
 use App\Adapter\Http\Action\Api\V1\Validations\ReadValidationAction;
 use App\Adapter\Http\Input\Account\AccountAuthInput;
 use App\Adapter\Http\Input\Account\AccountAuthOperation;
+use App\Adapter\Http\Input\Account\FormValidationFailed;
 use App\Adapter\Http\Security\Account\AccountAuthAttempts;
 use App\Adapter\Http\Security\Account\AccountCookies;
 use App\Adapter\Http\Security\Account\CookieMutationAdmission;
@@ -72,20 +73,23 @@ final class AccountAuthInputTest extends TestCase
      * Rejects malformed or overbroad login bodies before recording attempts
      */
     #[DataProvider('invalidLoginBodies')]
-    public function testRejectsInvalidLoginBody(string $body): void
+    public function testRejectsInvalidLoginBody(string $body, bool $fieldFeedback = false): void
     {
         $db = $this->createMock(Connection::class);
         $db->expects($this->never())->method('executeStatement');
         $admission = new CookieMutationAdmission(self::ORIGIN, str_repeat('k', 32));
-        $this->expectException(InvalidInput::class);
-
-        $this->input($db, $admission)->login($this->request($admission, $body), LoginAction::class.'::handle');
+        try {
+            $this->input($db, $admission)->login($this->request($admission, $body), LoginAction::class.'::handle');
+            self::fail('Invalid login was accepted.');
+        } catch (InvalidInput $invalidInput) {
+            self::assertSame($fieldFeedback ? FormValidationFailed::class : InvalidInput::class, $invalidInput::class);
+        }
     }
 
     /**
      * Supplies malformed JSON, wrong shapes, noncanonical email and unexpected credentials
      *
-     * @return iterable<string, array{string}>
+     * @return iterable<string, array{string, 1?: bool}>
      */
     public static function invalidLoginBodies(): iterable
     {
@@ -100,14 +104,20 @@ final class AccountAuthInputTest extends TestCase
         yield 'not canonical' => ['{"email":"A@example.test","password":"test","remember":false}'];
         yield 'wrong remember type' => ['{"email":"a@example.test","password":"test","remember":0}'];
         $longPassword = str_repeat('ü', 129);
-        yield 'password too long' => ['{"email":"a@example.test","password":"'.$longPassword.'","remember":false}'];
+        yield 'visible password length failure' => [
+            '{"email":"a@example.test","password":"'.$longPassword.'","remember":false}',
+            true
+        ];
+        yield 'password error cannot mask noncanonical email' => [
+            '{"email":"A@example.test","password":"","remember":false}'
+        ];
     }
 
     /**
      * Rejects ambiguous, mistargeted and overlong credential forms
      */
     #[DataProvider('invalidCredentialFields')]
-    public function testRejectsInvalidCredentialFields(string $operation, string $body): void
+    public function testRejectsInvalidCredentials(string $operation, string $body, bool $fieldFeedback = false): void
     {
         $db = $this->createStub(Connection::class);
         $db->method('transactional')->willReturnCallback(static fn (callable $work): mixed => $work($db));
@@ -115,19 +125,23 @@ final class AccountAuthInputTest extends TestCase
         $transport = new CookieMutationAdmission(self::ORIGIN, str_repeat('k', 32));
         $input = $this->input($db, $transport);
         $request = $this->request($transport, $body);
-        $this->expectException(InvalidInput::class);
-        match ($operation) {
-            'request' => $input->resetRequest($request, RequestPasswordResetAction::class.'::handle'),
-            'change' => $input->changePassword($request, ChangePasswordAction::class.'::handle'),
-            'activate' => $input->redeem($request, ActivateInvitationAction::class.'::handle', activation: true),
-            default => $input->redeem($request, CompletePasswordResetAction::class.'::handle', activation: false),
-        };
+        try {
+            match ($operation) {
+                'request' => $input->resetRequest($request, RequestPasswordResetAction::class.'::handle'),
+                'change' => $input->changePassword($request, ChangePasswordAction::class.'::handle'),
+                'activate' => $input->redeem($request, ActivateInvitationAction::class.'::handle', activation: true),
+                default => $input->redeem($request, CompletePasswordResetAction::class.'::handle', activation: false),
+            };
+            self::fail('Invalid credential form was accepted.');
+        } catch (InvalidInput $invalidInput) {
+            self::assertSame($fieldFeedback ? FormValidationFailed::class : InvalidInput::class, $invalidInput::class);
+        }
     }
 
     /**
      * Supplies invalid schemas without using real credentials
      *
-     * @return iterable<array{string, string}>
+     * @return iterable<array{string, string, 2?: bool}>
      */
     public static function invalidCredentialFields(): iterable
     {
@@ -138,12 +152,13 @@ final class AccountAuthInputTest extends TestCase
             'password_confirmation' => 'NewPass1!'
         ];
         yield ['request', '{"email":"x@example.test","remember":true}'];
-        yield ['reset', json_encode(['credential' => str_repeat('ä', 2049)] + $fields, JSON_THROW_ON_ERROR)];
+        $mismatch = ['password' => 'Mismatch1!'] + $fields;
+        yield ['reset', json_encode(['credential' => str_repeat('ä', 2049)] + $mismatch, JSON_THROW_ON_ERROR)];
         yield ['activate', json_encode(['credential' => str_repeat('ä', 513)] + $fields, JSON_THROW_ON_ERROR)];
-        yield ['activate', json_encode(['user_id' => str_repeat('x', 36)] + $fields, JSON_THROW_ON_ERROR)];
-        yield ['reset', json_encode(['password' => 'Mismatch1!'] + $fields, JSON_THROW_ON_ERROR)];
+        yield ['activate', json_encode(['user_id' => str_repeat('x', 36)] + $mismatch, JSON_THROW_ON_ERROR)];
+        yield ['reset', json_encode($mismatch, JSON_THROW_ON_ERROR), true];
         $short = ['password' => 'Short1!', 'password_confirmation' => 'Short1!'] + $fields;
-        yield ['reset', json_encode($short, JSON_THROW_ON_ERROR)];
+        yield ['reset', json_encode($short, JSON_THROW_ON_ERROR), true];
         $change = ['current_password' => 'test', 'target' => 'extra'] + array_slice($fields, 2);
         yield ['change', json_encode($change, JSON_THROW_ON_ERROR)];
     }
