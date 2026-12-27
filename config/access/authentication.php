@@ -29,10 +29,6 @@ return static function (ContainerConfigurator $container): void {
 
     $services->alias(LoginThrottle::class, AccountAuthAttempts::class);
     $services->alias(TokenEncoder::class, AccountAccessJwt::class);
-    // Generated from discarded random input and cost-matched to passwords set by this installation.
-    $dummyPasswordHash = inline_service(PasswordHash::class)->factory([PasswordHash::class, 'fromString'])->args([
-        '$argon2id$v=19$m=19456,t=2,p=1$VTd5eDMwT0xaY0ZCbDlqRQ$r5UelWvXqtob7TNPJpxVCDITGCKMHfgH5d7RMYuCsSs'
-    ]);
     $lifetimes = array_map(static fn (string $duration) => inline_service(DateInterval::class)->args([$duration]), [
         'PT15M', 'P1D', 'P2D', 'P30D', 'P1Y', 'PT5S'
     ]);
@@ -50,6 +46,12 @@ return static function (ContainerConfigurator $container): void {
     $services->set(SessionLifecycle::class);
     $services->set(SessionRevocationService::class);
     $services->set(TokenIssuer::class);
-    $services->set(UserAuthentication::class)->arg('$dummyPasswordHash', $dummyPasswordHash);
-    $services->set(PasswordManagement::class)->arg('$dummyPasswordHash', $dummyPasswordHash);
+    // Generated from discarded random input and cost-matched to passwords set by this installation.
+    $dummyPasswordHash = '$argon2id$v=19$m=19456,t=2,p=1$VTd5eDMwT0xaY0ZCbDlqRQ$r5UelWvXqtob7TNPJpxVCDITGCKMHfgH5d7RMYuCsSs';
+    foreach ([UserAuthentication::class, PasswordManagement::class] as $consumer) {
+        $services->set($consumer)->arg(
+            '$dummyPasswordHash',
+            inline_service(PasswordHash::class)->factory([PasswordHash::class, 'fromString'])->args([$dummyPasswordHash])
+        );
+    }
 };
