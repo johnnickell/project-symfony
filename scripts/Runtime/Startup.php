@@ -57,6 +57,7 @@ final readonly class Startup
     {
         $this->prepare('Composer lock install', ['composer.json', 'composer.lock'], 'vendor/autoload.php',
             ['cli', 'composer', 'install', '--no-interaction', '--prefer-dist', '--no-progress']);
+        $this->phase('private browser form export', ['run', '--rm', '--no-deps', '-T', 'cli', 'php', 'scripts/form-validations.php', 'export']);
         foreach (['var/cache/npm', 'public/dist'] as $directory) {
             Native::mkdir($this->checkout->path.'/'.$directory);
         }

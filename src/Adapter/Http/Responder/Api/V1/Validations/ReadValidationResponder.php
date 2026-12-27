@@ -12,20 +12,14 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 /**
  * Class ReadValidationResponder
  *
- * Presents the browser form metadata generated during container compilation
- *
- * @phpstan-import-type Forms from PublicFormSchemas
+ * Presents the private browser form export
  */
 final readonly class ReadValidationResponder
 {
     /**
      * Constructs ReadValidationResponder
-     *
-     * @param array $forms
-     *
-     * @phpstan-param Forms $forms
      */
-    public function __construct(private array $forms)
+    public function __construct(private PublicFormSchemas $forms)
     {
     }
 
@@ -35,9 +29,7 @@ final readonly class ReadValidationResponder
     #[OpenApiResponse('account_form_schema', 'Form', [400, 403, 404, 500])]
     public function respond(string $formName): JsonResponse
     {
-        $fields = $this->forms[$formName] ?? throw new ResourceNotFound();
-        $schema = ['schema_version' => 1, 'form_name' => $formName, 'fields' => $fields];
-        $schema['revision'] = hash('sha256', json_encode($schema, JSON_THROW_ON_ERROR));
+        $schema = $this->forms->find($formName) ?? throw new ResourceNotFound();
 
         return new JsonResponse(['status' => 'success', 'data' => $schema], headers: ['Cache-Control' => 'no-store']);
     }

@@ -65,8 +65,8 @@ git status --porcelain=v1
   safe `SessionPage` envelope and supported outcomes.
 - **Scoped input validation.** Account Actions declare supported body rules with Fight Common's
   `#[Validation]` and check the original bounded JSON. Only named declarations publish a browser-safe
-  subset at container build time. Transport, raw query parsing, private credentials and closed-field
-  admission keep their server-side checks.
+  subset through Fight Common's exporter. Transport, raw query parsing, private credentials and
+  closed-field admission keep their server-side checks.
 
 ### First administrator: confirmed local Console
 

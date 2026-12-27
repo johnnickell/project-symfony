@@ -201,7 +201,8 @@ mkdir -p var/reports
 
 The export uses Symfony’s `local` route collection for methods and paths, the Actions’ OpenAPI attributes for
 inputs, the Responders’ attributes for responses, and the installed AccessControl schema carriers for reused types. It is not served over
-HTTP. The public `GET /api/v1/validations/{formName}` route returns only the five packed forms’ shape rules.
+HTTP. The public `GET /api/v1/validations/{formName}` route serves the browser-safe rules that Fight Common
+exports to private storage during preparation and build.
 
 With the required account configuration, Symfony serves login, activation, password reset and password change,
 along with CSRF bootstrap, `GET /api/v1/me`, session refresh and logout. Separately authorized users can list or revoke

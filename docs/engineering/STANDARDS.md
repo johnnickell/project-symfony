@@ -68,10 +68,10 @@ requirements → other metadata, one attribute block each. Preserve repeatable-g
 Responder metadata normally describes responses. This is presentation order, not security execution order.
 
 Declare supported form validation on the receiving Action using Fight Common's `#[Validation]`.
-Name declarations only for forms that the browser renders. Project browser-safe field rules when
-building the container and let React Foundation hand them to Formik. Keep server checks authoritative
-and omit transport, credentials and server-only rules from the public result. See the
-[shared PHP-to-Formik standard](https://github.com/johnnickell/fight-agent-os/pull/672).
+Name declarations only for forms that the browser renders. Mark private rule entries with
+`'serverOnly' => true`. The build uses [Fight Common's validation exporter](https://github.com/johnnickell/fight-common/blob/v2.1.0/docs/validation.md#exporting-form-metadata)
+to generate the private files that Symfony serves to React Foundation and Formik. Enforce all rules and
+permissions on the server.
 
 ## PHP and naming
 

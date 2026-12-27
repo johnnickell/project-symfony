@@ -15,27 +15,41 @@ use SensitiveParameter;
 final readonly class NewPasswordPolicy
 {
     public const array RULES = [
-        'min'      => self::RANGE['min'],
-        'max'      => self::RANGE['max'],
+        'min'      => self::FORM['min'],
+        'max'      => self::FORM['max'],
         'guidance' => <<<'GUIDANCE'
         Use 8–128 characters: uppercase, lowercase, number and symbol. Known-common passwords cannot be used.
         GUIDANCE,
         'fields'   => [
             [
-                'field' => 'password',
-                'label' => 'password',
-                'rules' => 'required|type[string]|min_length['.self::RANGE['min'].']|max_length['.self::RANGE['max'].']'
+                'field'  => 'password',
+                'label'  => 'password',
+                'rules'  => 'required|type[string]|min_length['.self::FORM['min'].']|max_length['.self::FORM['max'].']',
+                'errors' => self::FORM['errors']
             ],
             [
-                'field' => 'password_confirmation',
-                'label' => 'passwordConfirmation',
-                'rules' => 'required|type[string]|min_length['.self::RANGE['min'].']|max_length['.self::RANGE['max'].']'
+                'field'  => 'password_confirmation',
+                'label'  => 'passwordConfirmation',
+                'rules'  => 'required|type[string]|min_length['.self::FORM['min'].']|max_length['.self::FORM['max'].']',
+                'errors' => self::FORM['errors']
             ],
-            ['field' => 'password_confirmation', 'label' => 'passwordConfirmation', 'rules' => 'same[password]']
+            [
+                'field'  => 'password_confirmation',
+                'label'  => 'passwordConfirmation',
+                'rules'  => 'same[password]',
+                'errors' => ['same' => 'The passwords must match.']
+            ]
         ]
     ];
 
-    private const array RANGE = ['min' => 8, 'max' => 128];
+    private const array FORM = [
+        'min'    => 8,
+        'max'    => 128,
+        'errors' => [
+            ...FormValidationFailed::TEXT_ERRORS,
+            'min_length' => 'Enter at least %2$d characters.'
+        ]
+    ];
 
     /**
      * Constructs NewPasswordPolicy

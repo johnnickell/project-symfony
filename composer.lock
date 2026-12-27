@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "e6f716fd4ecc84c661914a3b6778232b",
+    "content-hash": "50ff6d840cd7317a68fd52652dc343e0",
     "packages": [
         {
             "name": "doctrine/collections",
@@ -1671,16 +1671,16 @@
         },
         {
             "name": "johnnickell/fight-common",
-            "version": "v2.0.0",
+            "version": "v2.1.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/johnnickell/fight-common.git",
-                "reference": "56cf8f590f68b73b440ca77e64dd4bc977a93e2f"
+                "reference": "2036a913ad246544b366dc68c697596e5ce71742"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/johnnickell/fight-common/zipball/56cf8f590f68b73b440ca77e64dd4bc977a93e2f",
-                "reference": "56cf8f590f68b73b440ca77e64dd4bc977a93e2f",
+                "url": "https://api.github.com/repos/johnnickell/fight-common/zipball/2036a913ad246544b366dc68c697596e5ce71742",
+                "reference": "2036a913ad246544b366dc68c697596e5ce71742",
                 "shasum": ""
             },
             "require": {
@@ -1798,10 +1798,10 @@
             "description": "A shared PHP library for Hexagonal Architecture, CQRS, and reusable domain primitives",
             "support": {
                 "issues": "https://github.com/johnnickell/fight-common/issues",
-                "source": "https://github.com/johnnickell/fight-common/tree/v2.0.0"
+                "source": "https://github.com/johnnickell/fight-common/tree/v2.1.0"
             },
-            "time": "2026-12-12T22:19:32+00:00",
-            "published-time": "2026-12-12T22:38:05+00:00"
+            "time": "2026-12-26T23:50:47+00:00",
+            "published-time": "2026-12-27T04:12:38+00:00"
         },
         {
             "name": "lcobucci/jwt",

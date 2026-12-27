@@ -4,11 +4,6 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Adapter\Http\Account;
 
-use App\Adapter\Http\Action\Api\V1\Auth\ActivateInvitationAction;
-use App\Adapter\Http\Action\Api\V1\Auth\LoginAction;
-use App\Adapter\Http\Action\Api\V1\Auth\Password\ChangePasswordAction;
-use App\Adapter\Http\Action\Api\V1\Auth\PasswordReset\CompletePasswordResetAction;
-use App\Adapter\Http\Action\Api\V1\Auth\PasswordReset\RequestPasswordResetAction;
 use App\Adapter\Http\Action\Api\V1\Me\GetCurrentUserAction;
 use App\Adapter\Http\Action\Api\V1\Validations\ReadValidationAction;
 use App\Adapter\Http\Input\Account\PublicFormSchemas;
@@ -39,12 +34,10 @@ use Fight\Common\Adapter\Auth\Security\JwtDecoder;
 use Fight\Common\Adapter\Auth\Security\JwtEncoder;
 use Fight\Common\Adapter\Http\Error\SafeHttpDiagnostics;
 use Fight\Common\Adapter\Http\Error\SafeHttpErrorPolicy;
-use Fight\Common\Application\Attribute\Validation;
 use Fight\Common\Application\Error\Exception\AuthenticationRequired;
 use Fight\Common\Application\Error\Exception\ResourceNotFound;
 use Fight\Common\Application\Messaging\Query\QueryBus;
 use Fight\Common\Domain\Value\Internet\EmailAddress;
-use LogicException;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -233,12 +226,13 @@ final class CurrentPrincipalTest extends TestCase
     {
         $action = new ReadValidationAction(
             new CookieMutationAdmission(self::ORIGIN, str_repeat('k', 32)),
-            new ReadValidationResponder($this->publicForms()),
+            new ReadValidationResponder(new PublicFormSchemas()),
             $this->failures()
         );
         $url = self::ORIGIN.'/api/v1/validations/login';
         $valid = $action->handle(Request::create($url), 'login');
         self::assertSame(200, $valid->getStatusCode());
+        self::assertSame('no-store, private', $valid->headers->get('Cache-Control'));
         $data = json_decode((string) $valid->getContent(), true, flags: JSON_THROW_ON_ERROR)['data'];
         self::assertSame('login', $data['form_name']);
         self::assertSame(1, $data['schema_version']);
@@ -260,7 +254,7 @@ final class CurrentPrincipalTest extends TestCase
     {
         $action = new ReadValidationAction(
             new CookieMutationAdmission(self::ORIGIN, str_repeat('k', 32)),
-            new ReadValidationResponder($this->publicForms()),
+            new ReadValidationResponder(new PublicFormSchemas()),
             $this->failures()
         );
         $request = Request::create(self::ORIGIN.'/api/v1/validations/'.$form);
@@ -330,46 +324,5 @@ final class CurrentPrincipalTest extends TestCase
             new SafeHttpErrorPolicy(true),
             $this->createStub(SafeHttpDiagnostics::class)
         );
-    }
-
-    /**
-     * Rejects publication of two declarations under one form name
-     */
-    public function testRejectsDuplicateFormName(): void
-    {
-        $this->expectException(LogicException::class);
-        PublicFormSchemas::fromActions([LoginAction::class, LoginAction::class]);
-    }
-
-    /**
-     * Keeps an unsupported server rule private even when its field is public
-     */
-    public function testKeepsServerOnlyFieldRulesPrivate(): void
-    {
-        $validation = new Validation(formName: 'login', rules: [
-            ['field' => 'email', 'label' => 'Email', 'rules' => 'required|email']
-        ]);
-        self::assertSame([], PublicFormSchemas::rejectedFields($validation, [
-            'email' => ['Email must be a valid email address']
-        ]));
-    }
-
-    /**
-     * Projects the same named declarations the container discovers
-     *
-     * @return array<string, array<string, array{client_field: string, rules: list<array{
-     *     type: string, args: list<string>, message: string, depends_on: list<string>
-     * }>}>>
-     */
-    private function publicForms(): array
-    {
-        return PublicFormSchemas::fromActions([
-            ActivateInvitationAction::class,
-            ChangePasswordAction::class,
-            CompletePasswordResetAction::class,
-            LoginAction::class,
-            ReadValidationAction::class,
-            RequestPasswordResetAction::class
-        ]);
     }
 }

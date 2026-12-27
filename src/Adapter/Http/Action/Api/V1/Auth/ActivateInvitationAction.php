@@ -58,11 +58,17 @@ final readonly class ActivateInvitationAction
     )]
     #[Validation(formName: 'invitation_activation', rules: [
         ...NewPasswordPolicy::RULES['fields'],
-        ['field' => 'user_id', 'label' => 'User', 'rules' => 'required|type[string]|exact_length[36]|uuid'],
         [
-            'field' => 'credential',
-            'label' => 'Activation credential',
-            'rules' => 'required|type[string]|min_length[1]|max_length['.AccountAuthInput::LIMITS['activation'].']'
+            'field'      => 'user_id',
+            'label'      => 'User',
+            'rules'      => 'required|type[string]|exact_length[36]|uuid',
+            'serverOnly' => true
+        ],
+        [
+            'field'      => 'credential',
+            'label'      => 'Activation credential',
+            'serverOnly' => true,
+            'rules'      => 'required|type[string]|min_length[1]|max_length['.AccountAuthInput::LIMITS['activation'].']'
         ]
     ])]
     #[Route(

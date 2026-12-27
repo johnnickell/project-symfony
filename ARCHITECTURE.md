@@ -216,11 +216,10 @@ page's pending permission operation across authority refresh. With fresh read ac
 the pack reopens the panel and reads committed membership. A table query change discards the pending reread,
 not the server operation. The client does not retry the write. The private OpenAPI export combines the `local` route collection with
 operation attributes on Actions, response attributes on Responders and released AccessControl component schemas.
-The public validation endpoint serves browser-safe rules projected from the five named Action declarations
-when Symfony builds its container. React Foundation uses these rules with Formik and maps the
-approved HTTP 400 field feedback. Server-only failures keep their generic errors. Activation and reset
-forms describe the two password fields. The client supplies link identifiers and credentials separately
-for server validation.
+The build uses Fight Common's exporter to write private form metadata from the named Action declarations.
+The validation endpoint serves that metadata. React Foundation uses it with Formik and maps approved HTTP
+400 field feedback. Server-only rules, including activation and reset link identifiers and credentials, still
+run on the server and keep their generic errors.
 
 New schemas, mappings, repositories, migrations, records and presentation models belong here, but implementation
 requires an accepted, authorized TASK. Preserve legacy requirement authority under

@@ -48,7 +48,8 @@ final readonly class AccountAuthInput
         private CookieMutationAdmission $transport,
         private AccountAuthAttempts $attempts,
         private Clock $clock,
-        private ValidationService $validation = new ValidationService()
+        private ValidationService $validation = new ValidationService(),
+        private PublicFormSchemas $forms = new PublicFormSchemas()
     ) {
         $this->passwordChanges = new WeakMap();
     }
@@ -198,8 +199,9 @@ final readonly class AccountAuthInput
         try {
             $this->validation->validate($input, $rules);
         } catch (ValidationException $validationException) {
-            if ($validation->formName() !== null) {
-                $fields = PublicFormSchemas::rejectedFields($validation, $validationException->getErrors());
+            $formName = $validation->formName();
+            if ($formName !== null) {
+                $fields = $this->forms->rejectedFields($formName, $validationException->getErrors());
                 if ($fields !== []) {
                     throw new FormValidationFailed($fields);
                 }

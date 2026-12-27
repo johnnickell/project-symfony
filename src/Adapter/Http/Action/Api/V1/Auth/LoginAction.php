@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Adapter\Http\Action\Api\V1\Auth;
 
 use App\Adapter\Http\Input\Account\AccountAuthInput;
+use App\Adapter\Http\Input\Account\FormValidationFailed;
 use App\Adapter\Http\OpenApi\AccountWire;
 use App\Adapter\Http\Responder\Api\V1\Auth\LoginResponder;
 use Fight\AccessControl\Application\AccessControl\User\Authentication\UserAuthentication;
@@ -48,16 +49,18 @@ final readonly class LoginAction
     )]
     #[Validation(formName: 'login', rules: [
         [
-            'field' => 'email',
-            'label' => 'email',
-            'rules' => 'required|type[string]|min_length[1]|max_length['.AccountAuthInput::LIMITS['email'].']'
+            'field'  => 'email',
+            'label'  => 'email',
+            'rules'  => 'required|type[string]|min_length[1]|max_length['.AccountAuthInput::LIMITS['email'].']',
+            'errors' => FormValidationFailed::TEXT_ERRORS
         ],
         [
-            'field' => 'password',
-            'label' => 'password',
-            'rules' => 'required|type[string]|min_length[1]|max_length['.AccountAuthInput::LIMITS['password'].']'
+            'field'  => 'password',
+            'label'  => 'password',
+            'rules'  => 'required|type[string]|min_length[1]|max_length['.AccountAuthInput::LIMITS['password'].']',
+            'errors' => FormValidationFailed::TEXT_ERRORS
         ],
-        ['field' => 'remember', 'label' => 'Remember', 'rules' => 'required|type[bool]']
+        ['field' => 'remember', 'label' => 'Remember', 'rules' => 'required|type[bool]', 'serverOnly' => true]
     ])]
     #[Route(
         '/api/v1/auth/login',

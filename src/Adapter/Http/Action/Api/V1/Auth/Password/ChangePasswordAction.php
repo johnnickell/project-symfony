@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Adapter\Http\Action\Api\V1\Auth\Password;
 
 use App\Adapter\Http\Input\Account\AccountAuthInput;
+use App\Adapter\Http\Input\Account\FormValidationFailed;
 use App\Adapter\Http\Input\Account\NewPasswordPolicy;
 use App\Adapter\Http\OpenApi\AccountWire;
 use App\Adapter\Http\Responder\Api\V1\Auth\Password\ChangePasswordResponder;
@@ -59,9 +60,10 @@ final readonly class ChangePasswordAction
     )]
     #[Validation(formName: 'password_change', rules: [
         [
-            'field' => 'current_password',
-            'label' => 'currentPassword',
-            'rules' => 'required|type[string]|min_length[1]|max_length['.AccountAuthInput::LIMITS['password'].']'
+            'field'  => 'current_password',
+            'label'  => 'currentPassword',
+            'rules'  => 'required|type[string]|min_length[1]|max_length['.AccountAuthInput::LIMITS['password'].']',
+            'errors' => FormValidationFailed::TEXT_ERRORS
         ],
         ...NewPasswordPolicy::RULES['fields']
     ])]

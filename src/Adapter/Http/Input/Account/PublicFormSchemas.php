@@ -4,124 +4,66 @@ declare(strict_types=1);
 
 namespace App\Adapter\Http\Input\Account;
 
-use Fight\Common\Application\Attribute\Validation;
-use Fight\Common\Application\Validation\RulesParser;
-use LogicException;
-use ReflectionMethod;
-
 /**
  * Class PublicFormSchemas
  *
- * Projects named Action validation into the browser's supported account form vocabulary
+ * Reads exported metadata and limits HTTP field errors to published messages
  *
- * @phpstan-type Rule array{type: string, args: list<string>, message: string, depends_on: list<string>}
- * @phpstan-type Field array{client_field: string, rules: list<Rule>}
- * @phpstan-type Forms array<string, array<string, Field>>
+ * @phpstan-type Schema array{
+ *     schema_version: int, form_name: string, revision: string,
+ *     fields: array<string, array{rules: list<array{message: string}>}>
+ * }
  */
-final class PublicFormSchemas
+final readonly class PublicFormSchemas
 {
-    private const array FIELDS = [
-        'email'                 => 'email',
-        'current_password'      => 'currentPassword',
-        'password'              => 'password',
-        'password_confirmation' => 'passwordConfirmation'
-    ];
+    public const string DIRECTORY = 'var/storage/validations';
 
     /**
-     * Collects the forms while building the Symfony container
-     *
-     * @param iterable $actions
-     *
-     * @phpstan-param iterable<class-string> $actions
-     *
-     * @return Forms
+     * Constructs PublicFormSchemas
      */
-    public static function fromActions(iterable $actions): array
+    public function __construct(private string $directory = self::DIRECTORY)
     {
-        $forms = [];
-        foreach ($actions as $action) {
-            $method = new ReflectionMethod($action, 'handle');
-            $validation = ($method->getAttributes(Validation::class)[0] ?? null)?->newInstance();
-            if ($validation === null || $validation->formName() === null) {
-                continue;
-            }
-
-            $name = $validation->formName();
-            if (isset($forms[$name])) {
-                throw new LogicException('Duplicate public form name: '.$name);
-            }
-
-            $forms[$name] = [];
-            foreach (self::publishedRules($validation) as $wire => $rules) {
-                $forms[$name][$wire] = ['client_field' => self::FIELDS[$wire], 'rules' => array_values($rules)];
-            }
-        }
-
-        return $forms;
     }
 
     /**
-     * Maps validation failures only when every rejected field and message can be published
+     * Reads a generated form without treating arbitrary route input as a path
      *
-     * @param Validation $validation
+     * @return Schema|null
+     */
+    public function find(string $name): ?array
+    {
+        $file = $this->directory.'/'.$name.'.validations.json';
+        if (preg_match('/\A[a-z][a-z0-9_]{0,63}\z/', $name) !== 1 || !is_file($file)) {
+            return null;
+        }
+
+        /** @var Schema $schema */
+        $schema = json_decode((string) file_get_contents($file), true, flags: JSON_THROW_ON_ERROR);
+
+        return $schema;
+    }
+
+    /**
+     * Returns HTTP field feedback only when every failure matches a published message
+     *
+     * @param string $formName
      * @param array<string, string[]> $errors
      *
      * @return array<string, list<string>>
      */
-    public static function rejectedFields(Validation $validation, array $errors): array
+    public function rejectedFields(string $formName, array $errors): array
     {
-        $published = self::publishedRules($validation);
+        $schema = $this->find($formName);
         $fields = [];
         foreach ($errors as $wire => $messages) {
-            foreach ($messages as $message) {
-                if (!isset($published[$wire][$message])) {
-                    return [];
-                }
-
-                $fields['body.'.$wire][] = $published[$wire][$message]['message'];
+            $rules = $schema['fields'][$wire]['rules'] ?? [];
+            if (array_diff($messages, array_column($rules, 'message')) !== []) {
+                return [];
             }
+
+            $fields['body.'.$wire] = array_values($messages);
         }
 
         return $fields;
-    }
-
-    /**
-     * Collects browser rules keyed by their corresponding server messages
-     *
-     * @return array<string, array<string, Rule>>
-     */
-    private static function publishedRules(Validation $validation): array
-    {
-        $fields = array_intersect_key(RulesParser::parse($validation->rules()), self::FIELDS);
-        $published = [];
-        foreach ($fields as $wire => $rules) {
-            $name = self::FIELDS[$wire];
-            foreach ($rules as $rule) {
-                $args = array_values($rule['args']);
-                $type = $rule['type'];
-                $message = match (true) {
-                    $type === 'Required' && $args === [] => 'Enter your '.$name.'.',
-                    $type === 'Type' && $args === ['string'] => 'Enter text.',
-                    $type === 'MinLength' && count($args) === 1 && ctype_digit($args[0])
-                        => $args === ['1'] ? 'Enter your '.$name.'.' : 'Enter at least '.$args[0].' characters.',
-                    $type === 'MaxLength' && count($args) === 1 && ctype_digit($args[0])
-                        => 'Enter no more than '.$args[0].' characters.',
-                    $type === 'Same' && count($args) === 1 && isset($fields[$args[0]]) => 'The passwords must match.',
-                    default => null,
-                };
-                if ($message === null) {
-                    continue;
-                }
-
-                $published[$wire][$rule['error']] = [
-                    'type'       => $type,
-                    'args'       => $args,
-                    'message'    => $message,
-                    'depends_on' => $type === 'Same' ? [self::FIELDS[$args[0]]] : []
-                ];
-            }
-        }
-
-        return $published;
     }
 }

@@ -13,6 +13,13 @@ use Fight\Common\Application\Error\Exception\InvalidInput;
  */
 final class FormValidationFailed extends InvalidInput
 {
+    public const array TEXT_ERRORS = [
+        'required'   => 'Enter your %s.',
+        'type'       => 'Enter text.',
+        'min_length' => 'Enter your %s.',
+        'max_length' => 'Enter no more than %2$d characters.'
+    ];
+
     /**
      * Constructs FormValidationFailed
      *

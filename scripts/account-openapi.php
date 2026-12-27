@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use ProjectTooling\OpenApi\OpenApiOperation;
 use ProjectTooling\OpenApi\OpenApiResponse;
+use App\Adapter\Http\Input\Account\PublicFormSchemas;
 use App\Adapter\Kernel;
 use Fight\Common\Application\Attribute\Validation;
 use OpenApi\Analysis;
@@ -27,8 +28,15 @@ $kernel = new Kernel('local', false);
 $kernel->boot();
 $container = $kernel->getContainer();
 $routes = $container->get('router')->getRouteCollection();
-$formNames = array_keys($container->getParameter('project.account_public_forms'));
-sort($formNames, SORT_STRING);
+$suffix = '.validations.json';
+$schemas = glob(dirname(__DIR__).'/'.PublicFormSchemas::DIRECTORY.'/*'.$suffix);
+if ($schemas === false || $schemas === []) {
+    throw new RuntimeException('Export the private browser form schemas before exporting OpenAPI.');
+}
+$formNames = array_map(
+    static fn (string $file): string => basename($file, $suffix),
+    $schemas
+);
 $contract = require __DIR__.'/account-openapi-contract.php';
 $readMetadata = static function (string $controller, string $attribute): array {
     $method = ReflectionMethod::createFromMethodName($controller);

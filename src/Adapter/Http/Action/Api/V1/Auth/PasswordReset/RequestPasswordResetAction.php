@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Adapter\Http\Action\Api\V1\Auth\PasswordReset;
 
 use App\Adapter\Http\Input\Account\AccountAuthInput;
+use App\Adapter\Http\Input\Account\FormValidationFailed;
 use App\Adapter\Http\OpenApi\AccountWire;
 use App\Adapter\Http\Responder\Api\V1\Auth\PasswordReset\RequestPasswordResetResponder;
 use Closure;
@@ -53,9 +54,10 @@ final readonly class RequestPasswordResetAction
     )]
     #[Validation(formName: 'password_reset_request', rules: [
         [
-            'field' => 'email',
-            'label' => 'email',
-            'rules' => 'required|type[string]|min_length[1]|max_length['.AccountAuthInput::LIMITS['email'].']'
+            'field'  => 'email',
+            'label'  => 'email',
+            'rules'  => 'required|type[string]|min_length[1]|max_length['.AccountAuthInput::LIMITS['email'].']',
+            'errors' => FormValidationFailed::TEXT_ERRORS
         ]
     ])]
     #[Route(
