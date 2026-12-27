@@ -14,6 +14,7 @@ use App\Adapter\Http\Security\Account\AccountAccessJwt;
 use App\Adapter\Http\Security\Account\AccountCookies;
 use App\Adapter\Http\Security\Account\BearerAuthenticationContext;
 use App\Adapter\Http\Security\Account\CookieMutationAdmission;
+use App\Tests\Fixture\Account\PublicFormSchemaFixture;
 use DateTimeImmutable;
 use Fight\AccessControl\Application\AccessControl\Timing\Service\Clock;
 use Fight\AccessControl\Domain\AccessControl\Authorization\AuthenticatedUserPrincipal;
@@ -58,6 +59,8 @@ use Symfony\Component\HttpFoundation\RequestStack;
 #[CoversClass(AccountResponse::class)]
 final class CurrentPrincipalTest extends TestCase
 {
+    use PublicFormSchemaFixture;
+
     private const string ORIGIN = 'https://symfony.example.test';
 
     private const int NOW = 1_800_000_000;
@@ -226,7 +229,7 @@ final class CurrentPrincipalTest extends TestCase
     {
         $action = new ReadValidationAction(
             new CookieMutationAdmission(self::ORIGIN, str_repeat('k', 32)),
-            new ReadValidationResponder(new PublicFormSchemas()),
+            new ReadValidationResponder($this->publicFormSchemas()),
             $this->failures()
         );
         $url = self::ORIGIN.'/api/v1/validations/login';
@@ -236,9 +239,9 @@ final class CurrentPrincipalTest extends TestCase
         $data = json_decode((string) $valid->getContent(), true, flags: JSON_THROW_ON_ERROR)['data'];
         self::assertSame('login', $data['form_name']);
         self::assertSame(1, $data['schema_version']);
-        self::assertMatchesRegularExpression('/\A[a-f0-9]{64}\z/', $data['revision']);
+        self::assertSame(str_repeat('a', 64), $data['revision']);
         self::assertSame(['email', 'password'], array_keys($data['fields']));
-        self::assertSame(['128'], $data['fields']['password']['rules'][3]['args']);
+        self::assertSame(['128'], $data['fields']['password']['rules'][0]['args']);
         self::assertSame(400, $action->handle(Request::create($url.'?extra=1'), 'login')->getStatusCode());
         $foreign = Request::create($url, server: ['HTTP_ORIGIN' => 'https://other.example.test']);
         self::assertSame(403, $action->handle($foreign, 'login')->getStatusCode());
@@ -254,7 +257,7 @@ final class CurrentPrincipalTest extends TestCase
     {
         $action = new ReadValidationAction(
             new CookieMutationAdmission(self::ORIGIN, str_repeat('k', 32)),
-            new ReadValidationResponder(new PublicFormSchemas()),
+            new ReadValidationResponder($this->publicFormSchemas()),
             $this->failures()
         );
         $request = Request::create(self::ORIGIN.'/api/v1/validations/'.$form);
@@ -270,8 +273,8 @@ final class CurrentPrincipalTest extends TestCase
         if (isset($data['fields']['password_confirmation'])) {
             $confirmation = $data['fields']['password_confirmation'];
             self::assertSame('passwordConfirmation', $confirmation['client_field']);
-            self::assertSame(['password'], $confirmation['rules'][4]['depends_on']);
-            self::assertSame(['password'], $confirmation['rules'][4]['args']);
+            self::assertSame(['password'], $confirmation['rules'][1]['depends_on']);
+            self::assertSame(['password'], $confirmation['rules'][1]['args']);
         }
     }
 

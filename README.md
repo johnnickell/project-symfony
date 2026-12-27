@@ -258,7 +258,7 @@ The existing delivery worker handles activation after the commit.
 
 ## Quality gate
 
-The lock selects the released Fight Common 2.0.0 and Fight AccessControl 0.13.0 Composer pair.
+The lock selects the released Fight Common 2.1.0 and Fight AccessControl 0.13.0 Composer pair.
 Installing AccessControl does not itself expose its capabilities as application endpoints. After explicit preparation,
 `./bin/build` validates planning on the host. Fresh application verification runs named, fail-fast PHP phases in Compose `api`: runtime/locked
 dependency readiness, strict Composer validation and platform requirements, PHP syntax, a bare Symfony test-kernel

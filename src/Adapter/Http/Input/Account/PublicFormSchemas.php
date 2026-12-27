@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Adapter\Http\Input\Account;
 
+use Symfony\Component\Filesystem\Filesystem;
+
 /**
  * Class PublicFormSchemas
  *
@@ -21,8 +23,10 @@ final readonly class PublicFormSchemas
     /**
      * Constructs PublicFormSchemas
      */
-    public function __construct(private string $directory = self::DIRECTORY)
-    {
+    public function __construct(
+        private string $directory = self::DIRECTORY,
+        private Filesystem $filesystem = new Filesystem()
+    ) {
     }
 
     /**
@@ -33,12 +37,12 @@ final readonly class PublicFormSchemas
     public function find(string $name): ?array
     {
         $file = $this->directory.'/'.$name.'.validations.json';
-        if (preg_match('/\A[a-z][a-z0-9_]{0,63}\z/', $name) !== 1 || !is_file($file)) {
+        if (preg_match('/\A[a-z][a-z0-9_]{0,63}\z/', $name) !== 1 || !$this->filesystem->exists($file)) {
             return null;
         }
 
         /** @var Schema $schema */
-        $schema = json_decode((string) file_get_contents($file), true, flags: JSON_THROW_ON_ERROR);
+        $schema = json_decode($this->filesystem->readFile($file), true, flags: JSON_THROW_ON_ERROR);
 
         return $schema;
     }

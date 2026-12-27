@@ -18,6 +18,7 @@ use App\Adapter\Http\Security\Account\AccountAuthAttempts;
 use App\Adapter\Http\Security\Account\AccountCookies;
 use App\Adapter\Http\Security\Account\CookieMutationAdmission;
 use App\Adapter\Persistence\Access\DbalAccountAuthAttempts;
+use App\Tests\Fixture\Account\PublicFormSchemaFixture;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Fight\AccessControl\Application\AccessControl\Timing\Service\Clock;
@@ -42,6 +43,8 @@ use Symfony\Component\HttpFoundation\Request;
 #[CoversClass(DbalAccountAuthAttempts::class)]
 final class AccountAuthInputTest extends TestCase
 {
+    use PublicFormSchemaFixture;
+
     private const string ORIGIN = 'https://symfony.example.test';
 
     private const int NOW = 1_800_000_000;
@@ -315,7 +318,7 @@ final class AccountAuthInputTest extends TestCase
         $clock = $this->clock();
         $attempts = new AccountAuthAttempts(new DbalAccountAuthAttempts($connection, $clock), str_repeat('a', 64));
 
-        return new AccountAuthInput($admission, $attempts, $clock);
+        return new AccountAuthInput($admission, $attempts, $clock, forms: $this->publicFormSchemas());
     }
 
     /**

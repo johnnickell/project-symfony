@@ -31,6 +31,7 @@ use App\Adapter\Http\Security\Account\AccountCookies;
 use App\Adapter\Http\Security\Account\AccountIdentity;
 use App\Adapter\Http\Security\Account\CookieMutationAdmission;
 use App\Adapter\Persistence\Access\DbalAccountAuthAttempts;
+use App\Tests\Fixture\Account\PublicFormSchemaFixture;
 use DateInterval;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
@@ -112,6 +113,8 @@ use Throwable;
 #[CoversClass(RequestPasswordResetResponder::class)]
 final class AccountSessionActionsTest extends TestCase
 {
+    use PublicFormSchemaFixture;
+
     private const string ORIGIN = 'https://symfony.example.test';
 
     private const string COOKIE = '__Secure-symfony_account_refresh';
@@ -716,7 +719,8 @@ final class AccountSessionActionsTest extends TestCase
         return new AccountAuthInput(
             new CookieMutationAdmission(self::ORIGIN, str_repeat('k', 32)),
             new AccountAuthAttempts(new DbalAccountAuthAttempts($db, $clock), str_repeat('a', 64)),
-            $clock
+            $clock,
+            forms: $this->publicFormSchemas()
         );
     }
 
