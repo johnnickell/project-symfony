@@ -9,7 +9,7 @@ use Fight\Common\Adapter\Validation\ValidationExporter;
 require dirname(__DIR__).'/vendor/autoload.php';
 
 try {
-    $kernel = new Kernel('local', true);
+    $kernel = new Kernel('local', false);
     $kernel->boot();
     $actions = [];
     foreach ($kernel->getContainer()->get('router')->getRouteCollection() as $route) {
