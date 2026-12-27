@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Adapter\Http\Account;
 
-use App\Adapter\Http\Security\Account\AccountCookies;
-use App\Adapter\Http\Security\Account\CookieMutationAdmission;
+use App\Adapter\Security\Access\AccountCookies;
+use App\Adapter\Security\Access\CookieMutationAdmission;
 use Fight\Common\Application\Error\Exception\PermissionDenied;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\CoversClass;

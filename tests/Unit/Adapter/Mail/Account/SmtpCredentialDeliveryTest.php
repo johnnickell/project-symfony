@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Adapter\Mail\Account;
 
-use App\Adapter\Mail\Account\MailpitCredentialDelivery;
+use App\Adapter\Mail\Account\SmtpCredentialDelivery;
 use DateTimeImmutable;
 use Fight\AccessControl\Application\AccessControl\CredentialDelivery\Service\CredentialDeliveryInvocation;
 use Fight\AccessControl\Application\AccessControl\CredentialDelivery\Service\CredentialDeliveryOutcome;
@@ -28,13 +28,13 @@ use Symfony\Component\Mailer\Transport\Smtp\SmtpTransport;
 use Symfony\Component\Mime\Email;
 
 /**
- * Class MailpitCredentialDeliveryTest
+ * Class SmtpCredentialDeliveryTest
  */
-#[CoversClass(MailpitCredentialDelivery::class)]
-final class MailpitCredentialDeliveryTest extends TestCase
+#[CoversClass(SmtpCredentialDelivery::class)]
+final class SmtpCredentialDeliveryTest extends TestCase
 {
     /**
-     * Renders a same-origin fragment and stable capture identity for permitted journeys
+     * Renders a same-origin fragment and stable message identity for permitted journeys
      */
     #[DataProvider('journeys')]
     public function testCapturesOnlyFragmentLinks(string $purpose, string $path, string $httpsOrigin): void
@@ -83,16 +83,18 @@ final class MailpitCredentialDeliveryTest extends TestCase
                 return $sent;
             }
         );
-        $provider = new MailpitCredentialDelivery(
+        $provider = new SmtpCredentialDelivery(
             static fn(): SmtpTransport => $transport,
             $invites,
             $resets,
-            $httpsOrigin
+            $httpsOrigin,
+            'notifications@sender.example.test'
         );
         $invocation = new CredentialDeliveryInvocation($purpose, $deliveryId, $email, $credential, $origin);
         self::assertSame(CredentialDeliveryOutcome::DELIVERED, $provider->deliver($invocation));
         self::assertSame(CredentialDeliveryOutcome::DELIVERED, $provider->deliver($invocation));
         foreach ($messages as $message) {
+            self::assertSame('notifications@sender.example.test', $message->getFrom()[0]->getAddress());
             self::assertSame('synthetic@example.test', $message->getTo()[0]->getAddress());
             self::assertSame(
                 [$purpose.'.'.$deliveryId.'@symfony.invalid'],
@@ -104,7 +106,7 @@ final class MailpitCredentialDeliveryTest extends TestCase
                 $path,
                 $userId->toString()
             );
-            self::assertSame("Local development capture only.\n\n".$url."\n", $message->getTextBody());
+            self::assertSame($url."\n", $message->getTextBody());
         }
     }
 
@@ -206,18 +208,19 @@ final class MailpitCredentialDeliveryTest extends TestCase
     }
 
     /**
-     * Creates the capture adapter with isolated storage and transport collaborators
+     * Creates the SMTP adapter with isolated storage and transport collaborators
      */
     private function provider(
         SmtpTransport $transport,
         ?ActivationGrantRepository $grants = null,
         string $origin = 'https://symfony.example.test'
-    ): MailpitCredentialDelivery {
-        return new MailpitCredentialDelivery(
+    ): SmtpCredentialDelivery {
+        return new SmtpCredentialDelivery(
             static fn(): SmtpTransport => $transport,
             $grants ?? $this->createStub(ActivationGrantRepository::class),
             $this->createStub(PasswordResetGrantRepository::class),
-            $origin
+            $origin,
+            'notifications@sender.example.test'
         );
     }
 }

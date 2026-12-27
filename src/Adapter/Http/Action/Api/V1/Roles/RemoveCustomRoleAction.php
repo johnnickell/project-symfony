@@ -5,19 +5,21 @@ declare(strict_types=1);
 namespace App\Adapter\Http\Action\Api\V1\Roles;
 
 use App\Adapter\Http\Account\RoleMutationFailure;
-use App\Adapter\Http\Input\Account\AccountAuthInput;
+use App\Adapter\Http\Input\RouteId;
 use App\Adapter\Http\OpenApi\AccountWire;
 use App\Adapter\Http\Responder\Api\V1\Roles\RemoveCustomRoleResponder;
-use App\Adapter\Http\Security\Account\ProtectedAccountAccess;
+use App\Adapter\Security\Access\AccountIdentity;
 use Fight\AccessControl\Domain\AccessControl\Role\Command\RemoveCustomRole;
 use Fight\AccessControl\Domain\AccessControl\Role\RoleId;
 use Fight\AccessControl\Domain\AccessControl\Role\RoleRevision;
 use Fight\Common\Application\Attribute\Validation;
+use Fight\Common\Application\HttpFoundation\HttpMethod;
 use Fight\Common\Application\Messaging\Command\CommandBus;
 use ProjectTooling\OpenApi\OpenApiOperation;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Security\Http\Attribute\CurrentUser;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 use Throwable;
 
@@ -26,15 +28,11 @@ use Throwable;
  */
 final readonly class RemoveCustomRoleAction
 {
-    private const string PERMISSION = 'DELETE_ROLES';
-
     /**
      * Constructs RemoveCustomRoleAction
      */
     public function __construct(
-        private ProtectedAccountAccess $access,
-        private AccountAuthInput $input,
-        private CommandBus $commands,
+        private CommandBus $commandBus,
         private RemoveCustomRoleResponder $responder
     ) {
     }
@@ -56,26 +54,26 @@ final readonly class RemoveCustomRoleAction
         ['field' => 'expected_revision', 'label' => 'Role revision', 'rules' => 'required|type[string]'],
         ['field' => 'confirm', 'label' => 'Confirmation', 'rules' => 'required|true']
     ])]
-    #[IsGranted('PERMISSION_TO:'.self::PERMISSION)]
+    #[IsGranted('PERMISSION_TO:DELETE_ROLES')]
     #[Route(
         '/api/v1/roles/{roleId}',
         name: 'account_role_remove',
-        methods: ['DELETE'],
+        methods: [HttpMethod::DELETE],
         priority: -10
     )]
-    public function handle(Request $request, string $roleId): JsonResponse
+    public function handle(Request $request, string $roleId, #[CurrentUser] AccountIdentity $identity): JsonResponse
     {
         try {
-            $actor = $this->access->requirePermission(self::PERMISSION);
-            $body = $this->input->validatedMutation($request, 'DELETE', __METHOD__);
+            $actor = $identity->principal;
+            $body = $request->request->all();
 
-            $id = RoleId::fromString(ProtectedAccountAccess::canonicalId($roleId));
+            $id = RoleId::fromString(RouteId::canonical($roleId));
             $command = new RemoveCustomRole(
                 $actor->getUserId(),
                 $id,
                 RoleRevision::fromString($body['expected_revision'])
             );
-            $this->commands->execute($command);
+            $this->commandBus->execute($command);
 
             return $this->responder->respond(null);
         } catch (Throwable $throwable) {

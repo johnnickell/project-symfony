@@ -14,18 +14,20 @@ use App\Adapter\Http\Input\Account\AccountAuthInput;
 use App\Adapter\Http\Responder\Api\V1\Users\ChangeUserLifecycleResponder;
 use App\Adapter\Http\Responder\Api\V1\Users\Roles\ChangeUserRoleResponder;
 use App\Adapter\Http\Response\AccountResponse;
-use App\Adapter\Http\Security\Account\AccountAuthAttempts;
-use App\Adapter\Http\Security\Account\AccountCookies;
-use App\Adapter\Http\Security\Account\CookieMutationAdmission;
-use App\Adapter\Http\Security\Account\ProtectedAccountAccess;
 use App\Adapter\Persistence\Access\AccountCatalogWriteLock;
 use App\Adapter\Persistence\Access\DbalAccountAuthAttempts;
 use App\Adapter\Persistence\Access\GuardedAccountCommit;
 use App\Adapter\Persistence\Repository\Access\DoctrineRefreshSessionRepository;
 use App\Adapter\Persistence\Repository\Access\DoctrineUserRepository;
 use App\Adapter\Persistence\Repository\BaseRepository;
+use App\Adapter\Security\Access\AccountAuthAttempts;
+use App\Adapter\Security\Access\AccountCookies;
+use App\Adapter\Security\Access\AccountIdentity;
+use App\Adapter\Security\Access\CookieMutationAdmission;
 use App\Application\Account\ManagedAccountPolicy;
+use App\Tests\Fixture\Account\AccountActionFixture;
 use App\Tests\Unit\Adapter\Persistence\Access\MappedAccountRows;
+use Closure;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Result;
@@ -62,6 +64,7 @@ use PHPUnit\Framework\TestCase;
 use Symfony\Component\Config\FileLocator;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\Loader\PhpFileLoader;
+use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 
 /**
@@ -82,7 +85,6 @@ use Symfony\Component\HttpFoundation\Request;
 #[CoversClass(AccountCatalogWriteLock::class)]
 #[CoversClass(GuardedAccountCommit::class)]
 #[CoversClass(ManagedAccountPolicy::class)]
-#[CoversClass(ProtectedAccountAccess::class)]
 #[CoversClass(AccountResponse::class)]
 #[CoversClass(UserAdministration::class)]
 #[CoversClass(BaseRepository::class)]
@@ -110,7 +112,7 @@ final class UserAdministrationTest extends TestCase
         $target = $this->target();
         $actor = $this->principal(strtoupper($operation).'_USERS');
         [$action] = $this->actions($target, null, $actor, $command, operation: $operation);
-        $response = $action->handle($this->request('POST', $body), $target->getId()->toString());
+        $response = $action($this->request('POST', $body), $target->getId()->toString());
         self::assertSame($status, $response->getStatusCode());
         if ($status === 200) {
             self::assertSame('{"status":"success","data":null}', $response->getContent());
@@ -144,16 +146,16 @@ final class UserAdministrationTest extends TestCase
         $request = fn(): Request => $this->request('POST', ['confirm' => true]);
         $id = $target->getId()->toString();
         [$self] = $this->actions($target, null, $actor, null);
-        self::assertSame(409, $self->handle($request(), $actor->getUserId()->toString())->getStatusCode());
+        self::assertSame(409, $self($request(), $actor->getUserId()->toString())->getStatusCode());
         [$wrong] = $this->actions($target, null, $actor, null);
-        self::assertSame(409, $wrong->handle($request(), UserId::generate()->toString())->getStatusCode());
+        self::assertSame(409, $wrong($request(), UserId::generate()->toString())->getStatusCode());
         $enabler = $this->principal('ENABLE_USERS');
         [$enable] = $this->actions($target, null, $enabler, null, operation: 'enable');
-        self::assertSame(409, $enable->handle($request(), $enabler->getUserId()->toString())->getStatusCode());
-        self::assertSame(409, $enable->handle($request(), UserId::generate()->toString())->getStatusCode());
+        self::assertSame(409, $enable($request(), $enabler->getUserId()->toString())->getStatusCode());
+        self::assertSame(409, $enable($request(), UserId::generate()->toString())->getStatusCode());
         [$restore] = $this->actions($target, null, $this->principal('RESTORE_USERS'), null, operation: 'restore');
         $restoreRequest = $this->request('POST', ['confirm' => true, 'restoration_state' => 'active']);
-        self::assertSame(409, $restore->handle($restoreRequest, UserId::generate()->toString())->getStatusCode());
+        self::assertSame(409, $restore($restoreRequest, UserId::generate()->toString())->getStatusCode());
         $withoutRights = new AuthenticatedUserPrincipal(
             $actor->getUserId(),
             $actor->getRefreshSessionId(),
@@ -162,7 +164,7 @@ final class UserAdministrationTest extends TestCase
             []
         );
         [$denied] = $this->actions($target, null, $withoutRights, null);
-        self::assertSame(403, $denied->handle($request(), $id)->getStatusCode());
+        self::assertSame(403, $denied($request(), $id)->getStatusCode());
     }
 
     /**
@@ -186,7 +188,7 @@ final class UserAdministrationTest extends TestCase
         [, $action] = $this->actions($target, $kind === 'missing' ? null : $role, $actor, $command, assigning: $assign);
         $id = $kind === 'self' ? $actor->getUserId() : $target->getId();
         $method = $assign ? 'PUT' : 'DELETE';
-        $response = $action->handle($this->request($method, $body), $id->toString(), $roleId->toString());
+        $response = $action($this->request($method, $body), $id->toString(), $roleId->toString());
         self::assertSame($status, $response->getStatusCode());
     }
 
@@ -220,7 +222,7 @@ final class UserAdministrationTest extends TestCase
         $role = $this->adminRole();
         $target->assignRole($role->getId(), new DateTimeImmutable());
         [$action] = $this->actions($target, $role, $this->principal('DISABLE_USERS'), DisableUser::class);
-        self::assertSame(200, $action->handle(
+        self::assertSame(200, $action(
             $this->request('POST', ['confirm' => true]),
             $target->getId()->toString()
         )->getStatusCode());
@@ -245,7 +247,7 @@ final class UserAdministrationTest extends TestCase
         $id = $target->getId()->toString();
         [, $assign] = $this->actions($target, $admin, $actor, AssignRoleToUser::class);
         $confirmed = $this->request('PUT', ['confirm' => true, 'confirm_super_admin' => true]);
-        self::assertSame(200, $assign->handle($confirmed, $id, $admin->getId()->toString())->getStatusCode());
+        self::assertSame(200, $assign($confirmed, $id, $admin->getId()->toString())->getStatusCode());
     }
 
     /**
@@ -255,7 +257,7 @@ final class UserAdministrationTest extends TestCase
     {
         [, $action] = $this->actions($this->target(), null, $this->principal('MANAGE_USER_ROLES'), null);
         $request = $this->request('PUT', ['confirm' => true]);
-        $response = $action->handle($request, UserId::generate()->toString(), RoleId::generate()->toString());
+        $response = $action($request, UserId::generate()->toString(), RoleId::generate()->toString());
         self::assertSame(404, $response->getStatusCode());
     }
 
@@ -264,7 +266,7 @@ final class UserAdministrationTest extends TestCase
      *
      * @phpstan-param class-string<Command>|null $expected
      *
-     * @return array{DisableUserAction|EnableUserAction|RestoreUserAction, AssignUserRoleAction|RemoveUserRoleAction}
+     * @return array{Closure(Request, string): JsonResponse, Closure(Request, string, string): JsonResponse}
      */
     private function actions(
         User $target,
@@ -274,7 +276,7 @@ final class UserAdministrationTest extends TestCase
         string $operation = 'disable',
         bool $assigning = true
     ): array {
-        $access = new ProtectedAccountAccess(static fn(): AuthenticatedUserPrincipal => $actor);
+        $identity = new AccountIdentity($actor);
         $users = $this->createStub(UserRepository::class);
         $users->method('getById')->willReturnCallback(
             static fn(UserId $id): ?User => $target->getId()->equals($id) ? $target : null
@@ -354,21 +356,39 @@ final class UserAdministrationTest extends TestCase
             $this->createStub(SafeHttpDiagnostics::class)
         );
 
-        $assign = new ChangeUserRoleResponder($responder);
-        $remove = new ChangeUserRoleResponder($responder);
-
-        $roleAction = $assigning ? new AssignUserRoleAction($access, $input, $administration, $assign) : null;
-        $roleAction ??= new RemoveUserRoleAction($access, $input, $administration, $remove);
-
+        $roleResponder = new ChangeUserRoleResponder($responder);
+        $roleAction = match ($assigning) {
+            true  => new AssignUserRoleAction($administration, $roleResponder),
+            false => new RemoveUserRoleAction($administration, $roleResponder)
+        };
         $change = new ChangeUserLifecycleResponder($responder);
+        $lifecycle = match ($operation) {
+            'enable' => new EnableUserAction($bus, $change),
+            'restore' => new RestoreUserAction($bus, $change),
+            default => new DisableUserAction($bus, $change)
+        };
 
         return [
-            match ($operation) {
-                'enable' => new EnableUserAction($access, $input, $bus, $change),
-                'restore' => new RestoreUserAction($access, $input, $bus, $change),
-                default => new DisableUserAction($access, $input, $bus, $change)
-            },
-            $roleAction
+            static fn(Request $request, string $id): JsonResponse => AccountActionFixture::submitForIdentity(
+                $input,
+                $responder,
+                $identity,
+                $lifecycle->handle(...),
+                $request,
+                ...($operation === 'restore' ? [$request, $id, $identity] : [$id, $identity])
+            ),
+            static fn(
+                Request $request,
+                string $userId,
+                string $roleId
+            ): JsonResponse => AccountActionFixture::submitForIdentity(
+                $input,
+                $responder,
+                $identity,
+                $roleAction->handle(...),
+                $request,
+                ...($assigning ? [$request, $userId, $roleId, $identity] : [$userId, $roleId, $identity])
+            )
         ];
     }
 

@@ -10,15 +10,15 @@ use App\Adapter\Http\Input\Account\PublicFormSchemas;
 use App\Adapter\Http\Responder\Api\V1\Me\GetCurrentUserResponder;
 use App\Adapter\Http\Responder\Api\V1\Validations\ReadValidationResponder;
 use App\Adapter\Http\Response\AccountResponse;
-use App\Adapter\Http\Security\Account\AccountAccessJwt;
-use App\Adapter\Http\Security\Account\AccountCookies;
-use App\Adapter\Http\Security\Account\BearerAuthenticationContext;
-use App\Adapter\Http\Security\Account\CookieMutationAdmission;
+use App\Adapter\Security\Access\AccountAccessJwt;
+use App\Adapter\Security\Access\AccountCookies;
+use App\Adapter\Security\Access\AccountIdentity;
+use App\Adapter\Security\Access\BearerAuthenticationContext;
+use App\Adapter\Security\Access\CookieMutationAdmission;
 use App\Tests\Fixture\Account\PublicFormSchemaFixture;
 use DateTimeImmutable;
 use Fight\AccessControl\Application\AccessControl\Timing\Service\Clock;
 use Fight\AccessControl\Domain\AccessControl\Authorization\AuthenticatedUserPrincipal;
-use Fight\AccessControl\Domain\AccessControl\Authorization\Exception\PrincipalResolutionException;
 use Fight\AccessControl\Domain\AccessControl\Authorization\PrincipalPermission;
 use Fight\AccessControl\Domain\AccessControl\Authorization\PrincipalRole;
 use Fight\AccessControl\Domain\AccessControl\Permission\PermissionId;
@@ -66,7 +66,7 @@ final class CurrentPrincipalTest extends TestCase
     private const int NOW = 1_800_000_000;
 
     /**
-     * Reads safe identity with current authority and never queries for an inadmissible principal
+     * Reads safe identity with the permissions admitted for each request
      */
     public function testUsesCurrentAuthorityForEachRead(): void
     {
@@ -84,16 +84,11 @@ final class CurrentPrincipalTest extends TestCase
             static fn ($query): bool => $query instanceof GetUserById && $query->getUserId()->equals($user->getId())
         ))->willReturn(UserView::fromUser($user));
         $action = new GetCurrentUserAction(
-            new CookieMutationAdmission(self::ORIGIN, str_repeat('k', 32)),
-            static function () use (&$responses): AuthenticatedUserPrincipal {
-                return array_shift($responses) ?? throw new PrincipalResolutionException('Terminal session.');
-            },
             $queries,
             new GetCurrentUserResponder(),
             $this->failures()
         );
-        $request = Request::create(self::ORIGIN.'/api/v1/me');
-        $response = $action->handle($request);
+        $response = $action->handle(new AccountIdentity($responses[0]));
         self::assertSame(200, $response->getStatusCode());
         self::assertSame([
             'user_id'     => $user->getId()->toString(),
@@ -101,13 +96,10 @@ final class CurrentPrincipalTest extends TestCase
             'roles'       => ['ROLE_USER'],
             'permissions' => ['VIEW_DASHBOARD']
         ], json_decode((string) $response->getContent(), true, flags: JSON_THROW_ON_ERROR)['data']);
-        $changed = $action->handle($request);
+        $changed = $action->handle(new AccountIdentity($responses[1]));
         $current = json_decode((string) $changed->getContent(), true, flags: JSON_THROW_ON_ERROR)['data'];
         self::assertSame(200, $changed->getStatusCode());
         self::assertSame([], $current['permissions']);
-        $revoked = $action->handle($request);
-        self::assertSame(401, $revoked->getStatusCode());
-        self::assertSame([], $revoked->headers->getCookies());
     }
 
     /**
@@ -148,7 +140,6 @@ final class CurrentPrincipalTest extends TestCase
     public function testRejectsInvalidCredentials(string $case): void
     {
         $at = new DateTimeImmutable('@'.self::NOW);
-        $request = Request::create(self::ORIGIN.'/api/v1/me');
         $key = str_repeat('a', 64);
         $claims = [
             'iat'          => self::NOW - ($case === 'expired' ? 900 : 0),
@@ -166,7 +157,9 @@ final class CurrentPrincipalTest extends TestCase
             'nbf' => $case === 'not-before' ? self::NOW + 1 : $claims['iat']
         ], $expiry);
         $headers = $case === 'duplicate' ? ['Bearer a.b.c', 'Bearer a.b.c'] : ['Bearer '.$token];
+        $request = Request::create(self::ORIGIN.'/api/v1/me');
         $request->headers->set('Authorization', $headers);
+
         $requests = new RequestStack();
         $requests->push($request);
         $this->expectException(AuthenticationRequired::class);
@@ -200,15 +193,12 @@ final class CurrentPrincipalTest extends TestCase
             $queries->method('fetch')->willThrowException(new ResourceNotFound());
         }
 
-        $request = Request::create(self::ORIGIN.'/api/v1/me');
         $action = new GetCurrentUserAction(
-            new CookieMutationAdmission(self::ORIGIN, str_repeat('k', 32)),
-            static fn (): AuthenticatedUserPrincipal => $principal,
             $queries,
             new GetCurrentUserResponder(),
             $this->failures()
         );
-        self::assertSame(401, $action->handle($request)->getStatusCode());
+        self::assertSame(401, $action->handle(new AccountIdentity($principal))->getStatusCode());
     }
 
     /**

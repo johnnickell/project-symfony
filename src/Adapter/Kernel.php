@@ -54,6 +54,7 @@ final class Kernel extends BaseKernel
      */
     protected function configureContainer(ContainerConfigurator $container): void
     {
+        $container->import(dirname(__DIR__, 2).'/config/parameters/paths.php');
         $container->import(dirname(__DIR__, 2).'/config/packages/*.php');
         if (is_dir(dirname(__DIR__, 2).'/config/packages/'.$this->environment)) {
             $container->import(dirname(__DIR__, 2).'/config/packages/'.$this->environment.'/*.php');

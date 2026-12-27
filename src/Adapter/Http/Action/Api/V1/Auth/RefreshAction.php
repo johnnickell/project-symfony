@@ -8,12 +8,13 @@ use App\Adapter\Http\Input\Account\AccountAuthInput;
 use App\Adapter\Http\Input\Account\AccountAuthOperation;
 use App\Adapter\Http\OpenApi\AccountWire;
 use App\Adapter\Http\Responder\Api\V1\Auth\RefreshResponder;
-use App\Adapter\Http\Security\Account\AccountCookies;
+use App\Adapter\Security\Access\AccountCookies;
 use Fight\AccessControl\Application\AccessControl\RefreshSession\SessionLifecycle;
 use Fight\AccessControl\Domain\AccessControl\Audit\AnonymousId;
 use Fight\AccessControl\Domain\AccessControl\RefreshSession\Exception\RefreshSessionNotFoundException;
 use Fight\Common\Application\Error\Exception\AuthenticationRequired;
 use Fight\Common\Application\Error\Exception\StateConflict;
+use Fight\Common\Application\HttpFoundation\HttpMethod;
 use ProjectTooling\OpenApi\OpenApiOperation;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -51,8 +52,8 @@ final readonly class RefreshAction
     #[Route(
         '/api/v1/auth/refresh',
         name: 'account_refresh',
-        defaults: ['_account_no_bearer_method' => 'POST'],
-        methods: ['POST']
+        defaults: ['_account_no_bearer_method' => HttpMethod::POST],
+        methods: [HttpMethod::POST]
     )]
     public function handle(Request $request): JsonResponse
     {

@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Adapter\Http\Account;
 
-use App\Adapter\Http\Security\Account\AccountAuthAttempts;
 use App\Adapter\Persistence\Access\GuardedAccountCommit;
+use App\Adapter\Security\Access\AccountAuthAttempts;
 use Closure;
 use Fight\AccessControl\Domain\AccessControl\ActivationGrant\Query\FindInvitationDeliveryStatus;
 use Fight\AccessControl\Domain\AccessControl\ActivationGrant\Query\InvitationDeliveryStatusView;
@@ -27,8 +27,6 @@ use Fight\Common\Domain\Messaging\Command\Command;
  */
 final readonly class AccountInvitationRecovery
 {
-    public const string PERMISSION = 'MANAGE_USER_INVITATIONS';
-
     /**
      * Constructs AccountInvitationRecovery
      *

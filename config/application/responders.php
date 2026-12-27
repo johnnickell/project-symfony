@@ -7,6 +7,6 @@ use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigura
 return static function (ContainerConfigurator $container): void {
     $services = $container->services();
     $services->defaults()->autowire()->autoconfigure();
-    $services->load('App\\Adapter\\Http\\Responder\\', '../../src/Adapter/Http/Responder/');
-    $services->load('App\\Adapter\\Http\\Response\\', '../../src/Adapter/Http/Response/');
+    $services->load('App\\Adapter\\Http\\Responder\\', '%path.src_dir%/Adapter/Http/Responder/');
+    $services->load('App\\Adapter\\Http\\Response\\', '%path.src_dir%/Adapter/Http/Response/');
 };

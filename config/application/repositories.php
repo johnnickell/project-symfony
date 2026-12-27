@@ -2,8 +2,8 @@
 
 declare(strict_types=1);
 
-use App\Adapter\Persistence\Access\DoctrineUnitOfWork;
 use App\Adapter\Persistence\Access\GuardedAccountCommit;
+use App\Adapter\Persistence\DoctrineUnitOfWork;
 use App\Adapter\Persistence\Repository\Access\DbalAuditEvidenceRepository;
 use App\Adapter\Persistence\Repository\Access\DbalBootstrapEvidenceRepository;
 use App\Adapter\Persistence\Repository\Access\DoctrineActivationGrantRepository;

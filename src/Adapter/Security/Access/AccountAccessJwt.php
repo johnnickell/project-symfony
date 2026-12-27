@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Adapter\Http\Security\Account;
+namespace App\Adapter\Security\Access;
 
 use DateTimeImmutable;
 use Fight\Common\Application\Auth\Security\TokenEncoder;

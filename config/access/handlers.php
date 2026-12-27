@@ -46,7 +46,6 @@ return static function (ContainerConfigurator $container): void {
 
     $guardedHandlers = [
         InvitePendingUserHandler::class, AssignRoleToUserHandler::class, RemoveRoleFromUserHandler::class,
-        DisableUserHandler::class,
         RetryInvitationDeliveryHandler::class,
         ResendInvitationDeliveryHandler::class
     ];
@@ -57,29 +56,30 @@ return static function (ContainerConfigurator $container): void {
     // The local worker consumes committed work; no synchronous delivery subscriber is registered.
     foreach (
         [
-        BootstrapSuperAdminHandler::class,
-        CorrectPendingInvitationHandler::class,
-        EnableUserHandler::class,
-        RestoreUserHandler::class,
-        ListActiveSessionsHandler::class,
-        RevokeSessionHandler::class,
-        CreateCustomRoleHandler::class,
-        RenameCustomRoleHandler::class,
-        RemoveCustomRoleHandler::class,
-        GrantPermissionToCustomRoleHandler::class,
-        RevokePermissionFromCustomRoleHandler::class,
-        GetUserByIdHandler::class,
-        ListUsersHandler::class,
-        GetRoleByIdHandler::class,
-        ListRolesHandler::class,
-        GetPermissionByIdHandler::class,
-        ListPermissionsHandler::class,
-        RequestPasswordResetHandler::class,
-        DeliverUserInvitationHandler::class,
-        DeliverPasswordResetHandler::class,
-        ExpireInvitationDeliveryHandler::class,
-        ExpirePasswordResetDeliveryHandler::class,
-        FindInvitationDeliveryStatusHandler::class
+            BootstrapSuperAdminHandler::class,
+            CorrectPendingInvitationHandler::class,
+            DisableUserHandler::class,
+            EnableUserHandler::class,
+            RestoreUserHandler::class,
+            ListActiveSessionsHandler::class,
+            RevokeSessionHandler::class,
+            CreateCustomRoleHandler::class,
+            RenameCustomRoleHandler::class,
+            RemoveCustomRoleHandler::class,
+            GrantPermissionToCustomRoleHandler::class,
+            RevokePermissionFromCustomRoleHandler::class,
+            GetUserByIdHandler::class,
+            ListUsersHandler::class,
+            GetRoleByIdHandler::class,
+            ListRolesHandler::class,
+            GetPermissionByIdHandler::class,
+            ListPermissionsHandler::class,
+            RequestPasswordResetHandler::class,
+            DeliverUserInvitationHandler::class,
+            DeliverPasswordResetHandler::class,
+            ExpireInvitationDeliveryHandler::class,
+            ExpirePasswordResetDeliveryHandler::class,
+            FindInvitationDeliveryStatusHandler::class
         ] as $handler
     ) {
         $services->set($handler);

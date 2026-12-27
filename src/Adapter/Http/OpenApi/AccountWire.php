@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Adapter\Http\OpenApi;
 
-use App\Adapter\Http\Input\Account\AccountAuthInput;
-use App\Adapter\Http\Input\Account\NewPasswordPolicy;
+use App\Adapter\Http\Input\AccountForm;
+use App\Adapter\Http\Input\PasswordReplacementForm;
 
 /**
  * Class AccountWire
@@ -22,30 +22,30 @@ final class AccountWire
     public const array MUTATE = [...self::PROTECTED, 409];
     public const array COOKIE_ATTEMPT = [400, 403, 429, 500];
     public const array EMAIL = [
-        'type' => 'string', 'minLength' => 1, 'maxLength' => AccountAuthInput::LIMITS['email'], 'format' => 'email'
+        'type' => 'string', 'minLength' => 1, 'maxLength' => AccountForm::RULES['max']['email'], 'format' => 'email'
     ];
     public const array CURRENT_PASSWORD = [
         'type'      => 'string',
         'minLength' => 1,
-        'maxLength' => AccountAuthInput::LIMITS['password'],
+        'maxLength' => AccountForm::RULES['max']['password'],
         'writeOnly' => true
     ];
     public const array NEW_PASSWORD = [
         'type'      => 'string',
-        'minLength' => NewPasswordPolicy::RULES['min'],
-        'maxLength' => NewPasswordPolicy::RULES['max'],
+        'minLength' => PasswordReplacementForm::RULES['min'],
+        'maxLength' => PasswordReplacementForm::RULES['max'],
         'writeOnly' => true
     ];
     public const array ACTIVATION_CREDENTIAL = [
         'type'      => 'string',
         'minLength' => 1,
-        'maxLength' => AccountAuthInput::LIMITS['activation'],
+        'maxLength' => AccountForm::RULES['max']['activate'],
         'writeOnly' => true
     ];
     public const array RESET_CREDENTIAL = [
         'type'      => 'string',
         'minLength' => 1,
-        'maxLength' => AccountAuthInput::LIMITS['reset'],
+        'maxLength' => AccountForm::RULES['max']['reset'],
         'writeOnly' => true
     ];
     public const array CONFIRMED = ['type' => 'boolean', 'enum' => [true]];

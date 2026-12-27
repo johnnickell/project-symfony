@@ -5,11 +5,12 @@ declare(strict_types=1);
 namespace App\Adapter\Http\Action\Api\V1\Auth;
 
 use App\Adapter\Http\Responder\Api\V1\Auth\CsrfBootstrapResponder;
-use App\Adapter\Http\Security\Account\AccountCookies;
-use App\Adapter\Http\Security\Account\CookieMutationAdmission;
+use App\Adapter\Security\Access\AccountCookies;
+use App\Adapter\Security\Access\CookieMutationAdmission;
 use Fight\AccessControl\Application\AccessControl\Timing\Service\Clock;
 use Fight\Common\Application\Error\Exception\InvalidInput;
 use Fight\Common\Application\Error\Exception\PermissionDenied;
+use Fight\Common\Application\HttpFoundation\HttpMethod;
 use ProjectTooling\OpenApi\OpenApiOperation;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -45,8 +46,8 @@ final readonly class CsrfBootstrapAction
     #[Route(
         '/api/v1/auth/csrf',
         name: 'account_csrf',
-        defaults: ['_account_no_bearer_method' => 'GET'],
-        methods: ['GET']
+        defaults: ['_account_no_bearer_method' => HttpMethod::GET],
+        methods: [HttpMethod::GET]
     )]
     public function handle(Request $request): JsonResponse
     {

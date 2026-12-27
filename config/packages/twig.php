@@ -6,6 +6,6 @@ use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigura
 
 return static function (ContainerConfigurator $container): void {
     $container->extension('twig', [
-        'default_path' => '%kernel.project_dir%/templates',
+        'default_path' => '%path.templates_dir%',
     ]);
 };

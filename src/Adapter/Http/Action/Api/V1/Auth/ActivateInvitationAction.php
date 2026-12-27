@@ -4,16 +4,19 @@ declare(strict_types=1);
 
 namespace App\Adapter\Http\Action\Api\V1\Auth;
 
-use App\Adapter\Http\Input\Account\AccountAuthInput;
 use App\Adapter\Http\Input\Account\NewPasswordPolicy;
+use App\Adapter\Http\Input\AccountForm;
+use App\Adapter\Http\Input\PasswordReplacementForm;
 use App\Adapter\Http\OpenApi\AccountWire;
 use App\Adapter\Http\Responder\Api\V1\Auth\ActivateInvitationResponder;
 use Closure;
 use Fight\AccessControl\Application\AccessControl\User\Authentication\UserAuthentication;
 use Fight\AccessControl\Domain\AccessControl\Audit\AnonymousId;
+use Fight\AccessControl\Domain\AccessControl\User\UserId;
 use Fight\Common\Application\Attribute\Validation;
 use Fight\Common\Application\Error\Exception\AuthenticationRequired;
 use Fight\Common\Application\Error\Exception\StateConflict;
+use Fight\Common\Application\HttpFoundation\HttpMethod;
 use ProjectTooling\OpenApi\OpenApiOperation;
 use SensitiveParameter;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -34,7 +37,6 @@ final readonly class ActivateInvitationAction
      * @phpstan-param Closure(): NewPasswordPolicy $policy
      */
     public function __construct(
-        private AccountAuthInput $input,
         private Closure $policy,
         private UserAuthentication $authentication,
         private ActivateInvitationResponder $responder
@@ -56,8 +58,8 @@ final readonly class ActivateInvitationAction
             'password_confirmation' => AccountWire::NEW_PASSWORD
         ]
     )]
-    #[Validation(formName: 'invitation_activation', rules: [
-        ...NewPasswordPolicy::RULES['fields'],
+    #[Validation(formName: AccountForm::RULES['names']['activation'], rules: [
+        ...PasswordReplacementForm::RULES['fields'],
         [
             'field'      => 'user_id',
             'label'      => 'User',
@@ -68,22 +70,24 @@ final readonly class ActivateInvitationAction
             'field'      => 'credential',
             'label'      => 'Activation credential',
             'serverOnly' => true,
-            'rules'      => 'required|type[string]|min_length[1]|max_length['.AccountAuthInput::LIMITS['activation'].']'
+            'rules'      => 'required|type[string]|min_length[1]|max_length['.AccountForm::RULES['max']['activate'].']'
         ]
     ])]
     #[Route(
         '/api/v1/auth/activate',
         name: 'account_activate',
-        defaults: ['_account_no_bearer_method' => 'POST'],
-        methods: ['POST']
+        defaults: ['_account_no_bearer_method' => HttpMethod::POST],
+        methods: [HttpMethod::POST]
     )]
     public function handle(#[SensitiveParameter] Request $request): JsonResponse
     {
         try {
-            $input = $this->input->redeem($request, __METHOD__, activation: true);
+            /** @var array{user_id: string, credential: string, password: string} $input */
+            $input = $request->request->all();
+            $user = UserId::fromString($input['user_id']);
             ($this->policy)()->requireAccepted($input['password']);
             $tokens = $this->authentication->activate(
-                $input['user'],
+                $user,
                 $input['credential'],
                 $input['password'],
                 false,

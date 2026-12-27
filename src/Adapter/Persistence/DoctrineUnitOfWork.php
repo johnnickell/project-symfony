@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Adapter\Persistence\Access;
+namespace App\Adapter\Persistence;
 
 use Doctrine\ORM\EntityManagerInterface;
 use Fight\Common\Adapter\Persistence\Doctrine\DbalTransactionalUnitOfWork;

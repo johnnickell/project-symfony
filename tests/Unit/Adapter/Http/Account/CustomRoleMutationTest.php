@@ -12,17 +12,19 @@ use App\Adapter\Http\Action\Api\V1\Roles\Permissions\RevokeCustomRolePermissionA
 use App\Adapter\Http\Action\Api\V1\Roles\RemoveCustomRoleAction;
 use App\Adapter\Http\Action\Api\V1\Roles\RenameCustomRoleAction;
 use App\Adapter\Http\Input\Account\AccountAuthInput;
+use App\Adapter\Http\Middleware\AccountValidationListener;
 use App\Adapter\Http\Responder\Api\V1\Roles\CreateCustomRoleResponder;
 use App\Adapter\Http\Responder\Api\V1\Roles\Permissions\ChangeRolePermissionResponder;
 use App\Adapter\Http\Responder\Api\V1\Roles\RemoveCustomRoleResponder;
 use App\Adapter\Http\Responder\Api\V1\Roles\RenameCustomRoleResponder;
 use App\Adapter\Http\Response\AccountCatalogResponse;
 use App\Adapter\Http\Response\AccountResponse;
-use App\Adapter\Http\Security\Account\AccountAuthAttempts;
-use App\Adapter\Http\Security\Account\AccountCookies;
-use App\Adapter\Http\Security\Account\CookieMutationAdmission;
-use App\Adapter\Http\Security\Account\ProtectedAccountAccess;
 use App\Adapter\Persistence\Access\DbalAccountAuthAttempts;
+use App\Adapter\Security\Access\AccountAuthAttempts;
+use App\Adapter\Security\Access\AccountCookies;
+use App\Adapter\Security\Access\AccountIdentity;
+use App\Adapter\Security\Access\CookieMutationAdmission;
+use App\Tests\Fixture\Account\AccountActionFixture;
 use Closure;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
@@ -81,6 +83,7 @@ use Throwable;
 #[CoversClass(AccountCatalogResponse::class)]
 #[CoversClass(RoleMutationFailure::class)]
 #[CoversClass(AccountCatalogQueries::class)]
+#[CoversClass(AccountValidationListener::class)]
 final class CustomRoleMutationTest extends TestCase
 {
     private const string ORIGIN = 'https://symfony-role-unit.example.test';
@@ -156,7 +159,7 @@ final class CustomRoleMutationTest extends TestCase
         if ($operation === 'create') {
             self::assertIsString($id);
             self::assertNotSame(self::ROLE, $id);
-            $data = ['role_id' => ProtectedAccountAccess::canonicalId($id)];
+            $data = ['role_id' => $id];
         }
 
         self::assertSame($status, $response->getStatusCode());
@@ -382,7 +385,7 @@ final class CustomRoleMutationTest extends TestCase
         QueryBus $queries,
         ?Closure $operation = null
     ): Closure {
-        $access = new ProtectedAccountAccess($principal);
+        $identity = new AccountIdentity($principal());
         $db = $this->createStub(Connection::class);
         if ($operation === null) {
             $bus->expects($this->never())->method('execute');
@@ -405,39 +408,55 @@ final class CustomRoleMutationTest extends TestCase
             $this->createStub(SafeHttpDiagnostics::class)
         );
 
-        return static fn(
+        return static function (
             Request $request,
             string $route,
             ?string $role,
             ?string $permission
-        ): JsonResponse => match ($route) {
-            'create' => new CreateCustomRoleAction(
-                $access,
-                $input, $bus, new CreateCustomRoleResponder($catalog, $responses)
-            )->handle($request),
-            'rename' => new RenameCustomRoleAction(
-                $access,
-                $input, $bus, $queries, new RenameCustomRoleResponder($catalog, $responses)
-            )->handle($request, (string) $role),
-            'remove' => new RemoveCustomRoleAction(
-                $access,
-                $input, $bus, new RemoveCustomRoleResponder($responses)
-            )->handle($request, (string) $role),
-            'grant' => new GrantCustomRolePermissionAction(
-                $access,
+        ) use (
+            $input,
+            $responses,
+            $identity,
+            $catalog,
+            $bus,
+            $queries
+): JsonResponse {
+            [$action, $target] = match ($route) {
+                'create' => [new CreateCustomRoleAction($bus, new CreateCustomRoleResponder($catalog, $responses)), []],
+                'rename' => [
+                    new RenameCustomRoleAction($bus, $queries, new RenameCustomRoleResponder($catalog, $responses)),
+                    [(string) $role]
+                ],
+                'remove' => [
+                    new RemoveCustomRoleAction($bus, new RemoveCustomRoleResponder($responses)),
+                    [(string) $role]
+                ],
+                'grant' => [
+                    new GrantCustomRolePermissionAction(
+                        $bus,
+                        new AccountCatalogQueries($queries), new ChangeRolePermissionResponder($responses)
+                    ),
+                    [(string) $role, (string) $permission]
+                ],
+                'revoke' => [
+                    new RevokeCustomRolePermissionAction(
+                        $bus,
+                        new AccountCatalogQueries($queries), new ChangeRolePermissionResponder($responses)
+                    ),
+                    [(string) $role, (string) $permission]
+                ],
+                default => throw new LogicException('Unknown Role operation in test')
+            };
+
+            return AccountActionFixture::submitForIdentity(
                 $input,
-                $bus,
-                new AccountCatalogQueries($queries),
-                new ChangeRolePermissionResponder($responses)
-            )->handle($request, (string) $role, (string) $permission),
-            'revoke' => new RevokeCustomRolePermissionAction(
-                $access,
-                $input,
-                $bus,
-                new AccountCatalogQueries($queries),
-                new ChangeRolePermissionResponder($responses)
-            )->handle($request, (string) $role, (string) $permission),
-            default => throw new LogicException('Unknown Role operation in test')
+                $responses,
+                $identity,
+                $action->handle(...),
+                $request,
+                $request,
+                ...[...$target, $identity]
+            );
         };
     }
 

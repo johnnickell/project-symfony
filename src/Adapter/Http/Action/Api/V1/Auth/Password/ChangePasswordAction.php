@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace App\Adapter\Http\Action\Api\V1\Auth\Password;
 
-use App\Adapter\Http\Input\Account\AccountAuthInput;
-use App\Adapter\Http\Input\Account\FormValidationFailed;
 use App\Adapter\Http\Input\Account\NewPasswordPolicy;
+use App\Adapter\Http\Input\AccountForm;
+use App\Adapter\Http\Input\PasswordReplacementForm;
 use App\Adapter\Http\OpenApi\AccountWire;
 use App\Adapter\Http\Responder\Api\V1\Auth\Password\ChangePasswordResponder;
 use Closure;
@@ -15,6 +15,7 @@ use Fight\AccessControl\Domain\AccessControl\Authorization\AuthenticatedUserPrin
 use Fight\AccessControl\Domain\AccessControl\Authorization\Exception\PrincipalResolutionException;
 use Fight\Common\Application\Attribute\Validation;
 use Fight\Common\Application\Error\Exception\AuthenticationRequired;
+use Fight\Common\Application\HttpFoundation\HttpMethod;
 use ProjectTooling\OpenApi\OpenApiOperation;
 use SensitiveParameter;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -36,7 +37,6 @@ final readonly class ChangePasswordAction
      * @phpstan-param Closure(): NewPasswordPolicy $policy
      */
     public function __construct(
-        private AccountAuthInput $input,
         private Closure $principals,
         private Closure $policy,
         private PasswordManagement $passwords,
@@ -58,23 +58,29 @@ final readonly class ChangePasswordAction
             'password_confirmation' => AccountWire::NEW_PASSWORD
         ]
     )]
-    #[Validation(formName: 'password_change', rules: [
+    #[Validation(formName: AccountForm::RULES['names']['change'], rules: [
         [
             'field'  => 'current_password',
             'label'  => 'currentPassword',
-            'rules'  => 'required|type[string]|min_length[1]|max_length['.AccountAuthInput::LIMITS['password'].']',
-            'errors' => FormValidationFailed::TEXT_ERRORS
+            'rules'  => 'required|type[string]|min_length[1]|max_length['.AccountForm::RULES['max']['password'].']',
+            'errors' => AccountForm::RULES['messages']
         ],
-        ...NewPasswordPolicy::RULES['fields']
+        ...PasswordReplacementForm::RULES['fields']
     ])]
-    #[Route('/api/v1/auth/password/change', name: 'account_password_change', methods: ['POST'])]
+    #[Route(
+        '/api/v1/auth/password/change',
+        name: 'account_password_change',
+        defaults: ['_account_defer_validation' => true],
+        methods: [HttpMethod::POST]
+    )]
     public function handle(#[SensitiveParameter] Request $request): JsonResponse
     {
         try {
-            $input = $this->input->changePassword($request, __METHOD__);
+            /** @var array{current_password: string, password: string} $input */
+            $input = $request->request->all();
             $id = ($this->principals)()->getUserId();
             ($this->policy)()->requireAccepted($input['password']);
-            $this->passwords->changePassword($id, $input['current'], $input['password']);
+            $this->passwords->changePassword($id, $input['current_password'], $input['password']);
 
             return $this->responder->respond(null);
         } catch (PrincipalResolutionException) {

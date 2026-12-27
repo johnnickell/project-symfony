@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace App\Adapter\Http\Action\Api\V1\Roles;
 
 use App\Adapter\Http\Account\RoleMutationFailure;
-use App\Adapter\Http\Input\Account\AccountAuthInput;
+use App\Adapter\Http\Input\RouteId;
 use App\Adapter\Http\OpenApi\AccountWire;
 use App\Adapter\Http\Responder\Api\V1\Roles\RenameCustomRoleResponder;
-use App\Adapter\Http\Security\Account\ProtectedAccountAccess;
+use App\Adapter\Security\Access\AccountIdentity;
 use Fight\AccessControl\Domain\AccessControl\Role\Command\RenameCustomRole;
 use Fight\AccessControl\Domain\AccessControl\Role\Query\GetRoleById;
 use Fight\AccessControl\Domain\AccessControl\Role\Query\RoleView;
@@ -17,6 +17,7 @@ use Fight\AccessControl\Domain\AccessControl\Role\RoleName;
 use Fight\AccessControl\Domain\AccessControl\Role\RoleRevision;
 use Fight\Common\Application\Attribute\Validation;
 use Fight\Common\Application\Error\Exception\ResourceNotFound;
+use Fight\Common\Application\HttpFoundation\HttpMethod;
 use Fight\Common\Application\Messaging\Command\CommandBus;
 use Fight\Common\Application\Messaging\Query\QueryBus;
 use LogicException;
@@ -24,6 +25,7 @@ use ProjectTooling\OpenApi\OpenApiOperation;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Security\Http\Attribute\CurrentUser;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 use Throwable;
 
@@ -32,16 +34,12 @@ use Throwable;
  */
 final readonly class RenameCustomRoleAction
 {
-    private const string PERMISSION = 'UPDATE_ROLES';
-
     /**
      * Constructs RenameCustomRoleAction
      */
     public function __construct(
-        private ProtectedAccountAccess $access,
-        private AccountAuthInput $input,
-        private CommandBus $commands,
-        private QueryBus $queries,
+        private CommandBus $commandBus,
+        private QueryBus $queryBus,
         private RenameCustomRoleResponder $responder
     ) {
     }
@@ -67,28 +65,28 @@ final readonly class RenameCustomRoleAction
         ['field' => 'name', 'label' => 'Role name', 'rules' => 'required|type[string]|max_length[255]'],
         ['field' => 'expected_revision', 'label' => 'Role revision', 'rules' => 'required|type[string]']
     ])]
-    #[IsGranted('PERMISSION_TO:'.self::PERMISSION)]
+    #[IsGranted('PERMISSION_TO:UPDATE_ROLES')]
     #[Route(
         '/api/v1/roles/{roleId}',
         name: 'account_role_rename',
-        methods: ['PATCH'],
+        methods: [HttpMethod::PATCH],
         priority: -10
     )]
-    public function handle(Request $request, string $roleId): JsonResponse
+    public function handle(Request $request, string $roleId, #[CurrentUser] AccountIdentity $identity): JsonResponse
     {
         try {
-            $actor = $this->access->requirePermission(self::PERMISSION);
+            $actor = $identity->principal;
             /** @var array{name: string, expected_revision: string} $body */
-            $body = $this->input->validatedMutation($request, 'PATCH', __METHOD__);
+            $body = $request->request->all();
 
-            $id = RoleId::fromString(ProtectedAccountAccess::canonicalId($roleId));
+            $id = RoleId::fromString(RouteId::canonical($roleId));
             $command = new RenameCustomRole(
                 $actor->getUserId(),
                 $id,
                 RoleName::fromString($body['name']),
                 RoleRevision::fromString($body['expected_revision'])
             );
-            $this->commands->execute($command);
+            $this->commandBus->execute($command);
 
             return $this->responder->respond($this->readRenamedRole($id));
         } catch (Throwable $throwable) {
@@ -103,7 +101,7 @@ final readonly class RenameCustomRoleAction
     {
         try {
             /** @var RoleView $current */
-            $current = $this->queries->fetch(new GetRoleById($id));
+            $current = $this->queryBus->fetch(new GetRoleById($id));
         } catch (ResourceNotFound $resourceNotFound) {
             throw new LogicException('The Role mutation outcome requires reconciliation.', previous: $resourceNotFound);
         }

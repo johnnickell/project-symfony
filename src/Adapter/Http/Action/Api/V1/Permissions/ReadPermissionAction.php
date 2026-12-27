@@ -4,17 +4,16 @@ declare(strict_types=1);
 
 namespace App\Adapter\Http\Action\Api\V1\Permissions;
 
+use App\Adapter\Http\Input\RouteId;
 use App\Adapter\Http\OpenApi\AccountWire;
 use App\Adapter\Http\Responder\Api\V1\Permissions\ReadPermissionResponder;
-use App\Adapter\Http\Security\Account\CookieMutationAdmission;
-use App\Adapter\Http\Security\Account\ProtectedAccountAccess;
 use Fight\AccessControl\Domain\AccessControl\Permission\PermissionId;
 use Fight\AccessControl\Domain\AccessControl\Permission\Query\GetPermissionById;
 use Fight\AccessControl\Domain\AccessControl\Permission\Query\PermissionView;
+use Fight\Common\Application\HttpFoundation\HttpMethod;
 use Fight\Common\Application\Messaging\Query\QueryBus;
 use ProjectTooling\OpenApi\OpenApiOperation;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 use Throwable;
@@ -24,15 +23,11 @@ use Throwable;
  */
 final readonly class ReadPermissionAction
 {
-    private const string PERMISSION = 'READ_PERMISSIONS';
-
     /**
      * Constructs ReadPermissionAction
      */
     public function __construct(
-        private CookieMutationAdmission $transport,
-        private ProtectedAccountAccess $access,
-        private QueryBus $queries,
+        private QueryBus $queryBus,
         private ReadPermissionResponder $responder
     ) {
     }
@@ -46,20 +41,18 @@ final readonly class ReadPermissionAction
         ReadPermissionResponder::class,
         AccountWire::BEARER
     )]
-    #[IsGranted('PERMISSION_TO:'.self::PERMISSION)]
+    #[IsGranted('PERMISSION_TO:READ_PERMISSIONS')]
     #[Route(
         '/api/v1/permissions/{recordId}',
         name: 'account_read_permissions',
-        methods: ['GET']
+        methods: [HttpMethod::GET]
     )]
-    public function handle(Request $request, string $recordId): JsonResponse
+    public function handle(string $recordId): JsonResponse
     {
         try {
-            $this->transport->assertRead($request);
-            $this->access->requirePermission(self::PERMISSION);
-            $id = PermissionId::fromString(ProtectedAccountAccess::canonicalId($recordId));
+            $id = PermissionId::fromString(RouteId::canonical($recordId));
             /** @var PermissionView $result */
-            $result = $this->queries->fetch(new GetPermissionById($id));
+            $result = $this->queryBus->fetch(new GetPermissionById($id));
 
             return $this->responder->respond($result);
         } catch (Throwable $throwable) {

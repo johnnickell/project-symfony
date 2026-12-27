@@ -6,9 +6,10 @@ namespace App\Adapter\Http\Action\Api\V1\Me\Sessions;
 
 use App\Adapter\Http\Account\CurrentSessionConflict;
 use App\Adapter\Http\Input\Account\AccountAuthInput;
+use App\Adapter\Http\Input\RouteId;
 use App\Adapter\Http\OpenApi\AccountWire;
 use App\Adapter\Http\Responder\Api\V1\Sessions\RevokeSessionResponder;
-use App\Adapter\Http\Security\Account\ProtectedAccountAccess;
+use App\Adapter\Security\Access\AccountIdentity;
 use Fight\AccessControl\Domain\AccessControl\RefreshSession\Command\RevokeSession;
 use Fight\AccessControl\Domain\AccessControl\RefreshSession\RefreshSessionId;
 use Fight\AccessControl\Domain\AccessControl\RefreshSession\RefreshSessionRepository;
@@ -16,12 +17,14 @@ use Fight\Common\Application\Error\Exception\InvalidInput;
 use Fight\Common\Application\Error\Exception\PermissionDenied;
 use Fight\Common\Application\Error\Exception\ResourceNotFound;
 use Fight\Common\Application\Error\Exception\StateConflict;
+use Fight\Common\Application\HttpFoundation\HttpMethod;
 use Fight\Common\Application\Messaging\Command\CommandBus;
 use ProjectTooling\OpenApi\OpenApiOperation;
 use SensitiveParameter;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Security\Http\Attribute\CurrentUser;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 use Throwable;
 
@@ -32,16 +35,13 @@ use Throwable;
  */
 final readonly class RevokeOwnSessionAction
 {
-    private const string PERMISSION = 'DELETE_OWN_SESSIONS';
-
     /**
      * Constructs RevokeOwnSessionAction
      */
     public function __construct(
         private AccountAuthInput $input,
-        private ProtectedAccountAccess $access,
         private RefreshSessionRepository $sessions,
-        private CommandBus $commands,
+        private CommandBus $commandBus,
         private RevokeSessionResponder $responder
     ) {
     }
@@ -56,18 +56,19 @@ final readonly class RevokeOwnSessionAction
         AccountWire::BEARER,
         body: []
     )]
-    #[IsGranted('PERMISSION_TO:'.self::PERMISSION)]
-    #[Route('/api/v1/me/sessions/{sessionId}', name: 'account_revoke_own_session', methods: ['DELETE'])]
+    #[IsGranted('PERMISSION_TO:DELETE_OWN_SESSIONS')]
+    #[Route('/api/v1/me/sessions/{sessionId}', name: 'account_revoke_own_session', methods: [HttpMethod::DELETE])]
     public function handle(
         #[SensitiveParameter] Request $request,
-        string $sessionId
+        string $sessionId,
+        #[CurrentUser] AccountIdentity $identity
     ): JsonResponse {
         try {
-            $principal = $this->access->requirePermission(self::PERMISSION);
+            $principal = $identity->principal;
             $actor = $principal->getUserId();
             $current = $principal->getRefreshSessionId();
-            $id = RefreshSessionId::fromString(ProtectedAccountAccess::canonicalId($sessionId));
-            $input = get_object_vars($this->input->protectedMutation($request, 'DELETE'));
+            $id = RefreshSessionId::fromString(RouteId::canonical($sessionId));
+            $input = get_object_vars($this->input->protectedBody($request));
             $reason = null;
             $owner = $actor;
             if ($input !== []) {
@@ -84,7 +85,7 @@ final readonly class RevokeOwnSessionAction
             }
 
             try {
-                $this->commands->execute(new RevokeSession($actor, $current, $id, $reason));
+                $this->commandBus->execute(new RevokeSession($actor, $current, $id, $reason));
             } catch (ResourceNotFound | PermissionDenied) {
                 throw new StateConflict();
             }

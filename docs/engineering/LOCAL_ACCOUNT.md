@@ -122,8 +122,9 @@ Run migrations explicitly through the Console; an HTML response does not establi
 Check the real HTTPS CSRF response, login and an authenticated request before calling the account runtime ready.
 
 Fight ingress, Mailpit and the local delivery worker are not required for login or authenticated account API
-requests. The existing local capture worker still requires the checkout's verified origin and private Mailpit;
-this does not configure external credential delivery.
+requests. To send credential mail, set `ACCOUNT_MAILER_DSN` to the deployment's secret SMTP DSN and
+`ACCOUNT_MAIL_FROM` to a sender verified by the provider. Keep the exact HTTPS `APP_ORIGIN` set so links point
+to the correct installation. The local Compose defaults use private Mailpit.
 
 ## Verify the database and apply pending migrations
 
@@ -271,9 +272,8 @@ absent on restored installations. Use it only when preparing a fresh PostgreSQL 
 The optional Mailpit and scheduler commands below are for standalone work only. Do not run these
 `bin/runtime docker` commands in a managed TASK. Start private Mailpit explicitly for local credential capture.
 Start the optional worker from the same checkout after verifying readiness above. Normal `prepare` and `up`
-start neither. The worker uses checkout-owned
-PostgreSQL and Mailpit; there is no host listener or Redis job queue. Use the checkout's selected environment in Console
-commands (these examples use `local`).
+start neither. The worker uses checkout-owned PostgreSQL and the local Compose SMTP defaults.
+Use the checkout's selected environment in Console commands (these examples use `local`).
 
 ```sh
 ./bin/runtime docker compose up -d --wait mailpit

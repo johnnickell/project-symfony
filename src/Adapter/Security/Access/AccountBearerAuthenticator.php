@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Adapter\Http\Security\Account;
+namespace App\Adapter\Security\Access;
 
 use App\Adapter\Http\Action\Api\V1\Auth\Password\ChangePasswordAction;
 use App\Adapter\Http\Input\Account\AccountAuthInput;
@@ -10,11 +10,13 @@ use App\Adapter\Http\Response\AccountResponse;
 use Closure;
 use Fight\AccessControl\Domain\AccessControl\Authorization\AuthenticatedUserPrincipal;
 use Fight\AccessControl\Domain\AccessControl\Authorization\Exception\PrincipalResolutionException;
+use Fight\Common\Application\Attribute\Validation;
 use Fight\Common\Application\Error\Exception\AuthenticationRequired;
 use Fight\Common\Application\Error\Exception\InvalidInput;
 use Fight\Common\Application\Error\Exception\PermissionDenied;
 use Fight\Common\Application\Error\Exception\RateLimitExceeded;
 use Fight\Common\Application\Error\Exception\ServiceUnavailable;
+use ReflectionMethod;
 use RuntimeException;
 use SensitiveParameter;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
@@ -127,7 +129,8 @@ final class AccountBearerAuthenticator extends AbstractAuthenticator
     private function admitPasswordChange(#[SensitiveParameter] Request $request): void
     {
         try {
-            $this->input->changePassword($request, ChangePasswordAction::class.'::handle');
+            $method = new ReflectionMethod(ChangePasswordAction::class, 'handle');
+            $this->input->prepare($request, $method->getAttributes(Validation::class)[0]->newInstance());
         } catch (InvalidInput | PermissionDenied | RateLimitExceeded $failure) {
             throw new AuthenticationException(previous: $failure);
         } catch (ServiceUnavailable $failure) {

@@ -12,6 +12,6 @@ return static function (ContainerConfigurator $container): void {
     $services->defaults()->autowire()->autoconfigure();
     $services->set(TwigEngine::class);
     $services->set(PhpEngine::class)
-        ->arg('$paths', ['%kernel.project_dir%/templates']);
+        ->arg('$paths', ['%path.templates_dir%']);
     $services->alias(TemplateEngine::class, TwigEngine::class);
 };

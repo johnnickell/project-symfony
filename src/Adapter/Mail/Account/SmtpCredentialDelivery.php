@@ -20,14 +20,14 @@ use Symfony\Component\Mime\Email;
 use Throwable;
 
 /**
- * Class MailpitCredentialDelivery
+ * Class SmtpCredentialDelivery
  *
- * Maps a package-owned delivery attempt to this checkout's local SMTP catcher.
+ * Delivers a package-owned credential attempt over the configured SMTP transport.
  */
-final readonly class MailpitCredentialDelivery implements CredentialDeliveryProvider
+final readonly class SmtpCredentialDelivery implements CredentialDeliveryProvider
 {
     /**
-     * Constructs MailpitCredentialDelivery
+     * Constructs SmtpCredentialDelivery
      *
      * @phpstan-param Closure(): TransportInterface $transport
      */
@@ -35,7 +35,8 @@ final readonly class MailpitCredentialDelivery implements CredentialDeliveryProv
         private Closure $transport,
         private ActivationGrantRepository $activationGrants,
         private PasswordResetGrantRepository $resetGrants,
-        private string $origin
+        private string $origin,
+        private string $sender
     ) {
         $label = '[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?';
         $host = "~\Ahttps://(?:$label\.)*$label(?::([1-9][0-9]{0,4}))?\z~";
@@ -43,7 +44,7 @@ final readonly class MailpitCredentialDelivery implements CredentialDeliveryProv
             strlen($origin) > 261 || preg_match($host, $origin, $parts) !== 1
             || (isset($parts[1]) && (strlen($origin) > 253 || (int) $parts[1] > 65535 || $parts[1] === '443'))
         ) {
-            throw new InvalidArgumentException('Local mail requires an exact configured HTTPS origin.');
+            throw new InvalidArgumentException('Credential mail requires an exact configured HTTPS origin.');
         }
     }
 
@@ -82,10 +83,10 @@ final readonly class MailpitCredentialDelivery implements CredentialDeliveryProv
                 'credential' => $invocation->getCredential()
             ], '', '&', PHP_QUERY_RFC3986);
             $message = new Email()
-                ->from('accounts@example.test')
+                ->from($this->sender)
                 ->to($invocation->getEmail()->canonical())
                 ->subject($subject)
-                ->text("Local development capture only.\n\n".$link."\n");
+                ->text($link."\n");
             $headers = $message->getHeaders();
             $headers->addIdHeader('Message-ID', $purpose.'.'.$id.'@symfony.invalid');
             $headers->addTextHeader('Auto-Submitted', 'auto-generated');

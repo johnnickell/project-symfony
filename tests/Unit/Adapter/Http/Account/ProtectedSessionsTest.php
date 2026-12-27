@@ -15,16 +15,16 @@ use App\Adapter\Http\Input\Account\SessionPageInput;
 use App\Adapter\Http\Responder\Api\V1\Sessions\ListSessionsResponder;
 use App\Adapter\Http\Responder\Api\V1\Sessions\RevokeSessionResponder;
 use App\Adapter\Http\Response\AccountResponse;
-use App\Adapter\Http\Security\Account\AccountAuthAttempts;
-use App\Adapter\Http\Security\Account\AccountCookies;
-use App\Adapter\Http\Security\Account\CookieMutationAdmission;
-use App\Adapter\Http\Security\Account\ProtectedAccountAccess;
 use App\Adapter\Persistence\Access\DbalAccountAuthAttempts;
+use App\Adapter\Security\Access\AccountAuthAttempts;
+use App\Adapter\Security\Access\AccountCookies;
+use App\Adapter\Security\Access\AccountIdentity;
+use App\Adapter\Security\Access\CookieMutationAdmission;
+use App\Tests\Fixture\Account\AccountActionFixture;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Fight\AccessControl\Application\AccessControl\Timing\Service\Clock;
 use Fight\AccessControl\Domain\AccessControl\Authorization\AuthenticatedUserPrincipal;
-use Fight\AccessControl\Domain\AccessControl\Authorization\Exception\PrincipalResolutionException;
 use Fight\AccessControl\Domain\AccessControl\Authorization\PrincipalPermission;
 use Fight\AccessControl\Domain\AccessControl\Authorization\PrincipalRole;
 use Fight\AccessControl\Domain\AccessControl\Permission\Permission;
@@ -72,7 +72,6 @@ use Symfony\Component\HttpFoundation\Request;
 #[CoversClass(ListUserSessionsAction::class)]
 #[CoversClass(ListSessionsResponder::class)]
 #[CoversClass(SessionPageInput::class)]
-#[CoversClass(ProtectedAccountAccess::class)]
 #[CoversClass(RevokeOwnSessionAction::class)]
 #[CoversClass(RevokeUserSessionAction::class)]
 #[CoversClass(RevokeSessionResponder::class)]
@@ -104,12 +103,10 @@ final class ProtectedSessionsTest extends TestCase
         ))->willReturn(ResultSet::strict(2, 1, 2, $records));
         $access = $this->access($actor, $session, 'READ_OWN_SESSIONS');
         $action = new ListOwnSessionsAction(
-            $this->transport(),
-            $access,
             $queries,
             new ListSessionsResponder($this->responder())
         );
-        $response = $action->handle(Request::create(self::ORIGIN.'/path?per_page=1&page=2'));
+        $response = $action->handle(Request::create(self::ORIGIN.'/path?per_page=1&page=2'), $access);
         self::assertSame(200, $response->getStatusCode());
         self::assertSame('no-store, private', $response->headers->get('Cache-Control'));
         $time = '2026-01-01T00:00:00+00:00';
@@ -127,18 +124,17 @@ final class ProtectedSessionsTest extends TestCase
             ]]
         ]], json_decode((string) $response->getContent(), true, flags: JSON_THROW_ON_ERROR));
         foreach (['page=0', 'page=1001', 'per_page=101', 'page=1&page=2', str_repeat('a', 65)] as $query) {
-            $response = $action->handle(Request::create(self::ORIGIN.'/path?'.$query));
+            $response = $action->handle(Request::create(self::ORIGIN.'/path?'.$query), $access);
             self::assertSame(400, $response->getStatusCode());
         }
 
         $other = new ListUserSessionsAction(
-            $this->transport(),
-            $access,
             $this->administration($actor, 'READ_SESSIONS'),
             $queries,
             new ListSessionsResponder($this->responder())
         );
-        self::assertSame(403, $other->handle(Request::create(self::ORIGIN), $actor->toString())->getStatusCode());
+        $response = $other->handle(Request::create(self::ORIGIN), $actor->toString(), $access);
+        self::assertSame(403, $response->getStatusCode());
     }
 
     /**
@@ -164,30 +160,36 @@ final class ProtectedSessionsTest extends TestCase
         $access = $this->access($actor, $session, 'READ_SESSIONS');
         $failures = $this->responder();
         $listResponder = new ListSessionsResponder($failures);
-        $own = new ListOwnSessionsAction($this->transport(), $access, $queries, $listResponder);
+        $own = new ListOwnSessionsAction($queries, $listResponder);
         $list = new ListUserSessionsAction(
-            $this->transport(),
-            $access,
             $this->administration($target, 'READ_SESSIONS'),
             $queries,
             $listResponder
         );
-        self::assertSame(403, $own->handle($request)->getStatusCode());
-        self::assertSame(403, $list->handle($request, $actor->toString())->getStatusCode());
-        self::assertSame(400, $list->handle($request, 'invalid')->getStatusCode());
-        self::assertSame(403, $list->handle($request, UserId::generate()->toString())->getStatusCode());
-        self::assertSame(200, $list->handle($request, $target->toString())->getStatusCode());
-        $ownAccess = $this->access($actor, $session, 'READ_OWN_SESSIONS');
-        $deniedOwn = new ListOwnSessionsAction($this->transport(), $ownAccess, $queries, $listResponder);
-        self::assertSame(403, $deniedOwn->handle($request)->getStatusCode());
-        $unauthenticated = new ProtectedAccountAccess(static fn() => throw new PrincipalResolutionException());
-        $anonymous = new ListOwnSessionsAction(
-            $this->transport(),
-            $unauthenticated,
-            $queries,
-            new ListSessionsResponder($failures)
+        $denied = AccountActionFixture::submitForIdentity(
+            null,
+            $failures,
+            $access,
+            $own->handle(...),
+            $request,
+            $request,
+            $access
         );
-        self::assertSame(401, $anonymous->handle($request)->getStatusCode());
+        self::assertSame(403, $denied->getStatusCode());
+        self::assertSame(403, $list->handle($request, $actor->toString(), $access)->getStatusCode());
+        self::assertSame(400, $list->handle($request, 'invalid', $access)->getStatusCode());
+        self::assertSame(403, $list->handle($request, UserId::generate()->toString(), $access)->getStatusCode());
+        self::assertSame(200, $list->handle($request, $target->toString(), $access)->getStatusCode());
+        $ownAccess = $this->access($actor, $session, 'READ_OWN_SESSIONS');
+        self::assertSame(403, $own->handle($request, $ownAccess)->getStatusCode());
+        $anonymous = AccountActionFixture::submitForIdentity(
+            null,
+            $failures,
+            null,
+            $own->handle(...),
+            $request
+        );
+        self::assertSame(401, $anonymous->getStatusCode());
     }
 
     /**
@@ -207,19 +209,20 @@ final class ProtectedSessionsTest extends TestCase
             static fn(RevokeSession $command): bool => $command->getActorId()->equals($actor)
                 && $command->getTargetSessionId()->equals($owned->getId()) && $command->getReason() === null
         ))->willReturnOnConsecutiveCalls($this->throwException(new ResourceNotFound('private')), null);
-        [$action] = $this->revoke($this->access($actor, $current, 'DELETE_OWN_SESSIONS'), $sessions, $commands);
-        $response = $action->handle($this->delete('{}'), $current->toString());
+        $access = $this->access($actor, $current, 'DELETE_OWN_SESSIONS');
+        [$action] = $this->revoke($sessions, $commands);
+        $response = $action->handle($this->delete('{}'), $current->toString(), $access);
         self::assertSame(409, $response->getStatusCode());
         self::assertSame(['status' => 'fail', 'data' => [
             'message' => 'Use Logout for the current session.', 'intent' => 'use_logout'
         ]], json_decode((string) $response->getContent(), true, flags: JSON_THROW_ON_ERROR));
         $reason = $this->delete('{"reason":"none"}');
-        self::assertSame(400, $action->handle($reason, $owned->getId()->toString())->getStatusCode());
-        $denied = $action->handle($this->delete('{}'), $foreign->getId()->toString());
+        self::assertSame(400, $action->handle($reason, $owned->getId()->toString(), $access)->getStatusCode());
+        $denied = $action->handle($this->delete('{}'), $foreign->getId()->toString(), $access);
         self::assertSame(409, $denied->getStatusCode());
-        $lost = $action->handle($this->delete('{}'), $owned->getId()->toString());
+        $lost = $action->handle($this->delete('{}'), $owned->getId()->toString(), $access);
         self::assertSame($denied->getContent(), $lost->getContent());
-        $inScope = $action->handle($this->delete('{}'), $owned->getId()->toString());
+        $inScope = $action->handle($this->delete('{}'), $owned->getId()->toString(), $access);
         self::assertSame(200, $inScope->getStatusCode());
     }
 
@@ -243,19 +246,31 @@ final class ProtectedSessionsTest extends TestCase
                 && $command->getReason()?->toString() === 'Lost device'
         ))->willReturnOnConsecutiveCalls(null, $this->throwException(new ResourceNotFound('private')));
         $access = $this->access($actor, $current, 'DELETE_SESSIONS');
-        [$own, $action] = $this->revoke($access, $sessions, $commands, $target);
+        [$own, $action] = $this->revoke($sessions, $commands, $target);
         foreach (['{}', '{"reason":true}', '{"reason":"  "}', '{"reason":"token included"}'] as $body) {
-            self::assertSame(400, $action->handle($this->delete($body), $id, $target->toString())->getStatusCode());
+            $response = $action->handle($this->delete($body), $id, $target->toString(), $access);
+            self::assertSame(400, $response->getStatusCode());
         }
 
-        self::assertSame(403, $own->handle($this->delete('{}'), $id)->getStatusCode());
+        $request = $this->delete('{}');
+        $denied = AccountActionFixture::submitForIdentity(
+            null,
+            $this->responder(),
+            $access,
+            $own->handle(...),
+            $request,
+            $request,
+            $id,
+            $access
+        );
+        self::assertSame(403, $denied->getStatusCode());
         $body = '{"reason":"  Lost device  "}';
-        self::assertSame(403, $action->handle($this->delete($body), $id, $actor->toString())->getStatusCode());
+        self::assertSame(403, $action->handle($this->delete($body), $id, $actor->toString(), $access)->getStatusCode());
         $unrelated = UserId::generate()->toString();
-        self::assertSame(409, $action->handle($this->delete($body), $id, $unrelated)->getStatusCode());
-        $response = $action->handle($this->delete($body), $id, $target->toString());
+        self::assertSame(409, $action->handle($this->delete($body), $id, $unrelated, $access)->getStatusCode());
+        $response = $action->handle($this->delete($body), $id, $target->toString(), $access);
         self::assertSame(200, $response->getStatusCode());
-        $lost = $action->handle($this->delete($body), $id, $target->toString());
+        $lost = $action->handle($this->delete($body), $id, $target->toString(), $access);
         self::assertSame(409, $lost->getStatusCode());
         self::assertSame('{"status":"success","data":null}', $response->getContent());
     }
@@ -273,15 +288,15 @@ final class ProtectedSessionsTest extends TestCase
         $sessions->expects($this->never())->method('getById');
         $commands = $this->createMock(CommandBus::class);
         $commands->expects($this->never())->method('execute');
-        [, $action] = $this->revoke($access, $sessions, $commands);
+        [, $action] = $this->revoke($sessions, $commands);
 
         foreach (['[]', '{', '{"reason":"one","reason":"two"}', str_repeat(' ', 4095).'{}'] as $body) {
-            self::assertSame(400, $action->handle($this->delete($body), $id, $owner)->getStatusCode());
+            self::assertSame(400, $action->handle($this->delete($body), $id, $owner, $access)->getStatusCode());
         }
 
         $other = UserId::generate()->toString();
-        self::assertSame(400, $action->handle($this->delete('{}'), $id, $other)->getStatusCode());
-        self::assertSame(403, $action->handle($this->delete('{}'), $id, $owner)->getStatusCode());
+        self::assertSame(400, $action->handle($this->delete('{}'), $id, $other, $access)->getStatusCode());
+        self::assertSame(403, $action->handle($this->delete('{}'), $id, $owner, $access)->getStatusCode());
     }
 
     /**
@@ -292,9 +307,7 @@ final class ProtectedSessionsTest extends TestCase
         $actor = UserId::generate();
         $target = UserId::generate();
         $read = $this->administration($target, 'READ_SESSIONS');
-        $principal = $this->access($actor, RefreshSessionId::generate(), 'READ_SESSIONS')->requirePermission(
-            'READ_SESSIONS'
-        );
+        $principal = $this->access($actor, RefreshSessionId::generate(), 'READ_SESSIONS')->principal;
         $read->admit($principal, $target, 'READ_SESSIONS');
         $read->assertCanManageSessions($actor, $target);
 
@@ -334,7 +347,7 @@ final class ProtectedSessionsTest extends TestCase
     /**
      * Builds a synthetic live principal with one declared permission
      */
-    private function access(UserId $actor, RefreshSessionId $current, string $permission): ProtectedAccountAccess
+    private function access(UserId $actor, RefreshSessionId $current, string $permission): AccountIdentity
     {
         $principal = new AuthenticatedUserPrincipal($actor, $current, 1, [
             new PrincipalRole(RoleId::fromString(self::ROLE), RoleName::fromString(Role::SUPER_ADMIN_NAME))
@@ -342,7 +355,7 @@ final class ProtectedSessionsTest extends TestCase
             new PrincipalPermission(PermissionId::generate(), PermissionName::fromString($permission))
         ]);
 
-        return new ProtectedAccountAccess(static fn(): AuthenticatedUserPrincipal => $principal);
+        return new AccountIdentity($principal);
     }
 
     /**
@@ -351,7 +364,6 @@ final class ProtectedSessionsTest extends TestCase
      * @return array{RevokeOwnSessionAction, RevokeUserSessionAction}
      */
     private function revoke(
-        ProtectedAccountAccess $access,
         RefreshSessionRepository $sessions,
         CommandBus $commands,
         ?UserId $target = null
@@ -363,10 +375,9 @@ final class ProtectedSessionsTest extends TestCase
         $responses = new RevokeSessionResponder($this->responder());
 
         return [
-            new RevokeOwnSessionAction($input, $access, $sessions, $commands, $responses),
+            new RevokeOwnSessionAction($input, $sessions, $commands, $responses),
             new RevokeUserSessionAction(
                 $input,
-                $access,
                 $this->administration($target ?? UserId::generate(), 'DELETE_SESSIONS'),
                 $sessions,
                 $commands,

@@ -8,15 +8,18 @@ use App\Adapter\Http\Account\AccountInvitationIssuer;
 use App\Adapter\Http\Action\Api\V1\Invitations\IssueInvitationAction;
 use App\Adapter\Http\Input\Account\AccountAuthInput;
 use App\Adapter\Http\Responder\Api\V1\Invitations\IssueInvitationResponder;
-use App\Adapter\Http\Security\Account\AccountAuthAttempts;
-use App\Adapter\Http\Security\Account\CookieMutationAdmission;
-use App\Adapter\Http\Security\Account\ProtectedAccountAccess;
+use App\Adapter\Http\Response\AccountResponse;
 use App\Adapter\Persistence\Access\DbalAccountAuthAttempts;
 use App\Adapter\Persistence\Access\GuardedAccountCommit;
 use App\Adapter\Persistence\Repository\Access\DoctrineRefreshSessionRepository;
 use App\Adapter\Persistence\Repository\Access\DoctrineUserRepository;
 use App\Adapter\Persistence\Repository\BaseRepository;
+use App\Adapter\Security\Access\AccountAuthAttempts;
+use App\Adapter\Security\Access\AccountCookies;
+use App\Adapter\Security\Access\AccountIdentity;
+use App\Adapter\Security\Access\CookieMutationAdmission;
 use App\Application\Account\ManagedAccountPolicy;
+use App\Tests\Fixture\Account\AccountActionFixture;
 use App\Tests\Unit\Adapter\Persistence\Access\MappedAccountRows;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
@@ -43,7 +46,6 @@ use Fight\AccessControl\Domain\AccessControl\User\UserId;
 use Fight\AccessControl\Domain\AccessControl\User\UserRepository;
 use Fight\Common\Adapter\Http\Error\SafeHttpDiagnostics;
 use Fight\Common\Adapter\Http\Error\SafeHttpErrorPolicy;
-use Fight\Common\Application\Error\Exception\AuthenticationRequired;
 use Fight\Common\Application\Error\Exception\StateConflict;
 use Fight\Common\Application\Messaging\Command\CommandBus;
 use Fight\Common\Application\Messaging\Event\EventDispatchFailed;
@@ -58,6 +60,7 @@ use RuntimeException;
 use Symfony\Component\Config\FileLocator;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\Loader\PhpFileLoader;
+use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 
 /**
@@ -72,7 +75,6 @@ use Symfony\Component\HttpFoundation\Request;
 #[CoversClass(AccountInvitationIssuer::class)]
 #[CoversClass(IssueInvitationAction::class)]
 #[CoversClass(IssueInvitationResponder::class)]
-#[CoversClass(ProtectedAccountAccess::class)]
 #[CoversClass(BaseRepository::class)]
 #[CoversClass(DoctrineUserRepository::class)]
 #[CoversClass(DoctrineRefreshSessionRepository::class)]
@@ -92,9 +94,7 @@ final class AccountInvitationIssuerTest extends TestCase
     public function testDeniedBeforeIssuance(?array $permissions, array $body, int $status): void
     {
         $principal = $permissions === null ? null : $this->principal($permissions);
-        $access = new ProtectedAccountAccess(
-            static fn(): AuthenticatedUserPrincipal => $principal ?? throw new AuthenticationRequired()
-        );
+        $access = $principal === null ? null : new AccountIdentity($principal);
         $clock = $this->createStub(Clock::class);
         $clock->method('now')->willReturn(new DateTimeImmutable('2026-12-02T00:00:00Z'));
         $commands = $this->createMock(CommandBus::class);
@@ -114,7 +114,7 @@ final class AccountInvitationIssuerTest extends TestCase
             $this->createStub(QueryBus::class),
             $clock
         );
-        $response = $this->action($issue, $access, $clock)->handle(self::request($body));
+        $response = $this->submit($issue, $access, $clock, self::request($body));
         self::assertSame($status, $response->getStatusCode());
         self::assertTrue($response->headers->hasCacheControlDirective('no-store'));
     }
@@ -173,7 +173,7 @@ final class AccountInvitationIssuerTest extends TestCase
     ): void {
         $elevated = $scenario === 'elevated success';
         $actor = $this->principal(['INVITE_USERS', 'ASSIGN_SUPER_ADMIN']);
-        $access = new ProtectedAccountAccess(static fn(): AuthenticatedUserPrincipal => $actor);
+        $access = new AccountIdentity($actor);
         $now = new DateTimeImmutable('2026-12-02T00:00:00Z');
         $clock = $this->createStub(Clock::class);
         $clock->method('now')->willReturn($now);
@@ -281,7 +281,7 @@ final class AccountInvitationIssuerTest extends TestCase
             $body['confirm_super_admin'] = true;
         }
 
-        $response = $this->action($issue, $access, $clock)->handle(self::request($body));
+        $response = $this->submit($issue, $access, $clock, self::request($body));
         $data = json_decode((string) $response->getContent(), true, flags: JSON_THROW_ON_ERROR)['data'];
         self::assertSame($status, $response->getStatusCode());
         self::assertSame($target?->getId()->toString(), $data['user_id'] ?? null);
@@ -363,11 +363,12 @@ final class AccountInvitationIssuerTest extends TestCase
     /**
      * Composes the action with isolated browser admission
      */
-    private function action(
+    private function submit(
         AccountInvitationIssuer $issue,
-        ProtectedAccountAccess $access,
-        Clock $clock
-    ): IssueInvitationAction {
+        ?AccountIdentity $identity,
+        Clock $clock,
+        Request $request
+    ): JsonResponse {
         $connection = $this->createStub(Connection::class);
         $connection->method('transactional')
             ->willReturnCallback(static fn(callable $work): mixed => $work($connection));
@@ -375,12 +376,18 @@ final class AccountInvitationIssuerTest extends TestCase
         $attempts = new AccountAuthAttempts(new DbalAccountAuthAttempts($connection, $clock), str_repeat('a', 64));
         $transport = new CookieMutationAdmission(self::ORIGIN, str_repeat('b', 64));
 
-        return new IssueInvitationAction(
-            $access,
+        $policy = new SafeHttpErrorPolicy(true);
+        $diagnostics = $this->createStub(SafeHttpDiagnostics::class);
+        $action = new IssueInvitationAction($attempts, $issue, new IssueInvitationResponder($policy, $diagnostics));
+
+        return AccountActionFixture::submitForIdentity(
             new AccountAuthInput($transport, $attempts, $clock),
-            $attempts,
-            $issue,
-            new IssueInvitationResponder(new SafeHttpErrorPolicy(true), $this->createStub(SafeHttpDiagnostics::class))
+            new AccountResponse(new AccountCookies(), $clock, $policy, $diagnostics),
+            $identity,
+            $action->handle(...),
+            $request,
+            $request,
+            $identity
         );
     }
 

@@ -4,19 +4,20 @@ declare(strict_types=1);
 
 namespace App\Adapter\Http\Action\Api\V1\Users;
 
-use App\Adapter\Http\Input\Account\AccountAuthInput;
+use App\Adapter\Http\Input\RouteId;
 use App\Adapter\Http\OpenApi\AccountWire;
 use App\Adapter\Http\Responder\Api\V1\Users\ChangeUserLifecycleResponder;
-use App\Adapter\Http\Security\Account\ProtectedAccountAccess;
+use App\Adapter\Security\Access\AccountIdentity;
 use Fight\AccessControl\Domain\AccessControl\User\Command\EnableUser;
 use Fight\AccessControl\Domain\AccessControl\User\UserId;
 use Fight\Common\Application\Attribute\Validation;
 use Fight\Common\Application\Error\Exception\StateConflict;
+use Fight\Common\Application\HttpFoundation\HttpMethod;
 use Fight\Common\Application\Messaging\Command\CommandBus;
 use ProjectTooling\OpenApi\OpenApiOperation;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Security\Http\Attribute\CurrentUser;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 use Throwable;
 
@@ -27,15 +28,11 @@ use Throwable;
  */
 final readonly class EnableUserAction
 {
-    private const string PERMISSION = 'ENABLE_USERS';
-
     /**
      * Constructs EnableUserAction
      */
     public function __construct(
-        private ProtectedAccountAccess $access,
-        private AccountAuthInput $input,
-        private CommandBus $commands,
+        private CommandBus $commandBus,
         private ChangeUserLifecycleResponder $responder
     ) {
     }
@@ -51,24 +48,23 @@ final readonly class EnableUserAction
         body: ['confirm' => AccountWire::CONFIRMED]
     )]
     #[Validation(rules: [['field' => 'confirm', 'label' => 'Confirmation', 'rules' => 'required|true']])]
-    #[IsGranted('PERMISSION_TO:'.self::PERMISSION)]
+    #[IsGranted('PERMISSION_TO:ENABLE_USERS')]
     #[Route(
         '/api/v1/users/{userId}/enable',
         name: 'account_user_enable',
-        methods: ['POST']
+        methods: [HttpMethod::POST]
     )]
-    public function handle(Request $request, string $userId): JsonResponse
+    public function handle(string $userId, #[CurrentUser] AccountIdentity $identity): JsonResponse
     {
         try {
-            $actor = $this->access->requirePermission(self::PERMISSION);
-            $this->input->validatedMutation($request, 'POST', __METHOD__);
-            $target = UserId::fromString(ProtectedAccountAccess::canonicalId($userId));
+            $actor = $identity->principal;
+            $target = UserId::fromString(RouteId::canonical($userId));
 
             if ($target->equals($actor->getUserId())) {
                 throw new StateConflict();
             }
 
-            $this->commands->execute(new EnableUser($actor->getUserId(), $target));
+            $this->commandBus->execute(new EnableUser($actor->getUserId(), $target));
 
             return $this->responder->respond(null);
         } catch (Throwable $throwable) {

@@ -7,7 +7,7 @@ use App\Adapter\Account\Credential\RandomActivationCredentialGenerator;
 use App\Adapter\Account\Credential\RandomPasswordResetCredentialGenerator;
 use App\Adapter\Account\Credential\SodiumDeliveryCipher;
 use App\Adapter\Account\RandomRefreshCredentialGenerator;
-use App\Adapter\Mail\Account\MailpitCredentialDelivery;
+use App\Adapter\Mail\Account\SmtpCredentialDelivery;
 use Fight\AccessControl\Application\AccessControl\ActivationGrant\Service\ActivationCredentialGenerator;
 use Fight\AccessControl\Application\AccessControl\ActivationGrant\Service\InvitationDeliveryCipher;
 use Fight\AccessControl\Application\AccessControl\CredentialDelivery\Service\CredentialDeliveryProvider;
@@ -35,18 +35,18 @@ return static function (ContainerConfigurator $container): void {
     $services->set('project.account.reset_cipher', SodiumDeliveryCipher::class)->args([$deliveryKey, 'password_reset']);
     $services->alias(PasswordResetDeliveryCipher::class, 'project.account.reset_cipher');
 
-    // Account capture cannot inherit an external application's mail transport or an environment DSN.
-    $services->set('project.account.capture_transport', TransportInterface::class)
+    $services->set(TransportInterface::class)
         ->share(false)
         ->factory([Transport::class, 'fromDsn'])
-        ->args(['smtp://mailpit:1025?auto_tls=false']);
-    $services->set(MailpitCredentialDelivery::class)->args([
-        service_closure('project.account.capture_transport'),
+        ->args(['%env(ACCOUNT_MAILER_DSN)%']);
+    $services->set(SmtpCredentialDelivery::class)->args([
+        service_closure(TransportInterface::class),
         service(ActivationGrantRepository::class),
         service(PasswordResetGrantRepository::class),
-        '%env(APP_ORIGIN)%'
+        '%env(APP_ORIGIN)%',
+        '%env(ACCOUNT_MAIL_FROM)%'
     ]);
-    $services->alias(CredentialDeliveryProvider::class, MailpitCredentialDelivery::class);
+    $services->alias(CredentialDeliveryProvider::class, SmtpCredentialDelivery::class);
 
     $services->set(RandomRefreshCredentialGenerator::class);
     $services->alias(RefreshCredentialGenerator::class, RandomRefreshCredentialGenerator::class);

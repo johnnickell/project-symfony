@@ -6,8 +6,8 @@ namespace App\Tests\Unit\Adapter\Http\Account;
 
 use App\Adapter\Http\Action\Api\V1\Auth\CsrfBootstrapAction;
 use App\Adapter\Http\Responder\Api\V1\Auth\CsrfBootstrapResponder;
-use App\Adapter\Http\Security\Account\AccountCookies;
-use App\Adapter\Http\Security\Account\CookieMutationAdmission;
+use App\Adapter\Security\Access\AccountCookies;
+use App\Adapter\Security\Access\CookieMutationAdmission;
 use DateTimeImmutable;
 use Fight\AccessControl\Application\AccessControl\Timing\Service\Clock;
 use PHPUnit\Framework\Attributes\CoversClass;

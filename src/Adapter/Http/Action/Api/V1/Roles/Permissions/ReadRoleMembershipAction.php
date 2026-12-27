@@ -5,17 +5,16 @@ declare(strict_types=1);
 namespace App\Adapter\Http\Action\Api\V1\Roles\Permissions;
 
 use App\Adapter\Http\Account\AccountCatalogQueries;
+use App\Adapter\Http\Input\RouteId;
 use App\Adapter\Http\OpenApi\AccountWire;
 use App\Adapter\Http\Responder\Api\V1\Roles\Permissions\ReadRoleMembershipResponder;
-use App\Adapter\Http\Security\Account\CookieMutationAdmission;
-use App\Adapter\Http\Security\Account\ProtectedAccountAccess;
 use Fight\AccessControl\Domain\AccessControl\Role\Query\GetRoleById;
 use Fight\AccessControl\Domain\AccessControl\Role\Query\RoleView;
 use Fight\AccessControl\Domain\AccessControl\Role\RoleId;
+use Fight\Common\Application\HttpFoundation\HttpMethod;
 use Fight\Common\Application\Messaging\Query\QueryBus;
 use ProjectTooling\OpenApi\OpenApiOperation;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 use Throwable;
@@ -31,9 +30,7 @@ final readonly class ReadRoleMembershipAction
      * Constructs ReadRoleMembershipAction
      */
     public function __construct(
-        private CookieMutationAdmission $transport,
-        private ProtectedAccountAccess $access,
-        private QueryBus $queries,
+        private QueryBus $queryBus,
         private AccountCatalogQueries $accountCatalogQueries,
         private ReadRoleMembershipResponder $responder
     ) {
@@ -50,15 +47,13 @@ final readonly class ReadRoleMembershipAction
     )]
     #[IsGranted('PERMISSION_TO:READ_ROLES')]
     #[IsGranted('PERMISSION_TO:READ_PERMISSIONS')]
-    #[Route('/api/v1/roles/{roleId}/permissions', name: 'account_role_membership', methods: ['GET'])]
-    public function handle(Request $request, string $roleId): JsonResponse
+    #[Route('/api/v1/roles/{roleId}/permissions', name: 'account_role_membership', methods: [HttpMethod::GET])]
+    public function handle(string $roleId): JsonResponse
     {
         try {
-            $this->transport->assertRead($request);
-            $this->access->requirePermission('READ_ROLES', 'READ_PERMISSIONS');
-            $id = RoleId::fromString(ProtectedAccountAccess::canonicalId($roleId));
+            $id = RoleId::fromString(RouteId::canonical($roleId));
             /** @var RoleView $role */
-            $role = $this->queries->fetch(new GetRoleById($id));
+            $role = $this->queryBus->fetch(new GetRoleById($id));
 
             return $this->responder->respond($role, $this->accountCatalogQueries->assignedPermissions($role));
         } catch (Throwable $throwable) {

@@ -2,27 +2,27 @@
 
 declare(strict_types=1);
 
-namespace App\Adapter\Http\Web;
+namespace App\Adapter\Http\Responder\Web;
 
 use Fight\Common\Application\Templating\TemplateEngine;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Class WorkspaceShell
+ * Class ClientAppResponder
  */
-final readonly class WorkspaceShell
+final readonly class ClientAppResponder
 {
     /**
-     * Constructs WorkspaceShell
+     * Constructs ClientAppResponder
      */
     public function __construct(private TemplateEngine $templates)
     {
     }
 
     /**
-     * Renders the same workspace shell for the homepage and deep links
+     * Renders the React application for the homepage and deep links
      */
-    public function render(string $applicationName): Response
+    public function respond(string $applicationName): Response
     {
         return new Response(
             $this->templates->render('home/index.html.twig', ['applicationName' => $applicationName]),

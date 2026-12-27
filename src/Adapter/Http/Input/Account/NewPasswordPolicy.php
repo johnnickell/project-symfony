@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Adapter\Http\Input\Account;
 
+use App\Adapter\Http\Input\PasswordReplacementForm;
 use Fight\Common\Application\Error\Exception\ServiceUnavailable;
 use SensitiveParameter;
 
@@ -14,43 +15,6 @@ use SensitiveParameter;
  */
 final readonly class NewPasswordPolicy
 {
-    public const array RULES = [
-        'min'      => self::FORM['min'],
-        'max'      => self::FORM['max'],
-        'guidance' => <<<'GUIDANCE'
-        Use 8–128 characters: uppercase, lowercase, number and symbol. Known-common passwords cannot be used.
-        GUIDANCE,
-        'fields'   => [
-            [
-                'field'  => 'password',
-                'label'  => 'password',
-                'rules'  => 'required|type[string]|min_length['.self::FORM['min'].']|max_length['.self::FORM['max'].']',
-                'errors' => self::FORM['errors']
-            ],
-            [
-                'field'  => 'password_confirmation',
-                'label'  => 'passwordConfirmation',
-                'rules'  => 'required|type[string]|min_length['.self::FORM['min'].']|max_length['.self::FORM['max'].']',
-                'errors' => self::FORM['errors']
-            ],
-            [
-                'field'  => 'password_confirmation',
-                'label'  => 'passwordConfirmation',
-                'rules'  => 'same[password]',
-                'errors' => ['same' => 'The passwords must match.']
-            ]
-        ]
-    ];
-
-    private const array FORM = [
-        'min'    => 8,
-        'max'    => 128,
-        'errors' => [
-            ...FormValidationFailed::TEXT_ERRORS,
-            'min_length' => 'Enter at least %2$d characters.'
-        ]
-    ];
-
     /**
      * Constructs NewPasswordPolicy
      */
@@ -67,8 +31,9 @@ final readonly class NewPasswordPolicy
     public function requireAccepted(#[SensitiveParameter] string $candidate): void
     {
         if (
-            !mb_check_encoding($candidate, 'UTF-8') || mb_strlen($candidate, 'UTF-8') < self::RULES['min']
-            || mb_strlen($candidate, 'UTF-8') > self::RULES['max']
+            !mb_check_encoding($candidate, 'UTF-8')
+            || mb_strlen($candidate, 'UTF-8') < PasswordReplacementForm::RULES['min']
+            || mb_strlen($candidate, 'UTF-8') > PasswordReplacementForm::RULES['max']
             || preg_match('/\p{Lu}/u', $candidate) !== 1 || preg_match('/\p{Ll}/u', $candidate) !== 1
             || preg_match('/\p{N}/u', $candidate) !== 1 || preg_match('/[\p{P}\p{S}]/u', $candidate) !== 1
         ) {

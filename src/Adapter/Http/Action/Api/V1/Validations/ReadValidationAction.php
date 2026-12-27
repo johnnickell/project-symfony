@@ -6,7 +6,8 @@ namespace App\Adapter\Http\Action\Api\V1\Validations;
 
 use App\Adapter\Http\Responder\Api\V1\Validations\ReadValidationResponder;
 use App\Adapter\Http\Response\AccountResponse;
-use App\Adapter\Http\Security\Account\CookieMutationAdmission;
+use App\Adapter\Security\Access\CookieMutationAdmission;
+use Fight\Common\Application\HttpFoundation\HttpMethod;
 use ProjectTooling\OpenApi\OpenApiOperation;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -42,8 +43,8 @@ final readonly class ReadValidationAction
     #[Route(
         '/api/v1/validations/{formName}',
         name: 'account_form_schema',
-        defaults: ['_account_no_bearer_method' => 'GET'],
-        methods: ['GET']
+        defaults: ['_account_no_bearer_method' => HttpMethod::GET],
+        methods: [HttpMethod::GET]
     )]
     public function handle(Request $request, string $formName): JsonResponse
     {

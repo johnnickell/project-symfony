@@ -47,7 +47,7 @@ Use Action–Domain–Responder. One final Action represents one interaction and
 entrypoint. Its Responder exposes `respond()` and owns status, headers and representation. Bind Symfony routes to
 the Action's `handle()` method; do not import Slim callable syntax or PSR response conventions into HttpFoundation.
 This replaces the earlier invokable-Action preference. The homepage example is
-`src/Adapter/Http/Action/Web/HomeAction.php` with `HomeResponder.php` in the same presentation boundary.
+`src/Adapter/Http/Action/Web/ClientAppAction.php` with `ClientAppResponder.php` in the same presentation boundary.
 
 - Actions validate input, admit the caller, build a typed Command or Query and dispatch through its bus.
   Responders present the result. AccessControl owns business eligibility, invariants, orchestration,

@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace App\Tests\Unit\Adapter\Persistence\Access;
+namespace App\Tests\Unit\Adapter\Persistence;
 
-use App\Adapter\Persistence\Access\DoctrineUnitOfWork;
+use App\Adapter\Persistence\DoctrineUnitOfWork;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use Fight\Common\Adapter\Persistence\Doctrine\Exception\DbalTransactionOutcomeUncertain;

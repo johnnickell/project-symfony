@@ -6,9 +6,9 @@ namespace App\Adapter\Http\Response;
 
 use App\Adapter\Http\Account\CurrentSessionConflict;
 use App\Adapter\Http\Input\Account\FormValidationFailed;
-use App\Adapter\Http\Input\Account\NewPasswordPolicy;
 use App\Adapter\Http\Input\Account\NewPasswordRejected;
-use App\Adapter\Http\Security\Account\AccountCookies;
+use App\Adapter\Http\Input\PasswordReplacementForm;
+use App\Adapter\Security\Access\AccountCookies;
 use Fight\AccessControl\Application\AccessControl\Timing\Service\Clock;
 use Fight\AccessControl\Application\AccessControl\User\Security\TokenSet;
 use Fight\AccessControl\Domain\AccessControl\User\Exception\CurrentPasswordMismatch;
@@ -51,7 +51,7 @@ final readonly class AccountResponse
                 data: ['fields' => ['body.current_password' => ['Current password is incorrect.']]]
             ),
             $failure instanceof NewPasswordRejected => new SafeHttpPresentation(
-                data: ['fields' => ['body.password' => [NewPasswordPolicy::RULES['guidance']]]]
+                data: ['fields' => ['body.password' => [PasswordReplacementForm::RULES['guidance']]]]
             ),
             $failure instanceof CurrentSessionConflict => new SafeHttpPresentation(data: [
                 'message' => 'Use Logout for the current session.', 'intent' => 'use_logout'

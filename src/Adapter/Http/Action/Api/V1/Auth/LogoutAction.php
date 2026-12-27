@@ -8,10 +8,11 @@ use App\Adapter\Http\Input\Account\AccountAuthInput;
 use App\Adapter\Http\Input\Account\AccountAuthOperation;
 use App\Adapter\Http\OpenApi\AccountWire;
 use App\Adapter\Http\Responder\Api\V1\Auth\LogoutResponder;
-use App\Adapter\Http\Security\Account\AccountCookies;
+use App\Adapter\Security\Access\AccountCookies;
 use Fight\AccessControl\Application\AccessControl\RefreshSession\SessionLifecycle;
 use Fight\AccessControl\Domain\AccessControl\Audit\AnonymousId;
 use Fight\Common\Application\Error\Exception\AuthenticationRequired;
+use Fight\Common\Application\HttpFoundation\HttpMethod;
 use ProjectTooling\OpenApi\OpenApiOperation;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -49,8 +50,8 @@ final readonly class LogoutAction
     #[Route(
         '/api/v1/auth/logout',
         name: 'account_logout',
-        defaults: ['_account_no_bearer_method' => 'POST'],
-        methods: ['POST']
+        defaults: ['_account_no_bearer_method' => HttpMethod::POST],
+        methods: [HttpMethod::POST]
     )]
     public function handle(Request $request): JsonResponse
     {

@@ -57,12 +57,12 @@ git status --porcelain=v1
 
 - **Aligned — entry, injection and ownership.** [`ListOwnSessionsAction`](../../src/Adapter/Http/Action/Api/V1/Me/Sessions/ListOwnSessionsAction.php)
   owns `GET /api/v1/me/sessions`; [`ListUserSessionsAction`](../../src/Adapter/Http/Action/Api/V1/Users/Sessions/ListUserSessionsAction.php)
-  owns `GET /api/v1/users/{userId}/sessions`. Symfony imports them in every environment. They check transport and current
-  authority, validate the target and bounded query input, and dispatch one package query. They share a
+  owns `GET /api/v1/users/{userId}/sessions`. Symfony imports them in every environment. The firewall checks transport
+  and resolves the principal. The Actions validate the target and bounded query input and dispatch one package query. They share a
   Responder for the matched response contract. See [`ProtectedSessionsTest`](../../tests/Unit/Adapter/Http/Account/ProtectedSessionsTest.php).
 - **Aligned — permission and export.** Each Action declares the exact `IsGranted` permission. The private export
-  reads those attributes; the Action still checks live authority before dispatch. The Responder documents the
-  safe `SessionPage` envelope and supported outcomes.
+  reads those attributes. The Action uses the admitted principal and checks applicable target scope before
+  dispatch. The Responder documents the safe `SessionPage` envelope and supported outcomes.
 - **Scoped input validation.** Account Actions declare supported body rules with Fight Common's
   `#[Validation]` and check the original bounded JSON. Only named declarations publish a browser-safe
   subset through Fight Common's exporter. Transport, raw query parsing, private credentials and

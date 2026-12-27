@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-use App\Adapter\Http\Security\Account\AccountAccessJwt;
-use App\Adapter\Http\Security\Account\AccountAuthAttempts;
-use App\Adapter\Http\Security\Account\BearerAuthenticationContext;
-use App\Adapter\Http\Security\Account\FirewallAccountContext;
+use App\Adapter\Security\Access\AccountAccessJwt;
+use App\Adapter\Security\Access\AccountAuthAttempts;
+use App\Adapter\Security\Access\BearerAuthenticationContext;
+use App\Adapter\Security\Access\FirewallAccountContext;
 use Fight\AccessControl\Application\AccessControl\Authorization\Service\AuthoritativePrincipalResolver;
 use Fight\AccessControl\Application\AccessControl\Authorization\Service\CurrentPrincipalProvider;
 use Fight\AccessControl\Application\AccessControl\RefreshSession\Service\SessionRevocationService;
@@ -30,7 +30,7 @@ return static function (ContainerConfigurator $container): void {
     $services->alias(LoginThrottle::class, AccountAuthAttempts::class);
     $services->alias(TokenEncoder::class, AccountAccessJwt::class);
     // Generated from discarded random input and cost-matched to passwords set by this installation.
-    $services->set(PasswordHash::class)->factory([PasswordHash::class, 'fromString'])->args([
+    $dummyPasswordHash = inline_service(PasswordHash::class)->factory([PasswordHash::class, 'fromString'])->args([
         '$argon2id$v=19$m=19456,t=2,p=1$VTd5eDMwT0xaY0ZCbDlqRQ$r5UelWvXqtob7TNPJpxVCDITGCKMHfgH5d7RMYuCsSs'
     ]);
     $lifetimes = array_map(static fn (string $duration) => inline_service(DateInterval::class)->args([$duration]), [
@@ -50,6 +50,6 @@ return static function (ContainerConfigurator $container): void {
     $services->set(SessionLifecycle::class);
     $services->set(SessionRevocationService::class);
     $services->set(TokenIssuer::class);
-    $services->set(UserAuthentication::class);
-    $services->set(PasswordManagement::class);
+    $services->set(UserAuthentication::class)->arg('$dummyPasswordHash', $dummyPasswordHash);
+    $services->set(PasswordManagement::class)->arg('$dummyPasswordHash', $dummyPasswordHash);
 };

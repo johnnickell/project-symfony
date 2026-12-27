@@ -6,13 +6,16 @@ namespace App\Adapter\Http\Action\Api\V1\Invitations;
 
 use App\Adapter\Http\Account\AccountInvitationRecovery;
 use App\Adapter\Http\Input\Account\AccountAuthInput;
+use App\Adapter\Http\Input\AccountForm;
+use App\Adapter\Http\Input\RouteId;
 use App\Adapter\Http\OpenApi\AccountWire;
 use App\Adapter\Http\Responder\Api\V1\Invitations\RecoverInvitationResponder;
-use App\Adapter\Http\Security\Account\ProtectedAccountAccess;
+use App\Adapter\Security\Access\AccountIdentity;
 use Fight\AccessControl\Domain\AccessControl\User\Command\CorrectPendingInvitation;
 use Fight\AccessControl\Domain\AccessControl\User\UserId;
 use Fight\Common\Application\Attribute\Validation;
 use Fight\Common\Application\Error\Exception\InvalidInput;
+use Fight\Common\Application\HttpFoundation\HttpMethod;
 use Fight\Common\Domain\Exception\DomainException;
 use Fight\Common\Domain\Value\Internet\EmailAddress;
 use ProjectTooling\OpenApi\OpenApiOperation;
@@ -20,6 +23,7 @@ use SensitiveParameter;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Security\Http\Attribute\CurrentUser;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 use Throwable;
 
@@ -28,12 +32,15 @@ use Throwable;
  */
 final readonly class CorrectInvitationEmailAction
 {
+    private const array RULES = [
+        ['field' => 'email', 'label' => 'Invitation email', 'rules' => 'required|type[string]']
+    ];
+
     /**
      * Constructs CorrectInvitationEmailAction
      */
     public function __construct(
         private AccountAuthInput $input,
-        private ProtectedAccountAccess $access,
         private AccountInvitationRecovery $accountInvitationRecovery,
         private RecoverInvitationResponder $responder
     ) {
@@ -49,22 +56,29 @@ final readonly class CorrectInvitationEmailAction
         AccountWire::BEARER,
         body: ['email' => AccountWire::EMAIL]
     )]
-    #[Validation(rules: [['field' => 'email', 'label' => 'Invitation email', 'rules' => 'required|type[string]']])]
-    #[IsGranted('PERMISSION_TO:'.AccountInvitationRecovery::PERMISSION)]
+    #[Validation(rules: self::RULES)]
+    #[IsGranted('PERMISSION_TO:MANAGE_USER_INVITATIONS')]
     #[Route(
         '/api/v1/invitations/{userId}/email',
         name: 'account_invitation_email',
-        methods: ['PATCH']
+        defaults: ['_account_defer_validation' => true],
+        methods: [HttpMethod::PATCH]
     )]
-    public function handle(#[SensitiveParameter] Request $request, string $userId): JsonResponse
-    {
+    public function handle(
+        #[SensitiveParameter] Request $request,
+        string $userId,
+        #[CurrentUser] AccountIdentity $identity
+    ): JsonResponse {
         try {
-            $principal = $this->access->requirePermission(AccountInvitationRecovery::PERMISSION);
-            $target = UserId::fromString(ProtectedAccountAccess::canonicalId($userId));
+            $principal = $identity->principal;
+            $target = UserId::fromString(RouteId::canonical($userId));
             /** @var array{email: string} $input */
-            $input = $this->input->validatedMutation($request, 'PATCH', __METHOD__);
+            $input = $this->input->validate(
+                $this->input->protectedBody($request),
+                new Validation(rules: self::RULES)
+            );
             $raw = $input['email'];
-            if (strlen($raw) > AccountAuthInput::LIMITS['email']) {
+            if (strlen($raw) > AccountForm::RULES['max']['email']) {
                 throw new InvalidInput();
             }
 

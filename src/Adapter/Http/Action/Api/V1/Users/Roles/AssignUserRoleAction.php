@@ -5,17 +5,19 @@ declare(strict_types=1);
 namespace App\Adapter\Http\Action\Api\V1\Users\Roles;
 
 use App\Adapter\Http\Account\UserAdministration;
-use App\Adapter\Http\Input\Account\AccountAuthInput;
+use App\Adapter\Http\Input\RouteId;
 use App\Adapter\Http\OpenApi\AccountWire;
 use App\Adapter\Http\Responder\Api\V1\Users\Roles\ChangeUserRoleResponder;
-use App\Adapter\Http\Security\Account\ProtectedAccountAccess;
+use App\Adapter\Security\Access\AccountIdentity;
 use Fight\AccessControl\Domain\AccessControl\Role\RoleId;
 use Fight\AccessControl\Domain\AccessControl\User\UserId;
 use Fight\Common\Application\Attribute\Validation;
+use Fight\Common\Application\HttpFoundation\HttpMethod;
 use ProjectTooling\OpenApi\OpenApiOperation;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Security\Http\Attribute\CurrentUser;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 use Throwable;
 
@@ -26,14 +28,10 @@ use Throwable;
  */
 final readonly class AssignUserRoleAction
 {
-    private const string PERMISSION = 'MANAGE_USER_ROLES';
-
     /**
      * Constructs AssignUserRoleAction
      */
     public function __construct(
-        private ProtectedAccountAccess $access,
-        private AccountAuthInput $input,
         private UserAdministration $administration,
         private ChangeUserRoleResponder $responder
     ) {
@@ -54,20 +52,24 @@ final readonly class AssignUserRoleAction
         ['field' => 'confirm', 'label' => 'Confirmation', 'rules' => 'required|true'],
         ['field' => 'confirm_super_admin', 'label' => 'Confirm Super Admin', 'rules' => 'type[bool]']
     ])]
-    #[IsGranted('PERMISSION_TO:'.self::PERMISSION)]
+    #[IsGranted('PERMISSION_TO:MANAGE_USER_ROLES')]
     #[Route(
         '/api/v1/users/{userId}/roles/{roleId}',
         name: 'account_user_role_put',
-        methods: ['PUT']
+        methods: [HttpMethod::PUT]
     )]
-    public function handle(Request $request, string $userId, string $roleId): JsonResponse
-    {
+    public function handle(
+        Request $request,
+        string $userId,
+        string $roleId,
+        #[CurrentUser] AccountIdentity $identity
+    ): JsonResponse {
         try {
-            $actor = $this->access->requirePermission(self::PERMISSION);
-            $body = $this->input->validatedMutation($request, 'PUT', __METHOD__);
+            $actor = $identity->principal;
+            $body = $request->request->all();
 
-            $target = UserId::fromString(ProtectedAccountAccess::canonicalId($userId));
-            $role = RoleId::fromString(ProtectedAccountAccess::canonicalId($roleId));
+            $target = UserId::fromString(RouteId::canonical($userId));
+            $role = RoleId::fromString(RouteId::canonical($roleId));
             $this->administration->changeAssignment(
                 $actor,
                 $target,

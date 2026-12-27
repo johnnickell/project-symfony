@@ -34,6 +34,6 @@ return static function (ContainerConfigurator $container): void {
     ]);
     $container->extension('doctrine_migrations', [
         'connection'       => 'application',
-        'migrations_paths' => ['App\Migrations' => '%kernel.project_dir%/database/postgresql']
+        'migrations_paths' => ['App\Migrations' => '%path.database_dir%/postgresql']
     ]);
 };

@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Adapter\Http\Security\Account;
+namespace App\Adapter\Security\Access;
 
 use App\Adapter\Http\Input\Account\AccountAuthOperation;
 use App\Adapter\Persistence\Access\DbalAccountAuthAttempts;

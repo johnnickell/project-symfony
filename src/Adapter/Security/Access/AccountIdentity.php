@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Adapter\Http\Security\Account;
+namespace App\Adapter\Security\Access;
 
 use Fight\AccessControl\Domain\AccessControl\Authorization\AuthenticatedUserPrincipal;
 use Symfony\Component\Security\Core\User\UserInterface;

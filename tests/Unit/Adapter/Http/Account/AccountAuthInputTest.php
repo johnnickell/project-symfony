@@ -10,27 +10,27 @@ use App\Adapter\Http\Action\Api\V1\Auth\Password\ChangePasswordAction;
 use App\Adapter\Http\Action\Api\V1\Auth\PasswordReset\CompletePasswordResetAction;
 use App\Adapter\Http\Action\Api\V1\Auth\PasswordReset\RequestPasswordResetAction;
 use App\Adapter\Http\Action\Api\V1\Invitations\IssueInvitationAction;
-use App\Adapter\Http\Action\Api\V1\Validations\ReadValidationAction;
 use App\Adapter\Http\Input\Account\AccountAuthInput;
 use App\Adapter\Http\Input\Account\AccountAuthOperation;
 use App\Adapter\Http\Input\Account\FormValidationFailed;
-use App\Adapter\Http\Security\Account\AccountAuthAttempts;
-use App\Adapter\Http\Security\Account\AccountCookies;
-use App\Adapter\Http\Security\Account\CookieMutationAdmission;
 use App\Adapter\Persistence\Access\DbalAccountAuthAttempts;
+use App\Adapter\Security\Access\AccountAuthAttempts;
+use App\Adapter\Security\Access\AccountCookies;
+use App\Adapter\Security\Access\CookieMutationAdmission;
 use App\Tests\Fixture\Account\PublicFormSchemaFixture;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Fight\AccessControl\Application\AccessControl\Timing\Service\Clock;
+use Fight\Common\Application\Attribute\Validation;
 use Fight\Common\Application\Error\Exception\InvalidInput;
 use Fight\Common\Application\Error\Exception\PermissionDenied;
 use Fight\Common\Application\Error\Exception\RateLimitExceeded;
 use Fight\Common\Domain\Value\Internet\EmailAddress;
 use InvalidArgumentException;
-use LogicException;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use ReflectionMethod;
 use Symfony\Component\HttpFoundation\Request;
 
 /**
@@ -50,17 +50,6 @@ final class AccountAuthInputTest extends TestCase
     private const int NOW = 1_800_000_000;
 
     /**
-     * Rejects incompatible input metadata rather than silently reading a parsed form
-     */
-    public function testValidatedMutationRequiresAnExplicitSource(): void
-    {
-        $admission = new CookieMutationAdmission(self::ORIGIN, str_repeat('s', 64));
-        $input = $this->input($this->createStub(Connection::class), $admission);
-        $this->expectException(LogicException::class);
-        $input->validatedMutation($this->request($admission, '{}'), 'POST', ReadValidationAction::class.'::handle');
-    }
-
-    /**
      * Rejects unexpected numeric keys in a declared JSON body
      */
     public function testValidatedMutationRejectsNumericKeys(): void
@@ -69,7 +58,7 @@ final class AccountAuthInputTest extends TestCase
         $input = $this->input($this->createStub(Connection::class), $admission);
         $request = $this->request($admission, '{"mode":"ordinary","0":"unexpected"}');
         $this->expectException(InvalidInput::class);
-        $input->validatedMutation($request, 'POST', IssueInvitationAction::class.'::handle');
+        $input->prepare($request, $this->declaration(IssueInvitationAction::class));
     }
 
     /**
@@ -82,7 +71,10 @@ final class AccountAuthInputTest extends TestCase
         $db->expects($this->never())->method('executeStatement');
         $admission = new CookieMutationAdmission(self::ORIGIN, str_repeat('k', 32));
         try {
-            $this->input($db, $admission)->login($this->request($admission, $body), LoginAction::class.'::handle');
+            $this->input($db, $admission)->prepare(
+                $this->request($admission, $body),
+                $this->declaration(LoginAction::class)
+            );
             self::fail('Invalid login was accepted.');
         } catch (InvalidInput $invalidInput) {
             self::assertSame($fieldFeedback ? FormValidationFailed::class : InvalidInput::class, $invalidInput::class);
@@ -129,12 +121,13 @@ final class AccountAuthInputTest extends TestCase
         $input = $this->input($db, $transport);
         $request = $this->request($transport, $body);
         try {
-            match ($operation) {
-                'request' => $input->resetRequest($request, RequestPasswordResetAction::class.'::handle'),
-                'change' => $input->changePassword($request, ChangePasswordAction::class.'::handle'),
-                'activate' => $input->redeem($request, ActivateInvitationAction::class.'::handle', activation: true),
-                default => $input->redeem($request, CompletePasswordResetAction::class.'::handle', activation: false),
+            $action = match ($operation) {
+                'request' => RequestPasswordResetAction::class,
+                'change' => ChangePasswordAction::class,
+                'activate' => ActivateInvitationAction::class,
+                default => CompletePasswordResetAction::class,
             };
+            $input->prepare($request, $this->declaration($action));
             self::fail('Invalid credential form was accepted.');
         } catch (InvalidInput $invalidInput) {
             self::assertSame($fieldFeedback ? FormValidationFailed::class : InvalidInput::class, $invalidInput::class);
@@ -179,7 +172,7 @@ final class AccountAuthInputTest extends TestCase
         $request->headers->set($name, $value);
         $this->expectException(PermissionDenied::class);
 
-        $this->input($db, $admission)->login($request, LoginAction::class.'::handle');
+        $this->input($db, $admission)->prepare($request, $this->declaration(LoginAction::class));
     }
 
     /**
@@ -238,10 +231,8 @@ final class AccountAuthInputTest extends TestCase
         $password = ' '.str_repeat('ü', 126).' ';
         $body = ['email' => 'test@example.test', 'password' => $password, 'remember' => false];
         $request = $this->request($admission, json_encode($body, JSON_THROW_ON_ERROR));
-        self::assertSame(
-            $body,
-            $this->input($db, $admission)->login($request, LoginAction::class.'::handle')
-        );
+        $this->input($db, $admission)->prepare($request, $this->declaration(LoginAction::class));
+        self::assertSame($body, $request->request->all());
         $key = str_repeat('a', 64);
         $expected = [
             hash_hmac('sha256', 'endpoint:login', $key),
@@ -308,6 +299,16 @@ final class AccountAuthInputTest extends TestCase
 
         $attempts = new DbalAccountAuthAttempts($this->createStub(Connection::class), $this->clock());
         new AccountAuthAttempts($attempts, 'invalid');
+    }
+
+    /**
+     * Makes the selected Action declaration available when no controller has been resolved.
+     *
+     * @param class-string $action
+     */
+    private function declaration(string $action): Validation
+    {
+        return new ReflectionMethod($action, 'handle')->getAttributes(Validation::class)[0]->newInstance();
     }
 
     /**

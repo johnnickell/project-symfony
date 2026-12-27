@@ -75,7 +75,8 @@ ignored storage as described in [local account setup](docs/engineering/LOCAL_ACC
 The same login and account API are available in every Symfony environment, including `prod` with `APP_DEBUG=0`.
 Account requests require the configured exact HTTPS origin, private keys and, for persisted operations, a migrated
 application database. See [direct HTTPS configuration](docs/engineering/LOCAL_ACCOUNT.md#configure-direct-https).
-Fight ingress and Mailpit are optional local tools; neither is needed for login. If you do not use dotenv files,
+Fight ingress and Mailpit are optional local tools; neither is needed for login. Credential mail uses
+`ACCOUNT_MAILER_DSN` and `ACCOUNT_MAIL_FROM`. Local Compose supplies Mailpit defaults. If you do not use dotenv files,
 set `APP_ENV` in the process environment and set `APP_RUNTIME_OPTIONS='{"disable_dotenv":true}'`.
 This is an application configuration contract, not a production deployment guide.
 

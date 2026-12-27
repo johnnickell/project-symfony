@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Adapter\Http\Security\Account;
+namespace App\Adapter\Security\Access;
 
 use Fight\AccessControl\Domain\AccessControl\Permission\Exception\PermissionNameException;
 use Fight\AccessControl\Domain\AccessControl\Permission\PermissionName;

@@ -4,8 +4,9 @@ declare(strict_types=1);
 
 namespace App\Adapter\Http\Input\Account;
 
-use App\Adapter\Http\Security\Account\AccountAuthAttempts;
-use App\Adapter\Http\Security\Account\CookieMutationAdmission;
+use App\Adapter\Http\Input\AccountForm;
+use App\Adapter\Security\Access\AccountAuthAttempts;
+use App\Adapter\Security\Access\CookieMutationAdmission;
 use Fight\AccessControl\Application\AccessControl\Timing\Service\Clock;
 use Fight\AccessControl\Domain\AccessControl\User\UserId;
 use Fight\Common\Application\Attribute\Validation;
@@ -15,31 +16,18 @@ use Fight\Common\Application\Validation\ValidationService;
 use Fight\Common\Domain\Exception\DomainException;
 use Fight\Common\Domain\Value\Internet\EmailAddress;
 use JsonException;
-use LogicException;
-use ReflectionMethod;
 use SensitiveParameter;
 use stdClass;
 use Symfony\Component\HttpFoundation\Request;
-use WeakMap;
 
 /**
  * Class AccountAuthInput
  *
- * Validates bounded browser authentication inputs before charging admission
+ * Admits bounded JSON requests and maps violations to safe account errors.
  */
 final readonly class AccountAuthInput
 {
-    public const array LIMITS = [
-        'email'      => 254,
-        'password'   => 128,
-        'activation' => 512,
-        'reset'      => 4096
-    ];
-
     private const int CREDENTIAL_BODY_LIMIT = 32768;
-
-    /** @var WeakMap<Request, array{current: string, password: string}> */
-    private WeakMap $passwordChanges;
 
     /**
      * Constructs AccountAuthInput
@@ -51,33 +39,76 @@ final readonly class AccountAuthInput
         private ValidationService $validation = new ValidationService(),
         private PublicFormSchemas $forms = new PublicFormSchemas()
     ) {
-        $this->passwordChanges = new WeakMap();
     }
 
     /**
-     * Checks the canonical email, existing password and explicit remember choice
-     *
-     * @return array{email: string, password: string, remember: bool}
+     * Validates the admitted JSON body against the resolved Action's rules
      */
-    public function login(#[SensitiveParameter] Request $request, string $operation): array
+    public function prepare(#[SensitiveParameter] Request $request, Validation $declaration): void
     {
-        $body = $this->object($request);
+        $form = $declaration->formName();
+        $peer = (string) $request->server->get('REMOTE_ADDR');
+        if ($form === AccountForm::RULES['names']['change']) {
+            $this->transport->assertJsonMutation($request);
+            $this->attempts->checkEndpoint(AccountAuthOperation::CHANGE_PASSWORD, $peer);
+            $request->request->replace($this->validate(
+                $this->decode($request, self::CREDENTIAL_BODY_LIMIT),
+                $declaration
+            ));
+
+            return;
+        }
+
+        $body = match ($form) {
+            AccountForm::RULES['names']['activation'], AccountForm::RULES['names']['completion'] => $this->object(
+                $request,
+                self::CREDENTIAL_BODY_LIMIT
+            ),
+            AccountForm::RULES['names']['login'], AccountForm::RULES['names']['request'] => $this->object($request),
+            default => $this->protectedBody($request),
+        };
+        if (
+            $form === AccountForm::RULES['names']['completion'] && is_string($body->credential ?? null)
+            && strlen($body->credential) > AccountForm::RULES['max']['reset']
+        ) {
+            throw new InvalidInput();
+        }
+
         try {
-            /** @var array{email: string, password: string, remember: bool} $input */
-            $input = $this->validateJsonBody($body, $operation);
-            $this->email($input['email']);
+            $input = $this->validate($body, $declaration);
         } catch (FormValidationFailed $formValidationFailed) {
-            // A field error must not mask invalid server-only email syntax or spelling.
-            if (!isset($formValidationFailed->fields['body.email']) && is_string($body->email ?? null)) {
+            // A browser field error cannot mask invalid private email syntax or spelling.
+            if (
+                $form === AccountForm::RULES['names']['login'] && !isset($formValidationFailed->fields['body.email'])
+                && is_string($body->email ?? null)
+            ) {
                 $this->email($body->email);
             }
 
             throw $formValidationFailed;
         }
 
-        $this->attempts->checkEndpoint(AccountAuthOperation::LOGIN, (string) $request->server->get('REMOTE_ADDR'));
+        $activation = $form === AccountForm::RULES['names']['activation'];
+        if ($form === AccountForm::RULES['names']['login'] || $form === AccountForm::RULES['names']['request']) {
+            /** @var string $email */
+            $email = $input['email'];
+            $canonical = $this->email($email);
+            if ($form === AccountForm::RULES['names']['request']) {
+                $this->attempts->checkEndpoint(AccountAuthOperation::RESET_REQUEST, $peer, $canonical);
+            } else {
+                $this->attempts->checkEndpoint(AccountAuthOperation::LOGIN, $peer);
+            }
+        } elseif ($activation || $form === AccountForm::RULES['names']['completion']) {
+            /** @var string $userId */
+            $userId = $input['user_id'];
+            UserId::fromString($userId);
+            $this->attempts->checkEndpoint(
+                $activation ? AccountAuthOperation::ACTIVATE : AccountAuthOperation::RESET_COMPLETE,
+                $peer
+            );
+        }
 
-        return $input;
+        $request->request->replace($input);
     }
 
     /**
@@ -93,87 +124,13 @@ final readonly class AccountAuthInput
     }
 
     /**
-     * Validates a reset request by canonical email without asking whether it exists
-     */
-    public function resetRequest(#[SensitiveParameter] Request $request, string $operation): EmailAddress
-    {
-        /** @var array{email: string} $input */
-        $input = $this->validateJsonBody($this->object($request), $operation);
-        $email = $this->email($input['email']);
-        $this->attempts->checkEndpoint(
-            AccountAuthOperation::RESET_REQUEST,
-            (string) $request->server->get('REMOTE_ADDR'),
-            $email
-        );
-
-        return $email;
-    }
-
-    /**
-     * Maps an invitation or reset possession proof and a confirmed replacement
-     *
-     * @return array{user: UserId, credential: string, password: string}
-     */
-    public function redeem(#[SensitiveParameter] Request $request, string $operation, bool $activation): array
-    {
-        $body = $this->object($request, self::CREDENTIAL_BODY_LIMIT);
-        if (!$activation && is_string($body->credential ?? null) && strlen($body->credential) > self::LIMITS['reset']) {
-            throw new InvalidInput();
-        }
-
-        /** @var array{user_id: string, credential: string, password: string} $input */
-        $input = $this->validateJsonBody($body, $operation);
-        $id = UserId::fromString($input['user_id']);
-        $this->attempts->checkEndpoint(
-            $activation ? AccountAuthOperation::ACTIVATE : AccountAuthOperation::RESET_COMPLETE,
-            (string) $request->server->get('REMOTE_ADDR')
-        );
-
-        return ['user' => $id, 'credential' => $input['credential'], 'password' => $input['password']];
-    }
-
-    /**
-     * Validates a password change once per Request so the Action can reuse the admitted input
-     *
-     * @return array{current: string, password: string}
-     */
-    public function changePassword(#[SensitiveParameter] Request $request, string $operation): array
-    {
-        if (isset($this->passwordChanges[$request])) {
-            return $this->passwordChanges[$request];
-        }
-
-        $this->transport->assertJsonMutation($request);
-        $this->attempts->checkEndpoint(
-            AccountAuthOperation::CHANGE_PASSWORD,
-            (string) $request->server->get('REMOTE_ADDR')
-        );
-        /** @var array{current_password: string, password: string} $input */
-        $input = $this->validateJsonBody($this->decode($request, self::CREDENTIAL_BODY_LIMIT), $operation);
-        $passwords = ['current' => $input['current_password'], 'password' => $input['password']];
-        $this->passwordChanges[$request] = $passwords;
-
-        return $passwords;
-    }
-
-    /**
      * Reads a bounded bearer-route mutation without accepting cookie authority
      */
-    public function protectedMutation(#[SensitiveParameter] Request $request, string $method): stdClass
+    public function protectedBody(#[SensitiveParameter] Request $request): stdClass
     {
-        $this->transport->assertJsonMutation($request, $method);
+        $this->transport->assertJsonMutation($request, $request->getMethod());
 
         return $this->decode($request, 4096);
-    }
-
-    /**
-     * Reads and validates a bearer-route mutation when no admission check separates those steps
-     *
-     * @return array<string, mixed>
-     */
-    public function validatedMutation(#[SensitiveParameter] Request $request, string $method, string $operation): array
-    {
-        return $this->validateJsonBody($this->protectedMutation($request, $method), $operation);
     }
 
     /**
@@ -181,17 +138,10 @@ final readonly class AccountAuthInput
      *
      * @return array<string, mixed>
      */
-    public function validateJsonBody(#[SensitiveParameter] stdClass $body, string $operation): array
+    public function validate(#[SensitiveParameter] stdClass $body, Validation $declaration): array
     {
         $input = get_object_vars($body);
-        $entry = ReflectionMethod::createFromMethodName($operation);
-        $attribute = $entry->getAttributes(Validation::class)[0] ?? null;
-        if ($attribute === null) {
-            throw new LogicException('Declare JSON validation on '.$operation.'.');
-        }
-
-        $validation = $attribute->newInstance();
-        $rules = $validation->rules();
+        $rules = $declaration->rules();
         if (array_diff_key($input, array_flip(array_column($rules, 'field'))) !== []) {
             throw new InvalidInput();
         }
@@ -199,7 +149,7 @@ final readonly class AccountAuthInput
         try {
             $this->validation->validate($input, $rules);
         } catch (ValidationException $validationException) {
-            $formName = $validation->formName();
+            $formName = $declaration->formName();
             if ($formName !== null) {
                 $fields = $this->forms->rejectedFields($formName, $validationException->getErrors());
                 if ($fields !== []) {
@@ -224,7 +174,7 @@ final readonly class AccountAuthInput
             throw new InvalidInput();
         }
 
-        if (strlen($raw) > self::LIMITS['email'] || $email->canonical() !== $raw) {
+        if (strlen($raw) > AccountForm::RULES['max']['email'] || $email->canonical() !== $raw) {
             throw new InvalidInput();
         }
 

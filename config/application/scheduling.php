@@ -20,7 +20,7 @@ return static function (ContainerConfigurator $container): void {
     $services->set(AccountDeliverySchedule::class)->args([
         inline_service(LockInterface::class)
             ->factory([inline_service(LockFactory::class)->args([
-                inline_service(FlockStore::class)->args(['%kernel.project_dir%/var/account'])
+                inline_service(FlockStore::class)->args(['%path.account_dir%'])
             ]), 'createLock'])
             ->args(['account-delivery-schedule', null]),
         service('clock'),
