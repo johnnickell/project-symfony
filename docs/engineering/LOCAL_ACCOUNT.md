@@ -6,7 +6,7 @@ change certificate trust, publish the HTTP backend or prepare an administrator.
 
 ## Shared account packages
 
-This starter uses Fight Common 2.1.0 and Fight AccessControl 0.13.0.
+This starter uses Fight Common 2.2.0 and Fight AccessControl 0.13.0.
 The shared [bootstrap contract](https://github.com/johnnickell/fight-access-control/blob/v0.13.0/docs/super-admin-bootstrap.md)
 owns the account operation. Symfony provides the local Console, admission, PostgreSQL persistence and delivery capture.
 The installation uses the existing managed roles and permissions.
