@@ -13,6 +13,7 @@ use Closure;
 use Fight\AccessControl\Application\AccessControl\User\PasswordManagement;
 use Fight\AccessControl\Domain\AccessControl\Authorization\AuthenticatedUserPrincipal;
 use Fight\AccessControl\Domain\AccessControl\Authorization\Exception\PrincipalResolutionException;
+use Fight\Common\Application\Attribute\JsonBody;
 use Fight\Common\Application\Attribute\Validation;
 use Fight\Common\Application\Error\Exception\AuthenticationRequired;
 use Fight\Common\Application\HttpFoundation\HttpMethod;
@@ -58,6 +59,7 @@ final readonly class ChangePasswordAction
             'password_confirmation' => AccountWire::NEW_PASSWORD
         ]
     )]
+    #[JsonBody]
     #[Validation(formName: AccountForm::RULES['names']['change'], rules: [
         [
             'field'  => 'current_password',

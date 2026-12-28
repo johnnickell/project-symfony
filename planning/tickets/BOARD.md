@@ -39,7 +39,7 @@ approved scope.
 <!-- planning:active -->
 | Order | Record | Parent | Status | Blockers / gates | PR |
 | --- | --- | --- | --- | --- | --- |
-| 11 | [TASK-00050 — Organize Symfony HTTP Actions and Responders by API version and URL](../tasks/00050-TASK.md) | — | in-progress | [TASK-00043 — Adopt atomic Super Admin bootstrap in Symfony](../tasks/00043-TASK.md) | https://github.com/johnnickell/project-symfony/pull/118 |
+| — | None | — | — | — | — |
 <!-- /planning:active -->
 
 ## Ready Frontier
@@ -63,7 +63,7 @@ approved scope.
 <!-- planning:human -->
 | Order | Record | Parent | Status | Blockers / gates | PR |
 | --- | --- | --- | --- | --- | --- |
-| — | None | — | — | — | — |
+| 11 | [TASK-00050 — Organize Symfony HTTP Actions and Responders by API version and URL](../tasks/00050-TASK.md) | — | ready-for-human | [TASK-00043 — Adopt atomic Super Admin bootstrap in Symfony](../tasks/00043-TASK.md) | https://github.com/johnnickell/project-symfony/pull/118 |
 <!-- /planning:human -->
 
 ## Needs Info

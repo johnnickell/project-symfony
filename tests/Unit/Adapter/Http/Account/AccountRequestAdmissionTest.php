@@ -29,6 +29,7 @@ use Fight\Common\Adapter\Validation\PublicFormValidationFailed;
 use Fight\Common\Application\Error\Exception\InvalidInput;
 use Fight\Common\Application\Error\Exception\PermissionDenied;
 use Fight\Common\Application\Error\Exception\RateLimitExceeded;
+use Fight\Common\Application\Validation\Exception\ValidationException;
 use Fight\Common\Domain\Value\Internet\EmailAddress;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -95,9 +96,27 @@ final class AccountRequestAdmissionTest extends TestCase
             $event = $this->event($this->request($admission, $body), LoginAction::class);
             $this->input($db, $admission)->prepare($event);
             self::fail('Invalid login was accepted.');
-        } catch (InvalidInput | PublicFormValidationFailed $failure) {
-            self::assertSame($fieldFeedback ? PublicFormValidationFailed::class : InvalidInput::class, $failure::class);
+        } catch (InvalidInput | ValidationException $failure) {
+            self::assertSame($fieldFeedback, $failure instanceof PublicFormValidationFailed);
         }
+    }
+
+    /**
+     * Returns generic feedback when a login field contains a nested value
+     */
+    public function testRejectsNestedLoginValueWithoutFieldFeedback(): void
+    {
+        $db = $this->createMock(Connection::class);
+        $db->expects($this->never())->method('executeStatement');
+        $admission = new CookieMutationAdmission(self::ORIGIN, str_repeat('k', 32));
+        $request = $this->request($admission, '{"email":"a@example.test","password":["text"],"remember":false}');
+        $event = $this->event($request, LoginAction::class);
+
+        $this->input($db, $admission)->admit($event);
+
+        $response = ($event->getController())();
+        self::assertSame(400, $response->getStatusCode());
+        self::assertSame('{"status":"fail","data":{"message":"Invalid input."}}', $response->getContent());
     }
 
     /**
@@ -148,8 +167,8 @@ final class AccountRequestAdmissionTest extends TestCase
             };
             $input->prepare($this->event($request, $action));
             self::fail('Invalid credential form was accepted.');
-        } catch (InvalidInput | PublicFormValidationFailed $failure) {
-            self::assertSame($fieldFeedback ? PublicFormValidationFailed::class : InvalidInput::class, $failure::class);
+        } catch (InvalidInput | ValidationException $failure) {
+            self::assertSame($fieldFeedback, $failure instanceof PublicFormValidationFailed);
         }
     }
 

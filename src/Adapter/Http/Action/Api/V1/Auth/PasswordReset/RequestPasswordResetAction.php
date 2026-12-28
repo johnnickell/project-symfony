@@ -9,6 +9,7 @@ use App\Adapter\Http\OpenApi\AccountWire;
 use App\Adapter\Http\Responder\Api\V1\Auth\PasswordReset\RequestPasswordResetResponder;
 use Closure;
 use Fight\AccessControl\Domain\AccessControl\PasswordResetGrant\Command\RequestPasswordReset;
+use Fight\Common\Application\Attribute\JsonBody;
 use Fight\Common\Application\Attribute\Validation;
 use Fight\Common\Application\Error\Exception\StateConflict;
 use Fight\Common\Application\HttpFoundation\HttpMethod;
@@ -52,6 +53,7 @@ final readonly class RequestPasswordResetAction
         AccountWire::NONCE,
         body: ['email' => AccountWire::EMAIL]
     )]
+    #[JsonBody]
     #[Validation(formName: AccountForm::RULES['names']['request'], rules: [
         [
             'field'  => 'email',

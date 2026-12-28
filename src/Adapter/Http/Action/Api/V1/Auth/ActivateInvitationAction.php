@@ -13,6 +13,7 @@ use Closure;
 use Fight\AccessControl\Application\AccessControl\User\Authentication\UserAuthentication;
 use Fight\AccessControl\Domain\AccessControl\Audit\AnonymousId;
 use Fight\AccessControl\Domain\AccessControl\User\UserId;
+use Fight\Common\Application\Attribute\JsonBody;
 use Fight\Common\Application\Attribute\Validation;
 use Fight\Common\Application\Error\Exception\AuthenticationRequired;
 use Fight\Common\Application\Error\Exception\StateConflict;
@@ -58,6 +59,7 @@ final readonly class ActivateInvitationAction
             'password_confirmation' => AccountWire::NEW_PASSWORD
         ]
     )]
+    #[JsonBody]
     #[Validation(formName: AccountForm::RULES['names']['activation'], rules: [
         ...PasswordReplacementForm::RULES['fields'],
         [

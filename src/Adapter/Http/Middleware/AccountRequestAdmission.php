@@ -15,12 +15,10 @@ use Fight\Common\Adapter\Validation\PublicFormValidationFailed;
 use Fight\Common\Application\Attribute\JsonBody;
 use Fight\Common\Application\Attribute\Validation;
 use Fight\Common\Application\Error\Exception\InvalidInput;
-use Fight\Common\Application\Validation\Exception\ValidationException;
+use Fight\Common\Application\Validation\Data\JsonObjectDecoder;
 use Fight\Common\Domain\Exception\DomainException;
 use Fight\Common\Domain\Value\Internet\EmailAddress;
-use JsonException;
 use SensitiveParameter;
-use stdClass;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpKernel\Event\ControllerArgumentsEvent;
@@ -66,13 +64,13 @@ final readonly class AccountRequestAdmission
     public function prepare(ControllerArgumentsEvent $event): void
     {
         $declaration = $event->getAttributes(Validation::class)[0] ?? null;
-        $form = $declaration?->formName();
-        $request = $event->getRequest();
-        if ($form === null && $event->getAttributes(JsonBody::class) === []) {
+        if ($declaration === null || $event->getAttributes(JsonBody::class) === []) {
             // Invitation correction and session revocation bind their target inside the Action.
             return;
         }
 
+        $form = $declaration->formName();
+        $request = $event->getRequest();
         $peer = (string) $request->server->get('REMOTE_ADDR');
         $names = AccountForm::RULES['names'];
         if ($form === $names['change']) {
@@ -90,49 +88,27 @@ final readonly class AccountRequestAdmission
         }
 
         $body = $this->transport->boundedBody($request, $limit);
-        if ($form === null) {
-            $this->validation->validateControllerArguments($event);
-
-            return;
-        }
-
-        // Until the nested-value feedback decision, keep the existing parser for named forms only.
-        // Common validates that field map and projects public errors without reading exported files.
-        $input = self::browserForm($body, $declaration);
-        if (
-            $form === $names['completion'] && is_string($input['credential'] ?? null)
-            && strlen($input['credential']) > AccountForm::RULES['max']['reset']
-        ) {
-            throw new InvalidInput();
-        }
-
-        $request->request->replace($input);
         try {
             $this->validation->validateControllerArguments($event);
-        } catch (PublicFormValidationFailed $failure) {
-            // Public password feedback must not mask invalid private email spelling.
-            if (
-                $form === $names['login'] && !isset($failure->getErrors()['email'])
-                && is_string($input['email'] ?? null)
-            ) {
+        } catch (PublicFormValidationFailed $publicFormValidationFailed) {
+            if ($form === $names['login'] && !isset($publicFormValidationFailed->getErrors()['email'])) {
+                // Common only populates the request bag on success. The email passed its declared rules.
+                /** @var array{email: string} $input */
+                $input = JsonObjectDecoder::decode($body);
                 self::email($input['email']);
             }
 
-            throw $failure;
-        } catch (ValidationException) {
-            throw new InvalidInput();
+            throw $publicFormValidationFailed;
         }
 
         switch ($form) {
             case $names['login']:
+                self::email($request->request->getString('email'));
+                $this->attempts->checkEndpoint(AccountAuthOperation::LOGIN, $peer);
+                break;
             case $names['request']:
                 $email = self::email($request->request->getString('email'));
-                if ($form === $names['request']) {
-                    $this->attempts->checkEndpoint(AccountAuthOperation::RESET_REQUEST, $peer, $email);
-                } else {
-                    $this->attempts->checkEndpoint(AccountAuthOperation::LOGIN, $peer);
-                }
-
+                $this->attempts->checkEndpoint(AccountAuthOperation::RESET_REQUEST, $peer, $email);
                 break;
             case $names['activation']:
                 $this->attempts->checkEndpoint(AccountAuthOperation::ACTIVATE, $peer);
@@ -141,39 +117,6 @@ final readonly class AccountRequestAdmission
                 $this->attempts->checkEndpoint(AccountAuthOperation::RESET_COMPLETE, $peer);
                 break;
         }
-    }
-
-    /**
-     * Decodes the existing named-form JSON object, including wrong-type values that reach field rules
-     *
-     * @return array<string, mixed>
-     */
-    private static function browserForm(#[SensitiveParameter] string $body, Validation $declaration): array
-    {
-        try {
-            $json = json_decode($body, false, 4, JSON_THROW_ON_ERROR);
-        } catch (JsonException) {
-            throw new InvalidInput();
-        }
-
-        // PHP's decoder keeps the last value of duplicate keys, including escaped equivalents.
-        $stringToken = <<<'REGEX'
-            ~"(?:[^"\\]++|\\.)*+"(\s*:)?~s
-            REGEX;
-        if (
-            !$json instanceof stdClass || preg_match_all($stringToken, $body, $tokens) === false
-            || count(array_filter($tokens[1])) !== count(get_object_vars($json))
-        ) {
-            throw new InvalidInput();
-        }
-
-        $input = get_object_vars($json);
-        if (array_diff_key($input, array_flip(array_column($declaration->rules(), 'field'))) !== []) {
-            throw new InvalidInput();
-        }
-
-        /** @var array<string, mixed> $input */
-        return $input;
     }
 
     /**

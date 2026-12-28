@@ -16,6 +16,7 @@ use Fight\AccessControl\Domain\AccessControl\Audit\AnonymousId;
 use Fight\AccessControl\Domain\AccessControl\RefreshSession\RefreshCredential;
 use Fight\AccessControl\Domain\AccessControl\RefreshSession\RefreshSessionRepository;
 use Fight\AccessControl\Domain\AccessControl\User\UserId;
+use Fight\Common\Application\Attribute\JsonBody;
 use Fight\Common\Application\Attribute\Validation;
 use Fight\Common\Application\Error\Exception\AuthenticationRequired;
 use Fight\Common\Application\Error\Exception\StateConflict;
@@ -34,6 +35,8 @@ use Throwable;
  */
 final readonly class CompletePasswordResetAction
 {
+    private const int FIRST_EXCESS_BYTE = AccountForm::RULES['max']['reset'] + 1;
+
     /**
      * Constructs CompletePasswordResetAction
      *
@@ -63,6 +66,7 @@ final readonly class CompletePasswordResetAction
             'password_confirmation' => AccountWire::NEW_PASSWORD
         ]
     )]
+    #[JsonBody]
     #[Validation(formName: AccountForm::RULES['names']['completion'], rules: [
         ...PasswordReplacementForm::RULES['fields'],
         [
@@ -74,7 +78,8 @@ final readonly class CompletePasswordResetAction
         [
             'field'      => 'credential',
             'label'      => 'Reset credential',
-            'rules'      => 'required|type[string]|min_length[1]',
+            // Reject a byte beyond the limit; Common's length rule counts characters.
+            'rules'      => 'required|type[string]|min_length[1]|match[/\A(?!.{'.self::FIRST_EXCESS_BYTE.'})/s]',
             'serverOnly' => true
         ]
     ])]

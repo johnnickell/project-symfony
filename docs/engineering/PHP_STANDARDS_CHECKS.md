@@ -65,8 +65,9 @@ git status --porcelain=v1
   dispatch. The Responder documents the safe `SessionPage` envelope and supported outcomes.
 - **Scoped input validation.** Account Actions declare body rules with Fight Common's `#[Validation]`.
   Common decodes and validates ordinary JSON after Symfony checks the request. The host retains transport,
-  raw query and credential admission. The five named forms still use the host's bounded JSON reader to preserve
-  wrong-type field feedback, then use Common's rules and safe error projection.
+  raw query and credential admission. Common rejects nested JSON values with a generic 400. Scalar rule failures
+  on named forms can still return safe field messages. On rejected logins with password-only feedback, the host
+  re-reads the bounded input with Common's decoder to keep noncanonical email failures private. Validation runs once.
 
 ### First administrator: confirmed local Console
 

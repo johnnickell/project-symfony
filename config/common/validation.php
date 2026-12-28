@@ -15,6 +15,7 @@ return static function (ContainerConfigurator $container): void {
 
     $services = $container->services();
     $services->set(ValidationService::class);
-    // AccountRequestAdmission applies the subscriber once, between host admission checks.
+    // Invoke once inside account admission, after transport bounds and before post-validation rate checks.
+    // Do not autoconfigure: both listeners would register at the same Symfony priority.
     $services->set(SymfonyValidationSubscriber::class)->autowire();
 };

@@ -8,6 +8,7 @@ use App\Adapter\Http\Input\AccountForm;
 use App\Adapter\Http\OpenApi\AccountWire;
 use App\Adapter\Http\Responder\Api\V1\Auth\LoginResponder;
 use Fight\AccessControl\Application\AccessControl\User\Authentication\UserAuthentication;
+use Fight\Common\Application\Attribute\JsonBody;
 use Fight\Common\Application\Attribute\Validation;
 use Fight\Common\Application\HttpFoundation\HttpMethod;
 use ProjectTooling\OpenApi\OpenApiOperation;
@@ -46,6 +47,7 @@ final readonly class LoginAction
             'remember' => ['type' => 'boolean']
         ]
     )]
+    #[JsonBody]
     #[Validation(formName: AccountForm::RULES['names']['login'], rules: [
         [
             'field'  => 'email',
