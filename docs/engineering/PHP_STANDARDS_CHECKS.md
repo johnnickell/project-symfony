@@ -26,12 +26,12 @@ onto its signature line, then send the original as a control. The first PHP comm
 to stdin; `--stdin-path` tells PHPCS which file they represent. Neither command modifies source.
 
 ```bash
-file=src/Adapter/Http/Response/SessionPageResponse.php
+file=src/Adapter/Http/Responder/Api/V1/Sessions/ListSessionsResponder.php
 (
     set -o pipefail
     ./bin/exec --portable-php -r '
         $source = file_get_contents($argv[1]);
-        $signature = "public function respond(ResultSet \$sessions): JsonResponse";
+        $signature = "public function respond(ResultSet|Throwable \$sessions): JsonResponse";
         $original = $signature."\n    {";
         if ($source === false || substr_count($source, $original) !== 1) {
             fwrite(STDERR, "Expected one respond() signature and brace; inspect the source before probing.\n");

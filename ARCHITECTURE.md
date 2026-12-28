@@ -50,7 +50,10 @@ Dispatch package and owned messages through configured bus pipelines, including 
 filter list does not authorize direct handler calls. Registration is neither execution nor authorization.
 
 `public/index.php` explicitly wraps the bare Kernel with `AccountWebKernel`. Outside `/api/v1/` it uses Fight
-Common's Symfony JSON middleware. The account request processor reads bounded JSON after transport admission. The web adapter emits the packed client's exact `Cache-Control: no-store` for those non-cacheable JSON responses; Symfony otherwise adds `private`. The adapter preserves the response cookies. Console and production boot checks use the bare Kernel. Keep test-only JSON routes and messaging fixtures out of production.
+Common's Symfony JSON middleware. Account JSON follows the ordered admission and validation flow below.
+The web adapter emits the packed client's exact `Cache-Control: no-store` for those non-cacheable JSON responses;
+Symfony otherwise adds `private`. The adapter preserves the response cookies. Console and production boot checks
+use the bare Kernel. Keep test-only JSON routes and messaging fixtures out of production.
 Existing lazy messaging visibility is owned adapter behavior, not permission to expose every service.
 
 ## Transport and future integrations
@@ -91,11 +94,16 @@ an operational failure does not prove server revocation. One stateless Symfony f
 Only matched routes with an explicit real-method exception skip firewall authentication. Password change still
 requires a live bearer principal, resolved by the Action after input validation.
 
+For Actions with `#[JsonBody]` and `#[Validation]`, the successful request follows this order:
+
 ```text
 HTTPS → AccountWebKernel → Symfony routing → stateless API firewall
-                                              ├─ exact exception → Action's own admission
-                                              └─ bearer → live User and session → Symfony identity
-                                                         → IsGranted → request validation → Action → bus
+  ├─ protected JSON → live bearer principal → IsGranted → AccountRequestAdmission: transport and body limit
+  │  → Common decodes and validates → Action checks applicable target scope and dispatches
+  ├─ login, activation and reset → AccountRequestAdmission: transport, nonce proof and body limit
+  │  → Common decodes and validates → host rate checks → Action
+  └─ password change → AccountRequestAdmission: exact-origin JSON, rate check and body limit
+     → Common decodes and validates → Action resolves live bearer principal → password change
 ```
 
 The firewall verifies signed access claims once and uses the package's public principal provider to resolve the
@@ -221,12 +229,18 @@ page's pending permission operation across authority refresh. With fresh read ac
 the pack reopens the panel and reads committed membership. A table query change discards the pending reread,
 not the server operation. The client does not retry the write. The private OpenAPI export combines the `local` route collection with
 operation attributes on Actions, response attributes on Responders and released AccessControl component schemas.
-Fight Common validates bounded, admitted JSON against the resolved Action's `#[Validation]` rules. Operations
-that must bind a target between admission and rule validation use Common's decoder and validator separately.
-The five named browser forms still use the host's existing JSON field reader: Common 2.2 rejects a nested
-wrong-type value before it can produce the established field messages. Common evaluates the rules and projects
-public errors on those forms as well. The build exports the declarations to private schemas, which the validation
-endpoint serves to React Foundation for Formik. Server-only failures keep their generic errors.
+After host admission, `AccountRequestAdmission` calls Fight Common v2.2.0's `SymfonyValidationSubscriber` once.
+For `#[JsonBody]`, the subscriber decodes the bounded JSON and applies the resolved Action's `#[Validation]`
+rules. Operations that need to check a target before validating the rules use Common's decoder and validator
+separately in the Action.
+
+All five named browser forms use the Common subscriber. Nested JSON values return a generic HTTP 400 without
+field details. Browser-safe scalar rule failures can still return `data.fields`; private rule failures keep
+their generic errors. When a rejected login would show password feedback but no email error, the host uses
+Common's decoder to re-read the already bounded body and check that the email is canonical before showing that
+feedback. Common only puts decoded values in the request bag on success, so this error-only re-read is not a
+local parser or a second rule pass. The build exports the declarations to private schemas, which the validation
+endpoint serves to React Foundation for Formik.
 
 New schemas, mappings, repositories, migrations, records and presentation models belong here, but implementation
 requires an accepted, authorized TASK. Preserve legacy requirement authority under
