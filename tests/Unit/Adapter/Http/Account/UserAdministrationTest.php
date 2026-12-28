@@ -10,7 +10,7 @@ use App\Adapter\Http\Action\Api\V1\Users\EnableUserAction;
 use App\Adapter\Http\Action\Api\V1\Users\RestoreUserAction;
 use App\Adapter\Http\Action\Api\V1\Users\Roles\AssignUserRoleAction;
 use App\Adapter\Http\Action\Api\V1\Users\Roles\RemoveUserRoleAction;
-use App\Adapter\Http\Input\Account\AccountAuthInput;
+use App\Adapter\Http\Middleware\AccountRequestAdmission;
 use App\Adapter\Http\Responder\Api\V1\Users\ChangeUserLifecycleResponder;
 use App\Adapter\Http\Responder\Api\V1\Users\Roles\ChangeUserRoleResponder;
 use App\Adapter\Http\Response\AccountResponse;
@@ -70,7 +70,7 @@ use Symfony\Component\HttpFoundation\Request;
 /**
  * Checks that denial never reaches the released business mutation
  */
-#[CoversClass(AccountAuthInput::class)]
+#[CoversClass(AccountRequestAdmission::class)]
 #[CoversClass(AccountAuthAttempts::class)]
 #[CoversClass(AccountCookies::class)]
 #[CoversClass(DisableUserAction::class)]
@@ -345,10 +345,7 @@ final class UserAdministrationTest extends TestCase
         );
         $clock = $this->createStub(Clock::class);
         $transport = new CookieMutationAdmission(self::ORIGIN, str_repeat('a', 64));
-        $input = new AccountAuthInput($transport, new AccountAuthAttempts(
-            new DbalAccountAuthAttempts($connection, $clock),
-            str_repeat('b', 64)
-        ), $clock);
+        $attempts = new AccountAuthAttempts(new DbalAccountAuthAttempts($connection, $clock), str_repeat('b', 64));
         $responder = new AccountResponse(
             new AccountCookies(),
             $clock,
@@ -356,6 +353,7 @@ final class UserAdministrationTest extends TestCase
             $this->createStub(SafeHttpDiagnostics::class)
         );
 
+        $input = AccountActionFixture::admission($transport, $attempts, $clock, $responder);
         $roleResponder = new ChangeUserRoleResponder($responder);
         $roleAction = match ($assigning) {
             true  => new AssignUserRoleAction($administration, $roleResponder),

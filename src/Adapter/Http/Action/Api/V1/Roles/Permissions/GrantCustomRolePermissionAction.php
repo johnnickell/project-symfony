@@ -14,6 +14,7 @@ use Fight\AccessControl\Domain\AccessControl\Permission\PermissionId;
 use Fight\AccessControl\Domain\AccessControl\Role\Command\GrantPermissionToCustomRole;
 use Fight\AccessControl\Domain\AccessControl\Role\RoleId;
 use Fight\AccessControl\Domain\AccessControl\Role\RoleRevision;
+use Fight\Common\Application\Attribute\JsonBody;
 use Fight\Common\Application\Attribute\Validation;
 use Fight\Common\Application\HttpFoundation\HttpMethod;
 use Fight\Common\Application\Messaging\Command\CommandBus;
@@ -50,6 +51,7 @@ final readonly class GrantCustomRolePermissionAction
         AccountWire::BEARER,
         body: ['confirm' => AccountWire::CONFIRMED, 'expected_revision' => AccountWire::ROLE_REVISION]
     )]
+    #[JsonBody]
     #[Validation(rules: [
         ['field' => 'expected_revision', 'label' => 'Role revision', 'rules' => 'required|type[string]'],
         ['field' => 'confirm', 'label' => 'Confirmation', 'rules' => 'required|true']

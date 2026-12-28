@@ -122,7 +122,7 @@ final readonly class CookieMutationAdmission
      */
     public function assertMutation(Request $request, int $now): void
     {
-        $this->assertJsonMutation($request);
+        $this->assertJsonMutation($request, 'POST');
         if ($request->headers->has('Authorization')) {
             throw new PermissionDenied();
         }
@@ -149,15 +149,28 @@ final readonly class CookieMutationAdmission
     /**
      * Checks the origin of a JSON mutation without requiring a cookie proof
      */
-    public function assertJsonMutation(Request $request, string $method = 'POST'): void
+    public function assertJsonMutation(Request $request, ?string $method = null): void
     {
-        $this->assertMutationOrigin($request, $method);
+        $this->assertMutationOrigin($request, $method ?? $request->getMethod());
         $type = $request->headers->all('Content-Type');
         if (
             count($type) !== 1 || preg_match('/\Aapplication\/json(?:[ \t]*;[ \t]*charset=utf-8)?\z/i', $type[0]) !== 1
         ) {
             throw new PermissionDenied();
         }
+    }
+
+    /**
+     * Reads a bounded body after the caller has checked the transport
+     */
+    public function boundedBody(#[SensitiveParameter] Request $request, int $limit): string
+    {
+        $body = stream_get_contents($request->getContent(true), $limit + 1);
+        if ($body === false || strlen($body) > $limit) {
+            throw new InvalidInput();
+        }
+
+        return $body;
     }
 
     /**

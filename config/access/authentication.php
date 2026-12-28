@@ -5,7 +5,6 @@ declare(strict_types=1);
 use App\Adapter\Security\Access\AccountAccessJwt;
 use App\Adapter\Security\Access\AccountAuthAttempts;
 use App\Adapter\Security\Access\BearerAuthenticationContext;
-use App\Adapter\Security\Access\FirewallAccountContext;
 use Fight\AccessControl\Application\AccessControl\Authorization\Service\AuthoritativePrincipalResolver;
 use Fight\AccessControl\Application\AccessControl\Authorization\Service\CurrentPrincipalProvider;
 use Fight\AccessControl\Application\AccessControl\RefreshSession\Service\SessionRevocationService;
@@ -34,8 +33,6 @@ return static function (ContainerConfigurator $container): void {
     ]);
     $services->set(AuthenticationTokenPolicy::class)->args($lifetimes);
 
-    $services->set('project.account.current_principal', AuthenticatedUserPrincipal::class)->share(false)
-        ->factory([service(FirewallAccountContext::class), 'principal']);
     // The released provider documents this collaborator at composition; never call the resolver directly.
     $services->set(AuthoritativePrincipalResolver::class);
     $services->set('project.account.bearer_provider', CurrentPrincipalProvider::class)->share(false)

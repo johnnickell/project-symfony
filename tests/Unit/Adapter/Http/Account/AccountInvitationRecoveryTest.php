@@ -9,7 +9,6 @@ use App\Adapter\Http\Action\Api\V1\Invitations\CorrectInvitationEmailAction;
 use App\Adapter\Http\Action\Api\V1\Invitations\ReadInvitationStatusAction;
 use App\Adapter\Http\Action\Api\V1\Invitations\ResendInvitationAction;
 use App\Adapter\Http\Action\Api\V1\Invitations\RetryInvitationAction;
-use App\Adapter\Http\Input\Account\AccountAuthInput;
 use App\Adapter\Http\Responder\Api\V1\Invitations\ReadInvitationStatusResponder;
 use App\Adapter\Http\Responder\Api\V1\Invitations\RecoverInvitationResponder;
 use App\Adapter\Http\Response\AccountResponse;
@@ -46,6 +45,7 @@ use Fight\Common\Application\Messaging\Command\CommandBus;
 use Fight\Common\Application\Messaging\Event\EventDispatchFailed;
 use Fight\Common\Application\Messaging\Query\QueryBus;
 use Fight\Common\Application\Repository\TransactionalUnitOfWork;
+use Fight\Common\Application\Validation\ValidationService;
 use Fight\Common\Domain\Messaging\Command\Command;
 use Fight\Common\Domain\Value\Internet\EmailAddress;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -56,7 +56,6 @@ use Symfony\Component\HttpFoundation\Request;
  * Verifies authorized invitation reconciliation without interpreting delivery as receipt
  */
 #[CoversClass(AccountAuthAttempts::class)]
-#[CoversClass(AccountAuthInput::class)]
 #[CoversClass(AccountCookies::class)]
 #[CoversClass(CookieMutationAdmission::class)]
 #[CoversClass(DbalAccountAuthAttempts::class)]
@@ -212,7 +211,8 @@ final class AccountInvitationRecoveryTest extends TestCase
         $retry = new RetryInvitationAction($transport, $recovery, $recover);
         $resend = new ResendInvitationAction($transport, $recovery, $recover);
         $correct = new CorrectInvitationEmailAction(
-            new AccountAuthInput($transport, $attempts, $clock),
+            $transport,
+            new ValidationService(),
             $recovery,
             $recover
         );

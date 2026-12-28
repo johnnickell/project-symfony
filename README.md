@@ -233,7 +233,8 @@ The enrolled Fight route discards untrusted forwarding headers without rejecting
 reason alone. The private checkout edge sets the HTTPS context itself. Outside Fight, account admission still
 rejects untrusted forwarding headers that reach Symfony; `APP_ORIGIN` does not make them trustworthy. One
 stateless Symfony firewall verifies the access credential and
-resolves the current User, session and permissions before the protected Action runs. Tokens expire after 15 minutes;
+resolves the current User, session and permissions for ordinary protected requests. Password change resolves
+that same live authority after validating the form. Tokens expire after 15 minutes;
 rotating the server-only signing key invalidates earlier access tokens without revoking refresh sessions. Approved
 no-bearer methods use their own origin, cookie and CSRF checks as applicable. Refresh rejects an Authorization header.
 Use Logout for the current session.
@@ -259,7 +260,7 @@ The existing delivery worker handles activation after the commit.
 
 ## Quality gate
 
-The lock selects the released Fight Common 2.1.0 and Fight AccessControl 0.13.0 Composer pair.
+The lock selects the released Fight Common 2.2.0 and Fight AccessControl 0.13.0 Composer pair.
 Installing AccessControl does not itself expose its capabilities as application endpoints. After explicit preparation,
 `./bin/build` validates planning on the host. Fresh application verification runs named, fail-fast PHP phases in Compose `api`: runtime/locked
 dependency readiness, strict Composer validation and platform requirements, PHP syntax, a bare Symfony test-kernel

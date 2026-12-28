@@ -11,6 +11,7 @@ use App\Adapter\Security\Access\AccountIdentity;
 use Fight\AccessControl\Domain\AccessControl\User\Command\RestoreUser;
 use Fight\AccessControl\Domain\AccessControl\User\UserId;
 use Fight\AccessControl\Domain\AccessControl\User\UserState;
+use Fight\Common\Application\Attribute\JsonBody;
 use Fight\Common\Application\Attribute\Validation;
 use Fight\Common\Application\HttpFoundation\HttpMethod;
 use Fight\Common\Application\Messaging\Command\CommandBus;
@@ -51,6 +52,7 @@ final readonly class RestoreUserAction
             'restoration_state' => ['type' => 'string', 'enum' => ['active', 'pending_activation']]
         ]
     )]
+    #[JsonBody]
     #[Validation(rules: [
         ['field' => 'confirm', 'label' => 'Confirmation', 'rules' => 'required|true'],
         [

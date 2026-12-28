@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Fixture\Account;
 
-use App\Adapter\Http\Input\Account\PublicFormSchemas;
+use App\Adapter\Http\Responder\Api\V1\Validations\ReadValidationResponder;
 use Symfony\Component\Filesystem\Filesystem;
 
 /**
@@ -15,7 +15,7 @@ trait PublicFormSchemaFixture
     /**
      * Supplies only the fields and messages exercised by the HTTP Unit tests
      */
-    private function publicFormSchemas(): PublicFormSchemas
+    private function validationResponder(): ReadValidationResponder
     {
         $email = [
             'client_field' => 'email',
@@ -75,6 +75,6 @@ trait PublicFormSchemaFixture
         $filesystem->method('exists')->willReturnCallback(static fn (string $path): bool => isset($files[$path]));
         $filesystem->method('readFile')->willReturnCallback(static fn (string $path): string => $files[$path]);
 
-        return new PublicFormSchemas($directory, $filesystem);
+        return new ReadValidationResponder($directory, $filesystem);
     }
 }

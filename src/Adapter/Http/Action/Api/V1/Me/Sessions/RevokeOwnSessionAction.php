@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace App\Adapter\Http\Action\Api\V1\Me\Sessions;
 
 use App\Adapter\Http\Account\CurrentSessionConflict;
-use App\Adapter\Http\Input\Account\AccountAuthInput;
 use App\Adapter\Http\Input\RouteId;
 use App\Adapter\Http\OpenApi\AccountWire;
 use App\Adapter\Http\Responder\Api\V1\Sessions\RevokeSessionResponder;
 use App\Adapter\Security\Access\AccountIdentity;
+use App\Adapter\Security\Access\CookieMutationAdmission;
 use Fight\AccessControl\Domain\AccessControl\RefreshSession\Command\RevokeSession;
 use Fight\AccessControl\Domain\AccessControl\RefreshSession\RefreshSessionId;
 use Fight\AccessControl\Domain\AccessControl\RefreshSession\RefreshSessionRepository;
@@ -19,6 +19,7 @@ use Fight\Common\Application\Error\Exception\ResourceNotFound;
 use Fight\Common\Application\Error\Exception\StateConflict;
 use Fight\Common\Application\HttpFoundation\HttpMethod;
 use Fight\Common\Application\Messaging\Command\CommandBus;
+use Fight\Common\Application\Validation\Data\JsonObjectDecoder;
 use ProjectTooling\OpenApi\OpenApiOperation;
 use SensitiveParameter;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -39,7 +40,7 @@ final readonly class RevokeOwnSessionAction
      * Constructs RevokeOwnSessionAction
      */
     public function __construct(
-        private AccountAuthInput $input,
+        private CookieMutationAdmission $transport,
         private RefreshSessionRepository $sessions,
         private CommandBus $commandBus,
         private RevokeSessionResponder $responder
@@ -68,10 +69,8 @@ final readonly class RevokeOwnSessionAction
             $actor = $principal->getUserId();
             $current = $principal->getRefreshSessionId();
             $id = RefreshSessionId::fromString(RouteId::canonical($sessionId));
-            $input = get_object_vars($this->input->protectedBody($request));
-            $reason = null;
-            $owner = $actor;
-            if ($input !== []) {
+            $this->transport->assertJsonMutation($request);
+            if (JsonObjectDecoder::decode($this->transport->boundedBody($request, 4096)) !== []) {
                 throw new InvalidInput();
             }
 
@@ -80,12 +79,12 @@ final readonly class RevokeOwnSessionAction
             }
 
             $session = $this->sessions->getById($id);
-            if ($session === null || !$session->getId()->equals($id) || !$session->getUserId()->equals($owner)) {
+            if ($session === null || !$session->getId()->equals($id) || !$session->getUserId()->equals($actor)) {
                 throw new StateConflict();
             }
 
             try {
-                $this->commandBus->execute(new RevokeSession($actor, $current, $id, $reason));
+                $this->commandBus->execute(new RevokeSession($actor, $current, $id, null));
             } catch (ResourceNotFound | PermissionDenied) {
                 throw new StateConflict();
             }

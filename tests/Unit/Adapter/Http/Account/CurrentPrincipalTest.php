@@ -6,7 +6,6 @@ namespace App\Tests\Unit\Adapter\Http\Account;
 
 use App\Adapter\Http\Action\Api\V1\Me\GetCurrentUserAction;
 use App\Adapter\Http\Action\Api\V1\Validations\ReadValidationAction;
-use App\Adapter\Http\Input\Account\PublicFormSchemas;
 use App\Adapter\Http\Responder\Api\V1\Me\GetCurrentUserResponder;
 use App\Adapter\Http\Responder\Api\V1\Validations\ReadValidationResponder;
 use App\Adapter\Http\Response\AccountResponse;
@@ -55,7 +54,6 @@ use Symfony\Component\HttpFoundation\RequestStack;
 #[CoversClass(GetCurrentUserResponder::class)]
 #[CoversClass(ReadValidationAction::class)]
 #[CoversClass(ReadValidationResponder::class)]
-#[CoversClass(PublicFormSchemas::class)]
 #[CoversClass(AccountResponse::class)]
 final class CurrentPrincipalTest extends TestCase
 {
@@ -219,7 +217,7 @@ final class CurrentPrincipalTest extends TestCase
     {
         $action = new ReadValidationAction(
             new CookieMutationAdmission(self::ORIGIN, str_repeat('k', 32)),
-            new ReadValidationResponder($this->publicFormSchemas()),
+            $this->validationResponder(),
             $this->failures()
         );
         $url = self::ORIGIN.'/api/v1/validations/login';
@@ -247,7 +245,7 @@ final class CurrentPrincipalTest extends TestCase
     {
         $action = new ReadValidationAction(
             new CookieMutationAdmission(self::ORIGIN, str_repeat('k', 32)),
-            new ReadValidationResponder($this->publicFormSchemas()),
+            $this->validationResponder(),
             $this->failures()
         );
         $request = Request::create(self::ORIGIN.'/api/v1/validations/'.$form);

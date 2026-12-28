@@ -11,6 +11,7 @@ use App\Adapter\Http\Responder\Api\V1\Invitations\IssueInvitationResponder;
 use App\Adapter\Security\Access\AccountAuthAttempts;
 use App\Adapter\Security\Access\AccountIdentity;
 use Fight\AccessControl\Domain\AccessControl\Permission\PermissionName;
+use Fight\Common\Application\Attribute\JsonBody;
 use Fight\Common\Application\Attribute\Validation;
 use Fight\Common\Application\Error\Exception\InvalidInput;
 use Fight\Common\Application\Error\Exception\PermissionDenied;
@@ -59,6 +60,7 @@ final readonly class IssueInvitationAction
         ],
         required: ['email', 'mode']
     )]
+    #[JsonBody]
     #[Validation(rules: [
         ['field' => 'email', 'label' => 'Invitation email', 'rules' => 'required|type[string]'],
         [

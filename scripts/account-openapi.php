@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 use ProjectTooling\OpenApi\OpenApiOperation;
 use ProjectTooling\OpenApi\OpenApiResponse;
-use App\Adapter\Http\Input\Account\PublicFormSchemas;
+use App\Adapter\Http\Responder\Api\V1\Validations\ReadValidationResponder;
 use App\Adapter\Kernel;
 use Fight\Common\Application\Attribute\Validation;
 use OpenApi\Analysis;
@@ -29,7 +29,7 @@ $kernel->boot();
 $container = $kernel->getContainer();
 $routes = $container->get('router')->getRouteCollection();
 $suffix = '.validations.json';
-$schemas = glob(dirname(__DIR__).'/'.PublicFormSchemas::DIRECTORY.'/*'.$suffix);
+$schemas = glob(dirname(__DIR__).'/'.ReadValidationResponder::DIRECTORY.'/*'.$suffix);
 if ($schemas === false || $schemas === []) {
     throw new RuntimeException('Export the private browser form schemas before exporting OpenAPI.');
 }

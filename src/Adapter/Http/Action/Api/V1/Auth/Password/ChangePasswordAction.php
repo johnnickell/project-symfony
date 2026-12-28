@@ -70,7 +70,6 @@ final readonly class ChangePasswordAction
     #[Route(
         '/api/v1/auth/password/change',
         name: 'account_password_change',
-        defaults: ['_account_defer_validation' => true],
         methods: [HttpMethod::POST]
     )]
     public function handle(#[SensitiveParameter] Request $request): JsonResponse

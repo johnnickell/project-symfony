@@ -88,7 +88,8 @@ The package owns authentication, access issuance, refresh rotation and logout. S
 no-store JSON and refresh only to the scoped Secure/HttpOnly/SameSite=Strict cookie. A bounded refresh conflict
 changes neither cookie and is not retried. A terminal refresh or admitted logout ends browser cookie authority;
 an operational failure does not prove server revocation. One stateless Symfony firewall covers `/api` in every environment.
-Only matched routes with an explicit real-method exception skip bearer authentication and use their own admission.
+Only matched routes with an explicit real-method exception skip firewall authentication. Password change still
+requires a live bearer principal, resolved by the Action after input validation.
 
 ```text
 HTTPS → AccountWebKernel → Symfony routing → stateless API firewall
@@ -109,8 +110,9 @@ validity, revisions and atomic audit.
 Activation and reset use exact-origin, bounded JSON with the nonce proof and a purpose-specific link credential.
 The reset request charges endpoint, peer and pseudonymous email budgets together and dispatches through the configured
 command bus. It returns one acknowledgement without identifying an account or sending mail. For password change,
-the firewall checks exact-origin JSON, charges the rate budget and validates the bounded body before resolving the
-bearer principal. The Action reuses that input and takes the target from the principal, not a cookie or body field.
+Symfony checks exact-origin JSON, charges the rate budget and passes the bounded form through Common validation.
+Only then does the Action resolve the live bearer principal through the same package provider the firewall uses.
+The target comes from that principal, not a cookie or body field.
 All three password-setting paths check unmodified Unicode structure and the same pinned local corpus before
 package work. The package owns grant redemption, activation with an ordinary session, and atomic password
 replacement, session revocation and audit.
@@ -219,10 +221,12 @@ page's pending permission operation across authority refresh. With fresh read ac
 the pack reopens the panel and reads committed membership. A table query change discards the pending reread,
 not the server operation. The client does not retry the write. The private OpenAPI export combines the `local` route collection with
 operation attributes on Actions, response attributes on Responders and released AccessControl component schemas.
-Symfony validates admitted JSON against the resolved Action's `#[Validation]` rules using Fight Common.
-The build exports the named declarations to private form schemas. The validation endpoint serves that metadata. React Foundation uses it with Formik and maps approved HTTP
-400 field feedback. Server-only rules, including activation and reset link identifiers and credentials, still
-run on the server and keep their generic errors.
+Fight Common validates bounded, admitted JSON against the resolved Action's `#[Validation]` rules. Operations
+that must bind a target between admission and rule validation use Common's decoder and validator separately.
+The five named browser forms still use the host's existing JSON field reader: Common 2.2 rejects a nested
+wrong-type value before it can produce the established field messages. Common evaluates the rules and projects
+public errors on those forms as well. The build exports the declarations to private schemas, which the validation
+endpoint serves to React Foundation for Formik. Server-only failures keep their generic errors.
 
 New schemas, mappings, repositories, migrations, records and presentation models belong here, but implementation
 requires an accepted, authorized TASK. Preserve legacy requirement authority under

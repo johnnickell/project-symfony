@@ -4,14 +4,16 @@ declare(strict_types=1);
 
 namespace App\Adapter\Http\Action\Api\V1\Auth;
 
-use App\Adapter\Http\Input\Account\AccountAuthInput;
 use App\Adapter\Http\Input\Account\AccountAuthOperation;
 use App\Adapter\Http\OpenApi\AccountWire;
 use App\Adapter\Http\Responder\Api\V1\Auth\RefreshResponder;
+use App\Adapter\Security\Access\AccountAuthAttempts;
 use App\Adapter\Security\Access\AccountCookies;
 use Fight\AccessControl\Application\AccessControl\RefreshSession\SessionLifecycle;
 use Fight\AccessControl\Domain\AccessControl\Audit\AnonymousId;
 use Fight\AccessControl\Domain\AccessControl\RefreshSession\Exception\RefreshSessionNotFoundException;
+use Fight\Common\Application\Attribute\JsonBody;
+use Fight\Common\Application\Attribute\Validation;
 use Fight\Common\Application\Error\Exception\AuthenticationRequired;
 use Fight\Common\Application\Error\Exception\StateConflict;
 use Fight\Common\Application\HttpFoundation\HttpMethod;
@@ -32,7 +34,7 @@ final readonly class RefreshAction
      * Constructs RefreshAction
      */
     public function __construct(
-        private AccountAuthInput $input,
+        private AccountAuthAttempts $attempts,
         private AccountCookies $cookies,
         private SessionLifecycle $sessions,
         private RefreshResponder $responder
@@ -49,6 +51,8 @@ final readonly class RefreshAction
         AccountWire::REFRESH,
         body: []
     )]
+    #[JsonBody]
+    #[Validation]
     #[Route(
         '/api/v1/auth/refresh',
         name: 'account_refresh',
@@ -58,7 +62,8 @@ final readonly class RefreshAction
     public function handle(Request $request): JsonResponse
     {
         try {
-            $this->input->emptyMutation($request, AccountAuthOperation::REFRESH);
+            $peer = (string) $request->server->get('REMOTE_ADDR');
+            $this->attempts->checkEndpoint(AccountAuthOperation::REFRESH, $peer);
         } catch (Throwable $throwable) {
             return $this->responder->respond($throwable);
         }

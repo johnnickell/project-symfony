@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Adapter\Http\Response;
 
 use App\Adapter\Http\Account\CurrentSessionConflict;
-use App\Adapter\Http\Input\Account\FormValidationFailed;
 use App\Adapter\Http\Input\Account\NewPasswordRejected;
 use App\Adapter\Http\Input\PasswordReplacementForm;
 use App\Adapter\Security\Access\AccountCookies;
@@ -16,6 +15,7 @@ use Fight\Common\Adapter\Http\Error\SafeHttpDiagnostics;
 use Fight\Common\Adapter\Http\Error\SafeHttpErrorPolicy;
 use Fight\Common\Adapter\Http\Error\SafeHttpMetadata;
 use Fight\Common\Adapter\Http\Error\SafeHttpPresentation;
+use Fight\Common\Adapter\Validation\PublicFormValidationFailed;
 use Fight\Common\Application\Error\Exception\RuleViolation;
 use SensitiveParameter;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -46,7 +46,12 @@ final readonly class AccountResponse
     {
         $currentPasswordMismatch = $failure instanceof CurrentPasswordMismatch;
         $presentation = match (true) {
-            $failure instanceof FormValidationFailed => new SafeHttpPresentation(data: ['fields' => $failure->fields]),
+            $failure instanceof PublicFormValidationFailed => new SafeHttpPresentation(data: [
+                'fields' => array_combine(
+                    array_map(static fn (string $field): string => 'body.'.$field, array_keys($failure->getErrors())),
+                    $failure->getErrors()
+                )
+            ]),
             $currentPasswordMismatch => new SafeHttpPresentation(
                 data: ['fields' => ['body.current_password' => ['Current password is incorrect.']]]
             ),

@@ -4,13 +4,17 @@ declare(strict_types=1);
 
 namespace App\Tests\Fixture\Account;
 
-use App\Adapter\Http\Input\Account\AccountAuthInput;
-use App\Adapter\Http\Middleware\AccountValidationListener;
+use App\Adapter\Http\Middleware\AccountRequestAdmission;
 use App\Adapter\Http\Response\AccountResponse;
+use App\Adapter\Security\Access\AccountAuthAttempts;
 use App\Adapter\Security\Access\AccountIdentity;
 use App\Adapter\Security\Access\AccountPermissionVoter;
+use App\Adapter\Security\Access\CookieMutationAdmission;
+use Fight\AccessControl\Application\AccessControl\Timing\Service\Clock;
+use Fight\Common\Adapter\Http\Symfony\EventSubscriber\SymfonyValidationSubscriber;
 use Fight\Common\Application\Error\Exception\AuthenticationRequired;
 use Fight\Common\Application\Error\Exception\PermissionDenied;
+use Fight\Common\Application\Validation\ValidationService;
 use LogicException;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -20,6 +24,7 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Event\ControllerArgumentsEvent;
 use Symfony\Component\HttpKernel\Event\ControllerAttributeEvent;
 use Symfony\Component\HttpKernel\HttpKernelInterface;
+use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorage;
 use Symfony\Component\Security\Core\Authentication\Token\UsernamePasswordToken;
 use Symfony\Component\Security\Core\Authorization\AccessDecisionManager;
@@ -33,8 +38,23 @@ use Symfony\Component\Security\Http\EventListener\IsGrantedAttributeListener;
  */
 final class AccountActionFixture
 {
+    public static function admission(
+        CookieMutationAdmission $transport,
+        AccountAuthAttempts $attempts,
+        Clock $clock,
+        AccountResponse $response
+    ): AccountRequestAdmission {
+        return new AccountRequestAdmission(
+            $transport,
+            $attempts,
+            $clock,
+            new SymfonyValidationSubscriber(new ValidationService()),
+            $response
+        );
+    }
+
     public static function submit(
-        AccountAuthInput $input,
+        AccountRequestAdmission $input,
         AccountResponse $response,
         callable $action,
         Request $request,
@@ -44,7 +64,7 @@ final class AccountActionFixture
     }
 
     public static function submitForIdentity(
-        ?AccountAuthInput $input,
+        ?AccountRequestAdmission $input,
         AccountResponse $response,
         ?AccountIdentity $identity,
         callable $action,
@@ -59,14 +79,8 @@ final class AccountActionFixture
     }
 
     /** @param list<mixed> $arguments */
-    private static function dispatch(
-        ?AccountAuthInput $input,
-        AccountResponse $response,
-        ?AccountIdentity $identity,
-        callable $action,
-        Request $request,
-        array $arguments
-    ): JsonResponse {
+    public static function event(callable $action, Request $request, array $arguments = []): ControllerArgumentsEvent
+    {
         $event = new ControllerArgumentsEvent(
             new class () implements HttpKernelInterface {
                 public function handle(Request $request, int $type = self::MAIN_REQUEST, bool $catch = true): Response
@@ -79,6 +93,24 @@ final class AccountActionFixture
             $request,
             HttpKernelInterface::MAIN_REQUEST
         );
+        $route = $event->getAttributes(Route::class)[0] ?? null;
+        if ($route !== null) {
+            $request->attributes->add($route->defaults);
+        }
+
+        return $event;
+    }
+
+    /** @param list<mixed> $arguments */
+    private static function dispatch(
+        ?AccountRequestAdmission $input,
+        AccountResponse $response,
+        ?AccountIdentity $identity,
+        callable $action,
+        Request $request,
+        array $arguments
+    ): JsonResponse {
+        $event = self::event($action, $request, $arguments);
         if ($identity !== null) {
             $tokens = new TokenStorage();
             $tokens->setToken(new UsernamePasswordToken($identity, 'api'));
@@ -95,9 +127,7 @@ final class AccountActionFixture
             }
         }
 
-        if ($input !== null) {
-            new AccountValidationListener($input, $response)->admit($event);
-        }
+        $input?->admit($event);
 
         $result = ($event->getController())(...$event->getArguments());
         TestCase::assertInstanceOf(JsonResponse::class, $result);

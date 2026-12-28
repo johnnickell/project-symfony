@@ -62,7 +62,7 @@ final readonly class RetryInvitationAction
             $target = UserId::fromString(RouteId::canonical($userId));
             $this->transport->assertEmptyPost($request);
             $command = new RetryInvitationDelivery($principal->getUserId(), $target);
-            $this->accountInvitationRecovery->execute($principal, $target, 'retry', $command);
+            $this->accountInvitationRecovery->execute($principal->getUserId(), $command);
 
             return $this->responder->respond(null);
         } catch (Throwable $throwable) {

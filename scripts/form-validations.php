@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use App\Adapter\Http\Input\Account\PublicFormSchemas;
+use App\Adapter\Http\Responder\Api\V1\Validations\ReadValidationResponder;
 use App\Adapter\Kernel;
 use Fight\Common\Adapter\Validation\ValidationExporter;
 
@@ -20,7 +20,7 @@ try {
         }
     }
 
-    $directory = dirname(__DIR__).'/'.PublicFormSchemas::DIRECTORY;
+    $directory = dirname(__DIR__).'/'.ReadValidationResponder::DIRECTORY;
     match ($argv[1] ?? 'export') {
         'export' => ValidationExporter::export($actions, $directory),
         'check'  => ValidationExporter::check($actions, $directory),

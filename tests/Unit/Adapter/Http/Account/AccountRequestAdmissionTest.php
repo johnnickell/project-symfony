@@ -9,19 +9,23 @@ use App\Adapter\Http\Action\Api\V1\Auth\LoginAction;
 use App\Adapter\Http\Action\Api\V1\Auth\Password\ChangePasswordAction;
 use App\Adapter\Http\Action\Api\V1\Auth\PasswordReset\CompletePasswordResetAction;
 use App\Adapter\Http\Action\Api\V1\Auth\PasswordReset\RequestPasswordResetAction;
+use App\Adapter\Http\Action\Api\V1\Auth\RefreshAction;
 use App\Adapter\Http\Action\Api\V1\Invitations\IssueInvitationAction;
-use App\Adapter\Http\Input\Account\AccountAuthInput;
+use App\Adapter\Http\Action\Api\V1\Users\Sessions\RevokeUserSessionAction;
 use App\Adapter\Http\Input\Account\AccountAuthOperation;
-use App\Adapter\Http\Input\Account\FormValidationFailed;
+use App\Adapter\Http\Middleware\AccountRequestAdmission;
+use App\Adapter\Http\Response\AccountResponse;
 use App\Adapter\Persistence\Access\DbalAccountAuthAttempts;
 use App\Adapter\Security\Access\AccountAuthAttempts;
 use App\Adapter\Security\Access\AccountCookies;
 use App\Adapter\Security\Access\CookieMutationAdmission;
-use App\Tests\Fixture\Account\PublicFormSchemaFixture;
+use App\Tests\Fixture\Account\AccountActionFixture;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Fight\AccessControl\Application\AccessControl\Timing\Service\Clock;
-use Fight\Common\Application\Attribute\Validation;
+use Fight\Common\Adapter\Http\Error\SafeHttpDiagnostics;
+use Fight\Common\Adapter\Http\Error\SafeHttpErrorPolicy;
+use Fight\Common\Adapter\Validation\PublicFormValidationFailed;
 use Fight\Common\Application\Error\Exception\InvalidInput;
 use Fight\Common\Application\Error\Exception\PermissionDenied;
 use Fight\Common\Application\Error\Exception\RateLimitExceeded;
@@ -30,24 +34,41 @@ use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
-use ReflectionMethod;
+use ReflectionClass;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpKernel\Event\ControllerArgumentsEvent;
 
 /**
  * Tests the early browser transport and bounded admission contracts
  */
 #[CoversClass(AccountAuthAttempts::class)]
-#[CoversClass(AccountAuthInput::class)]
+#[CoversClass(AccountRequestAdmission::class)]
 #[CoversClass(AccountAuthOperation::class)]
 #[CoversClass(CookieMutationAdmission::class)]
 #[CoversClass(DbalAccountAuthAttempts::class)]
-final class AccountAuthInputTest extends TestCase
+final class AccountRequestAdmissionTest extends TestCase
 {
-    use PublicFormSchemaFixture;
-
     private const string ORIGIN = 'https://symfony.example.test';
 
     private const int NOW = 1_800_000_000;
+
+    /**
+     * Leaves administrative session revocation's ordered body handling inside the Action
+     */
+    public function testLeavesAdministrativeSessionInputToTheAction(): void
+    {
+        $db = $this->createMock(Connection::class);
+        $db->expects($this->never())->method('executeStatement');
+        $admission = new CookieMutationAdmission(self::ORIGIN, str_repeat('s', 64));
+        $request = Request::create('/api/v1/users/user/sessions/session', 'DELETE', content: '{');
+        $event = $this->event($request, RevokeUserSessionAction::class);
+        $controller = $event->getController();
+
+        $this->input($db, $admission)->admit($event);
+
+        self::assertSame($controller, $event->getController());
+        self::assertSame([], $request->request->all());
+    }
 
     /**
      * Rejects unexpected numeric keys in a declared JSON body
@@ -58,7 +79,7 @@ final class AccountAuthInputTest extends TestCase
         $input = $this->input($this->createStub(Connection::class), $admission);
         $request = $this->request($admission, '{"mode":"ordinary","0":"unexpected"}');
         $this->expectException(InvalidInput::class);
-        $input->prepare($request, $this->declaration(IssueInvitationAction::class));
+        $input->prepare($this->event($request, IssueInvitationAction::class));
     }
 
     /**
@@ -71,13 +92,11 @@ final class AccountAuthInputTest extends TestCase
         $db->expects($this->never())->method('executeStatement');
         $admission = new CookieMutationAdmission(self::ORIGIN, str_repeat('k', 32));
         try {
-            $this->input($db, $admission)->prepare(
-                $this->request($admission, $body),
-                $this->declaration(LoginAction::class)
-            );
+            $event = $this->event($this->request($admission, $body), LoginAction::class);
+            $this->input($db, $admission)->prepare($event);
             self::fail('Invalid login was accepted.');
-        } catch (InvalidInput $invalidInput) {
-            self::assertSame($fieldFeedback ? FormValidationFailed::class : InvalidInput::class, $invalidInput::class);
+        } catch (InvalidInput | PublicFormValidationFailed $failure) {
+            self::assertSame($fieldFeedback ? PublicFormValidationFailed::class : InvalidInput::class, $failure::class);
         }
     }
 
@@ -127,10 +146,10 @@ final class AccountAuthInputTest extends TestCase
                 'activate' => ActivateInvitationAction::class,
                 default => CompletePasswordResetAction::class,
             };
-            $input->prepare($request, $this->declaration($action));
+            $input->prepare($this->event($request, $action));
             self::fail('Invalid credential form was accepted.');
-        } catch (InvalidInput $invalidInput) {
-            self::assertSame($fieldFeedback ? FormValidationFailed::class : InvalidInput::class, $invalidInput::class);
+        } catch (InvalidInput | PublicFormValidationFailed $failure) {
+            self::assertSame($fieldFeedback ? PublicFormValidationFailed::class : InvalidInput::class, $failure::class);
         }
     }
 
@@ -172,7 +191,7 @@ final class AccountAuthInputTest extends TestCase
         $request->headers->set($name, $value);
         $this->expectException(PermissionDenied::class);
 
-        $this->input($db, $admission)->prepare($request, $this->declaration(LoginAction::class));
+        $this->input($db, $admission)->prepare($this->event($request, LoginAction::class));
     }
 
     /**
@@ -200,10 +219,8 @@ final class AccountAuthInputTest extends TestCase
         $admission = new CookieMutationAdmission(self::ORIGIN, str_repeat('k', 32));
         $this->expectException(InvalidInput::class);
 
-        $this->input($db, $admission)->emptyMutation(
-            $this->request($admission, '{"refresh":"test"}'),
-            AccountAuthOperation::REFRESH
-        );
+        $request = $this->request($admission, '{"refresh":"test"}');
+        $this->input($db, $admission)->prepare($this->event($request, RefreshAction::class));
     }
 
     /**
@@ -231,7 +248,7 @@ final class AccountAuthInputTest extends TestCase
         $password = ' '.str_repeat('ü', 126).' ';
         $body = ['email' => 'test@example.test', 'password' => $password, 'remember' => false];
         $request = $this->request($admission, json_encode($body, JSON_THROW_ON_ERROR));
-        $this->input($db, $admission)->prepare($request, $this->declaration(LoginAction::class));
+        $this->input($db, $admission)->prepare($this->event($request, LoginAction::class));
         self::assertSame($body, $request->request->all());
         $key = str_repeat('a', 64);
         $expected = [
@@ -282,12 +299,10 @@ final class AccountAuthInputTest extends TestCase
     {
         $db = $this->createMock(Connection::class);
         $db->expects($this->never())->method('executeStatement');
-        $admission = new CookieMutationAdmission(self::ORIGIN, str_repeat('k', 32));
-        $request = $this->request($admission, '{}');
-        $request->server->remove('REMOTE_ADDR');
+        $attempts = new AccountAuthAttempts(new DbalAccountAuthAttempts($db, $this->clock()), str_repeat('a', 64));
         $this->expectException(RateLimitExceeded::class);
 
-        $this->input($db, $admission)->emptyMutation($request, AccountAuthOperation::REFRESH);
+        $attempts->checkEndpoint(AccountAuthOperation::REFRESH, '');
     }
 
     /**
@@ -304,22 +319,29 @@ final class AccountAuthInputTest extends TestCase
     /**
      * Makes the selected Action declaration available when no controller has been resolved.
      *
-     * @param class-string $action
+     * @phpstan-param class-string $action
      */
-    private function declaration(string $action): Validation
+    private function event(Request $request, string $action): ControllerArgumentsEvent
     {
-        return new ReflectionMethod($action, 'handle')->getAttributes(Validation::class)[0]->newInstance();
+        $controller = new ReflectionClass($action)->newInstanceWithoutConstructor();
+
+        return AccountActionFixture::event([$controller, 'handle'], $request);
     }
 
     /**
      * Builds the real request gate around the supplied admission storage port
      */
-    private function input(Connection $connection, CookieMutationAdmission $admission): AccountAuthInput
+    private function input(Connection $connection, CookieMutationAdmission $admission): AccountRequestAdmission
     {
         $clock = $this->clock();
         $attempts = new AccountAuthAttempts(new DbalAccountAuthAttempts($connection, $clock), str_repeat('a', 64));
 
-        return new AccountAuthInput($admission, $attempts, $clock, forms: $this->publicFormSchemas());
+        return AccountActionFixture::admission($admission, $attempts, $clock, new AccountResponse(
+            new AccountCookies(),
+            $clock,
+            new SafeHttpErrorPolicy(),
+            $this->createStub(SafeHttpDiagnostics::class)
+        ));
     }
 
     /**

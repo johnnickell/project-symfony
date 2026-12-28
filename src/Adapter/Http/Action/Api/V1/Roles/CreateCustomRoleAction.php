@@ -11,6 +11,7 @@ use App\Adapter\Security\Access\AccountIdentity;
 use Fight\AccessControl\Domain\AccessControl\Role\Command\CreateCustomRole;
 use Fight\AccessControl\Domain\AccessControl\Role\RoleId;
 use Fight\AccessControl\Domain\AccessControl\Role\RoleName;
+use Fight\Common\Application\Attribute\JsonBody;
 use Fight\Common\Application\Attribute\Validation;
 use Fight\Common\Application\HttpFoundation\HttpMethod;
 use Fight\Common\Application\Messaging\Command\CommandBus;
@@ -52,6 +53,7 @@ final readonly class CreateCustomRoleAction
             ]
         ]
     )]
+    #[JsonBody]
     #[Validation(rules: [
         ['field' => 'name', 'label' => 'Role name', 'rules' => 'required|type[string]|max_length[255]']
     ])]

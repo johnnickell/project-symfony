@@ -63,10 +63,10 @@ git status --porcelain=v1
 - **Aligned — permission and export.** Each Action declares the exact `IsGranted` permission. The private export
   reads those attributes. The Action uses the admitted principal and checks applicable target scope before
   dispatch. The Responder documents the safe `SessionPage` envelope and supported outcomes.
-- **Scoped input validation.** Account Actions declare supported body rules with Fight Common's
-  `#[Validation]` and check the original bounded JSON. Only named declarations publish a browser-safe
-  subset through Fight Common's exporter. Transport, raw query parsing, private credentials and
-  closed-field admission keep their server-side checks.
+- **Scoped input validation.** Account Actions declare body rules with Fight Common's `#[Validation]`.
+  Common decodes and validates ordinary JSON after Symfony checks the request. The host retains transport,
+  raw query and credential admission. The five named forms still use the host's bounded JSON reader to preserve
+  wrong-type field feedback, then use Common's rules and safe error projection.
 
 ### First administrator: confirmed local Console
 
@@ -84,7 +84,7 @@ git status --porcelain=v1
 
 Follow the `account_login` POST route to [`LoginAction::handle()`](../../src/Adapter/Http/Action/Api/V1/Auth/LoginAction.php)
 and [`LoginResponder::respond()`](../../src/Adapter/Http/Responder/Api/V1/Auth/LoginResponder.php). Sign-in uses the package's
-public `UserAuthentication` capability after the Action's cookie and input admission, not an invented command
+public `UserAuthentication` capability after the host's cookie and input admission, not an invented command
 or a bearer permission the caller cannot yet have. [`AccountSessionActionsTest`](../../tests/Unit/Adapter/Http/Account/AccountSessionActionsTest.php)
 checks the committed session response; the gate does not prove a live browser sign-in. Do not move account JSON
 into the eager common decoder: [`public/index.php`](../../public/index.php) wraps the Kernel with the account web

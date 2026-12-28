@@ -62,7 +62,7 @@ final readonly class ResendInvitationAction
             $target = UserId::fromString(RouteId::canonical($userId));
             $this->transport->assertEmptyPost($request);
             $command = new ResendInvitationDelivery($principal->getUserId(), $target);
-            $this->accountInvitationRecovery->execute($principal, $target, 'resend', $command);
+            $this->accountInvitationRecovery->execute($principal->getUserId(), $command);
 
             return $this->responder->respond(null);
         } catch (Throwable $throwable) {

@@ -7,10 +7,8 @@ use App\Adapter\Http\Account\AccountInvitationIssuer;
 use App\Adapter\Http\Account\AccountInvitationRecovery;
 use App\Adapter\Http\Account\SessionAdministration;
 use App\Adapter\Http\Account\UserAdministration;
-use App\Adapter\Http\Input\Account\AccountAuthInput;
 use App\Adapter\Http\Input\Account\NewPasswordPolicy;
-use App\Adapter\Http\Input\Account\PublicFormSchemas;
-use App\Adapter\Http\Middleware\AccountValidationListener;
+use App\Adapter\Http\Middleware\AccountRequestAdmission;
 use App\Adapter\Security\Access\AccountAccessJwt;
 use App\Adapter\Security\Access\AccountAuthAttempts;
 use App\Adapter\Security\Access\AccountBearerAuthenticator;
@@ -18,7 +16,6 @@ use App\Adapter\Security\Access\AccountCookies;
 use App\Adapter\Security\Access\AccountPermissionVoter;
 use App\Adapter\Security\Access\BearerAuthenticationContext;
 use App\Adapter\Security\Access\CookieMutationAdmission;
-use App\Adapter\Security\Access\FirewallAccountContext;
 use App\Adapter\Persistence\Access\DbalAccountAuthAttempts;
 use App\Adapter\Persistence\Repository\Access\DoctrineUserRepository;
 use Fight\AccessControl\Application\AccessControl\Timing\Service\Clock;
@@ -50,16 +47,12 @@ return static function (ContainerConfigurator $container): void {
     $services->set(AccountBearerAuthenticator::class)
         ->arg('$principals', service_closure('project.account.bearer_principal'));
     $services->set(AccountPermissionVoter::class);
-    $services->set(FirewallAccountContext::class);
     $services->set(NewPasswordPolicy::class)->args([
         '%env(file:resolve:ACCOUNT_PASSWORD_CORPUS)%',
         '03e2cbdce73b1aac0d667fd2ba18899141c3456b1f7c82be333f39d3e939cc04'
     ]);
     $services->set(SessionAdministration::class);
-    $services->set(PublicFormSchemas::class)
-        ->arg('$directory', '%kernel.project_dir%/'.PublicFormSchemas::DIRECTORY);
-    $services->set(AccountAuthInput::class);
-    $services->set(AccountValidationListener::class);
+    $services->set(AccountRequestAdmission::class);
     $services->set(AccountCatalogQueries::class);
 
     $account = service('doctrine.dbal.application_connection');

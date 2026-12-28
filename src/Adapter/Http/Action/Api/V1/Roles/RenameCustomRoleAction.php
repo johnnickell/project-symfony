@@ -15,6 +15,7 @@ use Fight\AccessControl\Domain\AccessControl\Role\Query\RoleView;
 use Fight\AccessControl\Domain\AccessControl\Role\RoleId;
 use Fight\AccessControl\Domain\AccessControl\Role\RoleName;
 use Fight\AccessControl\Domain\AccessControl\Role\RoleRevision;
+use Fight\Common\Application\Attribute\JsonBody;
 use Fight\Common\Application\Attribute\Validation;
 use Fight\Common\Application\Error\Exception\ResourceNotFound;
 use Fight\Common\Application\HttpFoundation\HttpMethod;
@@ -61,6 +62,7 @@ final readonly class RenameCustomRoleAction
             'expected_revision' => ['$ref' => '#/components/schemas/Fight.AccessControl.RoleRevision']
         ]
     )]
+    #[JsonBody]
     #[Validation(rules: [
         ['field' => 'name', 'label' => 'Role name', 'rules' => 'required|type[string]|max_length[255]'],
         ['field' => 'expected_revision', 'label' => 'Role revision', 'rules' => 'required|type[string]']

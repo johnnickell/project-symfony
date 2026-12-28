@@ -4,19 +4,14 @@ declare(strict_types=1);
 
 namespace App\Adapter\Security\Access;
 
-use App\Adapter\Http\Action\Api\V1\Auth\Password\ChangePasswordAction;
-use App\Adapter\Http\Input\Account\AccountAuthInput;
 use App\Adapter\Http\Response\AccountResponse;
 use Closure;
 use Fight\AccessControl\Domain\AccessControl\Authorization\AuthenticatedUserPrincipal;
 use Fight\AccessControl\Domain\AccessControl\Authorization\Exception\PrincipalResolutionException;
-use Fight\Common\Application\Attribute\Validation;
 use Fight\Common\Application\Error\Exception\AuthenticationRequired;
 use Fight\Common\Application\Error\Exception\InvalidInput;
 use Fight\Common\Application\Error\Exception\PermissionDenied;
-use Fight\Common\Application\Error\Exception\RateLimitExceeded;
-use Fight\Common\Application\Error\Exception\ServiceUnavailable;
-use ReflectionMethod;
+use Fight\Common\Application\HttpFoundation\HttpMethod;
 use RuntimeException;
 use SensitiveParameter;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
@@ -48,7 +43,6 @@ final class AccountBearerAuthenticator extends AbstractAuthenticator
     public function __construct(
         private readonly Closure $principals,
         private readonly CookieMutationAdmission $transport,
-        private readonly AccountAuthInput $input,
         private readonly AccountResponse $responder
     ) {
     }
@@ -58,6 +52,14 @@ final class AccountBearerAuthenticator extends AbstractAuthenticator
      */
     public function supports(Request $request): bool
     {
+        // Password change resolves live bearer authority itself, after input validation.
+        if (
+            $request->attributes->get('_route') === 'account_password_change'
+            && $request->getRealMethod() === HttpMethod::POST
+        ) {
+            return false;
+        }
+
         return $request->attributes->get('_account_no_bearer_method') !== $request->getRealMethod();
     }
 
@@ -66,10 +68,6 @@ final class AccountBearerAuthenticator extends AbstractAuthenticator
      */
     public function authenticate(#[SensitiveParameter] Request $request): Passport
     {
-        if ($request->attributes->get('_route') === 'account_password_change') {
-            $this->admitPasswordChange($request);
-        }
-
         try {
             if (in_array($request->getRealMethod(), ['GET', 'HEAD'], true)) {
                 $this->transport->assertRead($request, $request->attributes->get('_account_read_with_query') === true);
@@ -120,26 +118,6 @@ final class AccountBearerAuthenticator extends AbstractAuthenticator
             && str_starts_with((string) $event->getRequest()->attributes->get('_route'), 'account_')
         ) {
             $event->setResponse($this->responder->failure(new PermissionDenied()));
-        }
-    }
-
-    /**
-     * Runs password-change admission before resolving live bearer authority
-     */
-    private function admitPasswordChange(#[SensitiveParameter] Request $request): void
-    {
-        try {
-            $method = new ReflectionMethod(ChangePasswordAction::class, 'handle');
-            $this->input->prepare($request, $method->getAttributes(Validation::class)[0]->newInstance());
-        } catch (InvalidInput | PermissionDenied | RateLimitExceeded $failure) {
-            throw new AuthenticationException(previous: $failure);
-        } catch (ServiceUnavailable $failure) {
-            // Keep the response category and retry hint, not the internal storage exception that Security could log.
-            throw new AuthenticationException(previous: new ServiceUnavailable(
-                retryDelaySeconds: $failure->retryDelaySeconds()
-            ));
-        } catch (Throwable) {
-            throw new AuthenticationException(previous: new RuntimeException('Password change admission unavailable.'));
         }
     }
 }

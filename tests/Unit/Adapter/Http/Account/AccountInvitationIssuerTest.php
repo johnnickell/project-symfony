@@ -6,7 +6,7 @@ namespace App\Tests\Unit\Adapter\Http\Account;
 
 use App\Adapter\Http\Account\AccountInvitationIssuer;
 use App\Adapter\Http\Action\Api\V1\Invitations\IssueInvitationAction;
-use App\Adapter\Http\Input\Account\AccountAuthInput;
+use App\Adapter\Http\Middleware\AccountRequestAdmission;
 use App\Adapter\Http\Responder\Api\V1\Invitations\IssueInvitationResponder;
 use App\Adapter\Http\Response\AccountResponse;
 use App\Adapter\Persistence\Access\DbalAccountAuthAttempts;
@@ -67,7 +67,7 @@ use Symfony\Component\HttpFoundation\Request;
  * Verifies guarded invitation effects and safe failure presentation
  */
 #[CoversClass(AccountAuthAttempts::class)]
-#[CoversClass(AccountAuthInput::class)]
+#[CoversClass(AccountRequestAdmission::class)]
 #[CoversClass(CookieMutationAdmission::class)]
 #[CoversClass(DbalAccountAuthAttempts::class)]
 #[CoversClass(GuardedAccountCommit::class)]
@@ -380,9 +380,11 @@ final class AccountInvitationIssuerTest extends TestCase
         $diagnostics = $this->createStub(SafeHttpDiagnostics::class);
         $action = new IssueInvitationAction($attempts, $issue, new IssueInvitationResponder($policy, $diagnostics));
 
+        $response = new AccountResponse(new AccountCookies(), $clock, $policy, $diagnostics);
+
         return AccountActionFixture::submitForIdentity(
-            new AccountAuthInput($transport, $attempts, $clock),
-            new AccountResponse(new AccountCookies(), $clock, $policy, $diagnostics),
+            AccountActionFixture::admission($transport, $attempts, $clock, $response),
+            $response,
             $identity,
             $action->handle(...),
             $request,

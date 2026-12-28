@@ -7,9 +7,10 @@ namespace App\Adapter\Http\Account;
 use App\Adapter\Persistence\Access\GuardedAccountCommit;
 use App\Adapter\Security\Access\AccountAuthAttempts;
 use Closure;
+use Fight\AccessControl\Domain\AccessControl\ActivationGrant\Command\ResendInvitationDelivery;
+use Fight\AccessControl\Domain\AccessControl\ActivationGrant\Command\RetryInvitationDelivery;
 use Fight\AccessControl\Domain\AccessControl\ActivationGrant\Query\FindInvitationDeliveryStatus;
 use Fight\AccessControl\Domain\AccessControl\ActivationGrant\Query\InvitationDeliveryStatusView;
-use Fight\AccessControl\Domain\AccessControl\Authorization\AuthenticatedUserPrincipal;
 use Fight\AccessControl\Domain\AccessControl\User\Command\CorrectPendingInvitation;
 use Fight\AccessControl\Domain\AccessControl\User\UserId;
 use Fight\AccessControl\Domain\AccessControl\User\UserRepository;
@@ -20,7 +21,6 @@ use Fight\Common\Application\Error\Exception\StateConflict;
 use Fight\Common\Application\Messaging\Command\CommandBus;
 use Fight\Common\Application\Messaging\Event\EventDispatchFailed;
 use Fight\Common\Application\Messaging\Query\QueryBus;
-use Fight\Common\Domain\Messaging\Command\Command;
 
 /**
  * Class AccountInvitationRecovery
@@ -37,34 +37,32 @@ final readonly class AccountInvitationRecovery
         private UserRepository $userRepository,
         private QueryBus $queryBus,
         private GuardedAccountCommit $commit,
-        private CommandBus $commands,
+        private CommandBus $commandBus,
         private Closure $lockUserForWrite
     ) {
     }
 
     /**
      * Executes recovery for ordinary invitations and keeps marked bootstrap recovery on local Console
-     *
-     * @phpstan-param 'retry'|'resend'|'email' $recoveryOperation
      */
     public function execute(
-        AuthenticatedUserPrincipal $principal,
-        UserId $invitedUserId,
-        string $recoveryOperation,
-        Command $recoveryCommand
+        UserId $actor,
+        RetryInvitationDelivery | ResendInvitationDelivery | CorrectPendingInvitation $recoveryCommand
     ): void {
+        $invitedUserId = $recoveryCommand->getUserId();
         if ($this->userRepository->getById($invitedUserId) === null || $this->isBootstrap($invitedUserId)) {
             throw new PermissionDenied();
         }
 
-        $this->accountAuthAttempts->checkInvitationRecovery(
-            $principal->getUserId(),
-            $invitedUserId,
-            $recoveryOperation
-        );
+        $operation = match (true) {
+            $recoveryCommand instanceof RetryInvitationDelivery => 'retry',
+            $recoveryCommand instanceof ResendInvitationDelivery => 'resend',
+            default => 'email',
+        };
+        $this->accountAuthAttempts->checkInvitationRecovery($actor, $invitedUserId, $operation);
         try {
             if ($recoveryCommand instanceof CorrectPendingInvitation) {
-                $this->commands->execute($recoveryCommand);
+                $this->commandBus->execute($recoveryCommand);
 
                 return;
             }
@@ -73,7 +71,7 @@ final readonly class AccountInvitationRecovery
                 if (!($this->lockUserForWrite)($invitedUserId) || $this->isBootstrap($invitedUserId)) {
                     throw new PermissionDenied();
                 }
-            }, fn() => $this->commands->execute($recoveryCommand));
+            }, fn() => $this->commandBus->execute($recoveryCommand));
         } catch (EventDispatchFailed) {
             throw new ServiceUnavailable();
         } catch (ResourceNotFound) {

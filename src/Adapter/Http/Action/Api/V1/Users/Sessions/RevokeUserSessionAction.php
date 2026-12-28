@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace App\Adapter\Http\Action\Api\V1\Users\Sessions;
 
 use App\Adapter\Http\Account\SessionAdministration;
-use App\Adapter\Http\Input\Account\AccountAuthInput;
 use App\Adapter\Http\Input\RouteId;
 use App\Adapter\Http\OpenApi\AccountWire;
 use App\Adapter\Http\Responder\Api\V1\Sessions\RevokeSessionResponder;
 use App\Adapter\Security\Access\AccountIdentity;
+use App\Adapter\Security\Access\CookieMutationAdmission;
 use Fight\AccessControl\Domain\AccessControl\RefreshSession\Command\RevokeSession;
 use Fight\AccessControl\Domain\AccessControl\RefreshSession\Exception\SessionAdministrationAuthorizationException;
 use Fight\AccessControl\Domain\AccessControl\RefreshSession\Exception\SessionRevocationReasonException;
@@ -24,6 +24,8 @@ use Fight\Common\Application\Error\Exception\ResourceNotFound;
 use Fight\Common\Application\Error\Exception\StateConflict;
 use Fight\Common\Application\HttpFoundation\HttpMethod;
 use Fight\Common\Application\Messaging\Command\CommandBus;
+use Fight\Common\Application\Validation\Data\JsonObjectDecoder;
+use Fight\Common\Application\Validation\ValidationService;
 use ProjectTooling\OpenApi\OpenApiOperation;
 use SensitiveParameter;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -48,7 +50,8 @@ final readonly class RevokeUserSessionAction
      * Constructs RevokeUserSessionAction
      */
     public function __construct(
-        private AccountAuthInput $input,
+        private CookieMutationAdmission $transport,
+        private ValidationService $validation,
         private SessionAdministration $administration,
         private RefreshSessionRepository $sessions,
         private CommandBus $commandBus,
@@ -71,7 +74,6 @@ final readonly class RevokeUserSessionAction
     #[Route(
         '/api/v1/users/{userId}/sessions/{sessionId}',
         name: 'account_revoke_other_session',
-        defaults: ['_account_defer_validation' => true],
         methods: [HttpMethod::DELETE]
     )]
     public function handle(
@@ -85,14 +87,15 @@ final readonly class RevokeUserSessionAction
             $actor = $principal->getUserId();
             $current = $principal->getRefreshSessionId();
             $id = RefreshSessionId::fromString(RouteId::canonical($sessionId));
-            $body = $this->input->protectedBody($request);
+            $this->transport->assertJsonMutation($request);
+            $body = JsonObjectDecoder::decode($this->transport->boundedBody($request, 4096));
             $owner = UserId::fromString(RouteId::canonical($userId));
             if ($actor->equals($owner)) {
                 throw new PermissionDenied();
             }
 
             /** @var array{reason: string} $input */
-            $input = $this->input->validate($body, new Validation(rules: self::RULES));
+            $input = $this->validation->validateDeclared($body, new Validation(rules: self::RULES))->toArray();
             $reason = $this->reason($input['reason']);
 
             $session = $this->sessions->getById($id);

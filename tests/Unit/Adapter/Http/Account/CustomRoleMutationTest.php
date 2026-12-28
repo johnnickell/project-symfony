@@ -11,8 +11,7 @@ use App\Adapter\Http\Action\Api\V1\Roles\Permissions\GrantCustomRolePermissionAc
 use App\Adapter\Http\Action\Api\V1\Roles\Permissions\RevokeCustomRolePermissionAction;
 use App\Adapter\Http\Action\Api\V1\Roles\RemoveCustomRoleAction;
 use App\Adapter\Http\Action\Api\V1\Roles\RenameCustomRoleAction;
-use App\Adapter\Http\Input\Account\AccountAuthInput;
-use App\Adapter\Http\Middleware\AccountValidationListener;
+use App\Adapter\Http\Middleware\AccountRequestAdmission;
 use App\Adapter\Http\Responder\Api\V1\Roles\CreateCustomRoleResponder;
 use App\Adapter\Http\Responder\Api\V1\Roles\Permissions\ChangeRolePermissionResponder;
 use App\Adapter\Http\Responder\Api\V1\Roles\RemoveCustomRoleResponder;
@@ -83,7 +82,7 @@ use Throwable;
 #[CoversClass(AccountCatalogResponse::class)]
 #[CoversClass(RoleMutationFailure::class)]
 #[CoversClass(AccountCatalogQueries::class)]
-#[CoversClass(AccountValidationListener::class)]
+#[CoversClass(AccountRequestAdmission::class)]
 final class CustomRoleMutationTest extends TestCase
 {
     private const string ORIGIN = 'https://symfony-role-unit.example.test';
@@ -394,18 +393,18 @@ final class CustomRoleMutationTest extends TestCase
         }
 
         $clock = $this->createStub(Clock::class);
-        $input = new AccountAuthInput(
-            new CookieMutationAdmission(self::ORIGIN, str_repeat('a', 64)),
-            new AccountAuthAttempts(new DbalAccountAuthAttempts($db, $clock), str_repeat('b', 64)),
-            $clock
-        );
-
         $catalog = new AccountCatalogResponse();
         $responses = new AccountResponse(
             new AccountCookies(),
             $clock,
             new SafeHttpErrorPolicy(),
             $this->createStub(SafeHttpDiagnostics::class)
+        );
+        $input = AccountActionFixture::admission(
+            new CookieMutationAdmission(self::ORIGIN, str_repeat('a', 64)),
+            new AccountAuthAttempts(new DbalAccountAuthAttempts($db, $clock), str_repeat('b', 64)),
+            $clock,
+            $responses
         );
 
         return static function (

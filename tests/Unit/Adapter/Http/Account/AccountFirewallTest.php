@@ -4,7 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Adapter\Http\Account;
 
-use App\Adapter\Http\Input\Account\AccountAuthInput;
+use App\Adapter\Http\Action\Api\V1\Auth\Password\ChangePasswordAction;
+use App\Adapter\Http\Middleware\AccountRequestAdmission;
 use App\Adapter\Http\Response\AccountResponse;
 use App\Adapter\Persistence\Access\DbalAccountAuthAttempts;
 use App\Adapter\Security\Access\AccountAuthAttempts;
@@ -13,7 +14,7 @@ use App\Adapter\Security\Access\AccountCookies;
 use App\Adapter\Security\Access\AccountIdentity;
 use App\Adapter\Security\Access\AccountPermissionVoter;
 use App\Adapter\Security\Access\CookieMutationAdmission;
-use App\Adapter\Security\Access\FirewallAccountContext;
+use App\Tests\Fixture\Account\AccountActionFixture;
 use Closure;
 use Doctrine\DBAL\Connection;
 use Fight\AccessControl\Application\AccessControl\Timing\Service\Clock;
@@ -26,16 +27,16 @@ use Fight\AccessControl\Domain\AccessControl\RefreshSession\RefreshSessionId;
 use Fight\AccessControl\Domain\AccessControl\User\UserId;
 use Fight\Common\Adapter\Http\Error\SafeHttpDiagnostics;
 use Fight\Common\Adapter\Http\Error\SafeHttpErrorPolicy;
-use Fight\Common\Application\Error\Exception\AuthenticationRequired;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
+use ReflectionClass;
 use RuntimeException;
+use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpKernel\Event\ExceptionEvent;
 use Symfony\Component\HttpKernel\HttpKernelInterface;
-use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorage;
 use Symfony\Component\Security\Core\Authorization\Voter\VoterInterface;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 use Symfony\Component\Security\Core\Exception\AuthenticationException;
@@ -47,9 +48,8 @@ use Symfony\Component\Security\Core\User\UserInterface;
 #[CoversClass(AccountBearerAuthenticator::class)]
 #[CoversClass(AccountIdentity::class)]
 #[CoversClass(AccountPermissionVoter::class)]
-#[CoversClass(FirewallAccountContext::class)]
+#[CoversClass(AccountRequestAdmission::class)]
 #[CoversClass(CookieMutationAdmission::class)]
-#[CoversClass(AccountAuthInput::class)]
 #[CoversClass(AccountAuthAttempts::class)]
 #[CoversClass(DbalAccountAuthAttempts::class)]
 #[CoversClass(AccountResponse::class)]
@@ -84,15 +84,9 @@ final class AccountFirewallTest extends TestCase
         self::assertSame([], $token->getRoleNames());
         self::assertNull($authenticator->onAuthenticationSuccess($request, $token, 'api'));
 
-        $storage = new TokenStorage();
-        $storage->setToken($token);
-
-        $context = new FirewallAccountContext($storage);
-        self::assertSame($principal, $context->principal());
-
-        $storage->setToken(null);
-        $this->expectException(AuthenticationRequired::class);
-        $context->principal();
+        $identity = $token->getUser();
+        self::assertInstanceOf(AccountIdentity::class, $identity);
+        self::assertSame($principal, $identity->principal);
     }
 
     /**
@@ -161,11 +155,7 @@ final class AccountFirewallTest extends TestCase
     #[DataProvider('passwordChangeDenials')]
     public function testRejectsPasswordChangeBeforeResolvingPrincipal(?string $origin, string $peer, int $status): void
     {
-        $calls = 0;
-        $auth = $this->authenticator(static function () use (&$calls): never {
-            ++$calls;
-            throw new PrincipalResolutionException();
-        });
+        $auth = $this->authenticator(static fn (): never => throw new PrincipalResolutionException());
         $request = Request::create(self::ORIGIN.'/api/v1/auth/password/change', 'POST', server: [
             'CONTENT_TYPE' => 'application/json',
             'REMOTE_ADDR'  => $peer
@@ -176,16 +166,14 @@ final class AccountFirewallTest extends TestCase
 
         $request->attributes->set('_route', 'account_password_change');
 
-        try {
-            $auth->authenticate($request);
-            self::fail('Authentication should not proceed.');
-        } catch (AuthenticationException $authenticationException) {
-            $response = $auth->onAuthenticationFailure($request, $authenticationException);
-            self::assertSame($status, $response->getStatusCode());
-            self::assertNull($response->headers->get('WWW-Authenticate'));
-            self::assertSame($status === 429 ? '60' : null, $response->headers->get('Retry-After'));
-            self::assertSame(0, $calls);
-        }
+        self::assertFalse($auth->supports($request));
+        $db = $this->createStub(Connection::class);
+        $db->method('transactional')->willReturnCallback(static fn (callable $work): mixed => $work($db));
+        $db->method('fetchOne')->willReturn('[]');
+        $response = $this->passwordChangeResponse($request, $db);
+        self::assertSame($status, $response->getStatusCode());
+        self::assertNull($response->headers->get('WWW-Authenticate'));
+        self::assertSame($status === 429 ? '60' : null, $response->headers->get('Retry-After'));
     }
 
     /**
@@ -235,19 +223,13 @@ final class AccountFirewallTest extends TestCase
             $db->method('executeStatement')->willThrowException($error);
         } else {
             $request->bodyUnavailable = true;
+            $db->method('transactional')->willReturnCallback(static fn (callable $work): mixed => $work($db));
+            $db->method('fetchOne')->willReturn('[]');
         }
 
-        $auth = $this->authenticator(static fn (): never => throw new PrincipalResolutionException(), $db);
-
-        try {
-            $auth->authenticate($request);
-            self::fail('Authentication should not proceed.');
-        } catch (AuthenticationException $authenticationException) {
-            self::assertNull($authenticationException->getPrevious()?->getPrevious());
-            $response = $auth->onAuthenticationFailure($request, $authenticationException);
-            self::assertSame($status, $response->getStatusCode());
-            self::assertStringNotContainsString('private admission failure', (string) $response->getContent());
-        }
+        $response = $this->passwordChangeResponse($request, $db);
+        self::assertSame($status, $response->getStatusCode());
+        self::assertStringNotContainsString('private admission failure', (string) $response->getContent());
     }
 
     /**
@@ -288,25 +270,44 @@ final class AccountFirewallTest extends TestCase
      *
      * @phpstan-param Closure(): AuthenticatedUserPrincipal $principals
      */
-    private function authenticator(Closure $principals, ?Connection $db = null): AccountBearerAuthenticator
+    private function authenticator(Closure $principals): AccountBearerAuthenticator
     {
-        $clock = $this->createStub(Clock::class);
-        $transport = new CookieMutationAdmission(self::ORIGIN, str_repeat('k', 32));
-        $attempts = new AccountAuthAttempts(
-            new DbalAccountAuthAttempts($db ?? $this->createStub(Connection::class), $clock),
-            str_repeat('a', 64)
-        );
-
         return new AccountBearerAuthenticator(
             $principals,
-            $transport,
-            new AccountAuthInput($transport, $attempts, $clock),
-            new AccountResponse(
-                new AccountCookies(),
-                $clock,
-                new SafeHttpErrorPolicy(true),
-                $this->createStub(SafeHttpDiagnostics::class)
-            )
+            new CookieMutationAdmission(self::ORIGIN, str_repeat('k', 32)),
+            $this->responder($this->createStub(Clock::class))
+        );
+    }
+
+    /**
+     * Exercises password change refusals without constructing password operations
+     */
+    private function passwordChangeResponse(Request $request, Connection $db): JsonResponse
+    {
+        $clock = $this->createStub(Clock::class);
+        $attempts = new AccountAuthAttempts(new DbalAccountAuthAttempts($db, $clock), str_repeat('a', 64));
+        $responder = $this->responder($clock);
+        $admission = AccountActionFixture::admission(
+            new CookieMutationAdmission(self::ORIGIN, str_repeat('k', 32)),
+            $attempts,
+            $clock,
+            $responder
+        );
+        $action = new ReflectionClass(ChangePasswordAction::class)->newInstanceWithoutConstructor();
+
+        return AccountActionFixture::submit($admission, $responder, $action->handle(...), $request, $request);
+    }
+
+    /**
+     * Supplies the safe failure presenter
+     */
+    private function responder(Clock $clock): AccountResponse
+    {
+        return new AccountResponse(
+            new AccountCookies(),
+            $clock,
+            new SafeHttpErrorPolicy(true),
+            $this->createStub(SafeHttpDiagnostics::class)
         );
     }
 

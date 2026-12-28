@@ -28,8 +28,8 @@ return static function (ContainerConfigurator $container): void {
     foreach ([ActivateInvitationAction::class, CompletePasswordResetAction::class, ChangePasswordAction::class] as $action) {
         $services->get($action)->arg('$policy', service_closure(NewPasswordPolicy::class));
     }
-    $currentPrincipal = service_closure('project.account.current_principal');
-    $services->get(ChangePasswordAction::class)->arg('$principals', $currentPrincipal);
+    $services->get(ChangePasswordAction::class)
+        ->arg('$principals', service_closure('project.account.bearer_principal'));
     $services->get(RequestPasswordResetAction::class)
         ->arg('$monotonicNanoseconds', closure('hrtime'))
         ->arg('$waitMicroseconds', closure('usleep'));

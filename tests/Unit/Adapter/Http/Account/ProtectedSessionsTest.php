@@ -10,19 +10,15 @@ use App\Adapter\Http\Action\Api\V1\Me\Sessions\ListOwnSessionsAction;
 use App\Adapter\Http\Action\Api\V1\Me\Sessions\RevokeOwnSessionAction;
 use App\Adapter\Http\Action\Api\V1\Users\Sessions\ListUserSessionsAction;
 use App\Adapter\Http\Action\Api\V1\Users\Sessions\RevokeUserSessionAction;
-use App\Adapter\Http\Input\Account\AccountAuthInput;
 use App\Adapter\Http\Input\Account\SessionPageInput;
 use App\Adapter\Http\Responder\Api\V1\Sessions\ListSessionsResponder;
 use App\Adapter\Http\Responder\Api\V1\Sessions\RevokeSessionResponder;
 use App\Adapter\Http\Response\AccountResponse;
-use App\Adapter\Persistence\Access\DbalAccountAuthAttempts;
-use App\Adapter\Security\Access\AccountAuthAttempts;
 use App\Adapter\Security\Access\AccountCookies;
 use App\Adapter\Security\Access\AccountIdentity;
 use App\Adapter\Security\Access\CookieMutationAdmission;
 use App\Tests\Fixture\Account\AccountActionFixture;
 use DateTimeImmutable;
-use Doctrine\DBAL\Connection;
 use Fight\AccessControl\Application\AccessControl\Timing\Service\Clock;
 use Fight\AccessControl\Domain\AccessControl\Authorization\AuthenticatedUserPrincipal;
 use Fight\AccessControl\Domain\AccessControl\Authorization\PrincipalPermission;
@@ -52,6 +48,7 @@ use Fight\Common\Adapter\Http\Error\SafeHttpErrorPolicy;
 use Fight\Common\Application\Error\Exception\ResourceNotFound;
 use Fight\Common\Application\Messaging\Command\CommandBus;
 use Fight\Common\Application\Messaging\Query\QueryBus;
+use Fight\Common\Application\Validation\ValidationService;
 use Fight\Common\Domain\Collection\ArrayList;
 use Fight\Common\Domain\Repository\ResultSet;
 use Fight\Common\Domain\Value\Internet\EmailAddress;
@@ -62,12 +59,9 @@ use Symfony\Component\HttpFoundation\Request;
 /**
  * Verifies protected session admission and the public session wire contract
  */
-#[CoversClass(AccountAuthAttempts::class)]
-#[CoversClass(AccountAuthInput::class)]
 #[CoversClass(AccountCookies::class)]
 #[CoversClass(CookieMutationAdmission::class)]
 #[CoversClass(CurrentSessionConflict::class)]
-#[CoversClass(DbalAccountAuthAttempts::class)]
 #[CoversClass(ListOwnSessionsAction::class)]
 #[CoversClass(ListUserSessionsAction::class)]
 #[CoversClass(ListSessionsResponder::class)]
@@ -368,16 +362,14 @@ final class ProtectedSessionsTest extends TestCase
         CommandBus $commands,
         ?UserId $target = null
     ): array {
-        $clock = $this->createStub(Clock::class);
-        $db = $this->createStub(Connection::class);
-        $attempts = new AccountAuthAttempts(new DbalAccountAuthAttempts($db, $clock), str_repeat('a', 64));
-        $input = new AccountAuthInput($this->transport(), $attempts, $clock);
+        $transport = $this->transport();
         $responses = new RevokeSessionResponder($this->responder());
 
         return [
-            new RevokeOwnSessionAction($input, $sessions, $commands, $responses),
+            new RevokeOwnSessionAction($transport, $sessions, $commands, $responses),
             new RevokeUserSessionAction(
-                $input,
+                $transport,
+                new ValidationService(),
                 $this->administration($target ?? UserId::generate(), 'DELETE_SESSIONS'),
                 $sessions,
                 $commands,

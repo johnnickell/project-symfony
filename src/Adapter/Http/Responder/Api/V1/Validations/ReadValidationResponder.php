@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace App\Adapter\Http\Responder\Api\V1\Validations;
 
-use App\Adapter\Http\Input\Account\PublicFormSchemas;
 use Fight\Common\Application\Error\Exception\ResourceNotFound;
 use ProjectTooling\OpenApi\OpenApiResponse;
+use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\HttpFoundation\JsonResponse;
 
 /**
@@ -16,10 +16,12 @@ use Symfony\Component\HttpFoundation\JsonResponse;
  */
 final readonly class ReadValidationResponder
 {
+    public const string DIRECTORY = 'var/storage/validations';
+
     /**
      * Constructs ReadValidationResponder
      */
-    public function __construct(private PublicFormSchemas $forms)
+    public function __construct(private string $directory, private Filesystem $filesystem)
     {
     }
 
@@ -29,7 +31,12 @@ final readonly class ReadValidationResponder
     #[OpenApiResponse('account_form_schema', 'Form', [400, 403, 404, 500])]
     public function respond(string $formName): JsonResponse
     {
-        $schema = $this->forms->find($formName) ?? throw new ResourceNotFound();
+        $file = $this->directory.'/'.$formName.'.validations.json';
+        if (preg_match('/\A[a-z][a-z0-9_]{0,63}\z/', $formName) !== 1 || !$this->filesystem->exists($file)) {
+            throw new ResourceNotFound();
+        }
+
+        $schema = json_decode($this->filesystem->readFile($file), true, flags: JSON_THROW_ON_ERROR);
 
         return new JsonResponse(['status' => 'success', 'data' => $schema], headers: ['Cache-Control' => 'no-store']);
     }

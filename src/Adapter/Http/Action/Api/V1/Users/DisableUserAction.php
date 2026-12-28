@@ -10,6 +10,7 @@ use App\Adapter\Http\Responder\Api\V1\Users\ChangeUserLifecycleResponder;
 use App\Adapter\Security\Access\AccountIdentity;
 use Fight\AccessControl\Domain\AccessControl\User\Command\DisableUser;
 use Fight\AccessControl\Domain\AccessControl\User\UserId;
+use Fight\Common\Application\Attribute\JsonBody;
 use Fight\Common\Application\Attribute\Validation;
 use Fight\Common\Application\Error\Exception\StateConflict;
 use Fight\Common\Application\HttpFoundation\HttpMethod;
@@ -47,6 +48,7 @@ final readonly class DisableUserAction
         AccountWire::BEARER,
         body: ['confirm' => AccountWire::CONFIRMED]
     )]
+    #[JsonBody]
     #[Validation(rules: [['field' => 'confirm', 'label' => 'Confirmation', 'rules' => 'required|true']])]
     #[IsGranted('PERMISSION_TO:DISABLE_USERS')]
     #[Route(
