@@ -32,11 +32,30 @@ final readonly class ReadValidationResponder
     public function respond(string $formName): JsonResponse
     {
         $file = $this->directory.'/'.$formName.'.validations.json';
-        if (preg_match('/\A[a-z][a-z0-9_]{0,63}\z/', $formName) !== 1 || !$this->filesystem->exists($file)) {
+        if (preg_match('/\A[a-z][a-z0-9_]{0,63}\z/', $formName) !== 1) {
             throw new ResourceNotFound();
         }
 
-        $schema = json_decode($this->filesystem->readFile($file), true, flags: JSON_THROW_ON_ERROR);
+        // Fight Common holds an exclusive lock on this parent during publication.
+        $parent = @fopen(dirname($this->directory), 'rb');
+        try {
+            if ($parent === false || !flock($parent, LOCK_SH)) {
+                throw new ResourceNotFound();
+            }
+
+            clearstatcache(true, $file);
+            if (!$this->filesystem->exists($file)) {
+                throw new ResourceNotFound();
+            }
+
+            $json = $this->filesystem->readFile($file);
+        } finally {
+            if ($parent !== false) {
+                fclose($parent);
+            }
+        }
+
+        $schema = json_decode($json, true, flags: JSON_THROW_ON_ERROR);
 
         return new JsonResponse(['status' => 'success', 'data' => $schema], headers: ['Cache-Control' => 'no-store']);
     }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Adapter\Console\Account;
 
+use App\Adapter\Account\AccountOrigin;
 use App\Adapter\Console\LocalCheckoutOrigin;
 use Fight\AccessControl\Application\AccessControl\Timing\Service\Clock;
 use Fight\AccessControl\Domain\AccessControl\ActivationGrant\ActivationDeliveryId;
@@ -26,9 +27,9 @@ use Throwable;
 /**
  * Class DeliverAccountCredentialsCommand
  *
- * Processes a bounded batch of local invitation and password reset work
+ * Processes a bounded batch of invitation and password reset work
  */
-#[AsCommand('app:account:deliver', 'Process one batch of local invitations and password resets')]
+#[AsCommand('app:account:deliver', 'Process one batch of invitations and password resets')]
 final class DeliverAccountCredentialsCommand extends Command
 {
     private const int LIMIT_PER_KIND = 25;
@@ -42,7 +43,8 @@ final class DeliverAccountCredentialsCommand extends Command
         private readonly CommandBus $commandBus,
         private readonly Clock $clock,
         private readonly ?string $configuredOrigin,
-        private readonly ?string $verifiedCheckoutOrigin
+        private readonly ?string $verifiedCheckoutOrigin,
+        private readonly ?string $deploymentOrigin
     ) {
         parent::__construct();
     }
@@ -52,8 +54,15 @@ final class DeliverAccountCredentialsCommand extends Command
      */
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
-        if (!LocalCheckoutOrigin::matches($this->configuredOrigin, $this->verifiedCheckoutOrigin)) {
-            $output->writeln('Account delivery needs the verified HTTPS origin. Check local account readiness.');
+        $allowed = match ($this->verifiedCheckoutOrigin) {
+            null, '' => $this->configuredOrigin === $this->deploymentOrigin
+                && AccountOrigin::isCanonicalHttps($this->configuredOrigin),
+            default => LocalCheckoutOrigin::matches($this->configuredOrigin, $this->verifiedCheckoutOrigin)
+        };
+        if (!$allowed) {
+            $output->writeln(
+                'Account delivery requires the verified checkout origin or matching ACCOUNT_DELIVERY_ORIGIN.'
+            );
 
             return Command::FAILURE;
         }

@@ -41,6 +41,7 @@ use Fight\Common\Domain\Value\Internet\EmailAddress;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
 
@@ -264,6 +265,29 @@ final class CurrentPrincipalTest extends TestCase
             self::assertSame(['password'], $confirmation['rules'][1]['depends_on']);
             self::assertSame(['password'], $confirmation['rules'][1]['args']);
         }
+    }
+
+    /**
+     * Rejects an unsafe name or a runtime that has never published schemas
+     */
+    #[DataProvider('unavailableValidationFiles')]
+    public function testCannotReadUnavailableValidationFiles(string $directory, string $form): void
+    {
+        $responder = new ReadValidationResponder($directory, new Filesystem());
+
+        $this->expectException(ResourceNotFound::class);
+        $responder->respond($form);
+    }
+
+    /**
+     * Supplies invalid form names and an absent storage parent
+     *
+     * @return iterable<array{string, string}>
+     */
+    public static function unavailableValidationFiles(): iterable
+    {
+        yield 'invalid form name' => [__DIR__.'/validations', '../login'];
+        yield 'no export directory' => [__FILE__.'/storage/validations', 'login'];
     }
 
     /**

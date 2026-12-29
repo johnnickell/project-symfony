@@ -122,7 +122,7 @@ failure:
 1. Prepared runtime and locked dependencies (the same capability inspection used by doctor).
 2. Strict, noninteractive Composer validation, then actual platform requirements.
 3. PHP syntax for `config/`, `public/`, `scripts/` and `src/`.
-4. Export and check browser form metadata in the private `var/storage/validations/` directory.
+4. Export and check browser form metadata in `var/cache/form-validation-build/validations/`.
 5. Symfony test kernel boot, using the direct diagnostic below.
 6. Installed Fight Common PHPCS, PHPStan without progress, Deptrac with fail-on-uncovered/report-uncovered/
    report-skipped, then Deptrac unassigned without cache.

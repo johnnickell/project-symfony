@@ -61,7 +61,7 @@ trait PublicFormSchemaFixture
                 + $passwords
         ];
         $files = [];
-        $directory = '/fixture/validations';
+        $directory = __DIR__.'/validations';
         foreach ($forms as $name => $fields) {
             $files[$directory.'/'.$name.'.validations.json'] = json_encode([
                 'schema_version' => 1,

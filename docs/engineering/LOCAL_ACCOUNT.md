@@ -118,13 +118,21 @@ Supply a dedicated PostgreSQL database, provisioned on an empty schema. Set `DAT
 The application and account rate admission use separate connections to the same database. Point
 `ACCOUNT_CSRF_KEY_FILE`, `ACCOUNT_AUTH_KEY_FILE` and `ACCOUNT_SIGNING_KEY_FILE` at private runtime files;
 keep the same keys across processes serving the same installation. Keep secrets out of dotenv and logs.
-Run migrations explicitly through the Console; an HTML response does not establish account readiness.
-Check the real HTTPS CSRF response, login and an authenticated request before calling the account runtime ready.
+Run migrations explicitly through the Console. After installing Composer dependencies and before serving a
+release, run `php scripts/form-validations.php export` from the application root with the runtime's PHP.
+Keep the generated files under `var/storage/validations/` readable by the app and outside the web root.
+Check that `GET /api/v1/validations/login` returns HTTP 200 with `form_name: login` and a
+`revision`. Also check the HTTPS CSRF response, login and an authenticated request before calling
+the account runtime ready.
 
-Fight ingress, Mailpit and the local delivery worker are not required for login or authenticated account API
-requests. To send credential mail, set `ACCOUNT_MAILER_DSN` to the deployment's secret SMTP DSN and
-`ACCOUNT_MAIL_FROM` to a sender verified by the provider. Keep the exact HTTPS `APP_ORIGIN` set so links point
-to the correct installation. The local Compose defaults use private Mailpit.
+Fight ingress and Mailpit are optional. To send credential mail, set `ACCOUNT_MAILER_DSN` to the deployment's
+secret SMTP DSN and `ACCOUNT_MAIL_FROM` to a sender verified by the provider. Point
+`ACCOUNT_DELIVERY_KEY_FILE` to the same private delivery key in the web and worker processes. Set
+`ACCOUNT_DELIVERY_ORIGIN` to the exact HTTPS `APP_ORIGIN` in the worker environment. This enables the existing `app:account:deliver` command for
+the deployment. For a one-off batch in production, run
+`php scripts/console.php --env=prod --no-debug app:account:deliver` with that runtime's configuration. Use the
+same command and environment for scheduled batches. Local Compose uses the verified checkout origin
+and private Mailpit by default.
 
 ## Verify the database and apply pending migrations
 

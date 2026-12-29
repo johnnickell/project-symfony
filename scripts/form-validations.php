@@ -21,11 +21,19 @@ try {
     }
 
     $directory = dirname(__DIR__).'/'.ReadValidationResponder::DIRECTORY;
-    match ($argv[1] ?? 'export') {
-        'export' => ValidationExporter::export($actions, $directory),
-        'check'  => ValidationExporter::check($actions, $directory),
-        default  => throw new RuntimeException('Usage: php scripts/form-validations.php [export|check]'),
-    };
+    $mode = $argv[1] ?? 'export';
+
+    if ($mode === 'verify') {
+        $directory = dirname(__DIR__).'/var/cache/form-validation-build/validations';
+        ValidationExporter::export($actions, $directory);
+        ValidationExporter::check($actions, $directory);
+    } else {
+        match ($mode) {
+            'export' => ValidationExporter::export($actions, $directory),
+            'check'  => ValidationExporter::check($actions, $directory),
+            default  => throw new RuntimeException('Usage: php scripts/form-validations.php [export|check|verify]'),
+        };
+    }
 } catch (RuntimeException $error) {
     fwrite(STDERR, $error->getMessage()."\n");
     exit(1);

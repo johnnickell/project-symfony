@@ -196,6 +196,7 @@ Export the private OpenAPI 3.1 document from the prepared checkout:
 
 ```sh
 mkdir -p var/reports
+./bin/exec php scripts/form-validations.php export
 ./bin/exec php scripts/account-openapi.php > var/reports/account-openapi.json.tmp &&
   mv var/reports/account-openapi.json.tmp var/reports/account-openapi.json
 ```
@@ -203,7 +204,7 @@ mkdir -p var/reports
 The export uses Symfony’s `local` route collection for methods and paths, the Actions’ OpenAPI attributes for
 inputs, the Responders’ attributes for responses, and the installed AccessControl schema carriers for reused types. It is not served over
 HTTP. The public `GET /api/v1/validations/{formName}` route serves the browser-safe rules that Fight Common
-exports to private storage during preparation and build.
+exports to private storage during local runtime preparation or direct HTTPS release setup.
 
 With the required account configuration, Symfony serves login, activation, password reset and password change,
 along with CSRF bootstrap, `GET /api/v1/me`, session refresh and logout. Separately authorized users can list or revoke

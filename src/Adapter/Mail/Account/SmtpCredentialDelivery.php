@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Adapter\Mail\Account;
 
+use App\Adapter\Account\AccountOrigin;
 use Closure;
 use Fight\AccessControl\Application\AccessControl\CredentialDelivery\Service\CredentialDeliveryInvocation;
 use Fight\AccessControl\Application\AccessControl\CredentialDelivery\Service\CredentialDeliveryOutcome;
@@ -38,12 +39,7 @@ final readonly class SmtpCredentialDelivery implements CredentialDeliveryProvide
         private string $origin,
         private string $sender
     ) {
-        $label = '[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?';
-        $host = "~\Ahttps://(?:$label\.)*$label(?::([1-9][0-9]{0,4}))?\z~";
-        if (
-            strlen($origin) > 261 || preg_match($host, $origin, $parts) !== 1
-            || (isset($parts[1]) && (strlen($origin) > 253 || (int) $parts[1] > 65535 || $parts[1] === '443'))
-        ) {
+        if (!AccountOrigin::isCanonicalHttps($origin)) {
             throw new InvalidArgumentException('Credential mail requires an exact configured HTTPS origin.');
         }
     }

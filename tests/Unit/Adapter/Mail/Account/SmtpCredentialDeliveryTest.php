@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Adapter\Mail\Account;
 
+use App\Adapter\Account\AccountOrigin;
 use App\Adapter\Mail\Account\SmtpCredentialDelivery;
 use DateTimeImmutable;
 use Fight\AccessControl\Application\AccessControl\CredentialDelivery\Service\CredentialDeliveryInvocation;
@@ -30,6 +31,7 @@ use Symfony\Component\Mime\Email;
 /**
  * Class SmtpCredentialDeliveryTest
  */
+#[CoversClass(AccountOrigin::class)]
 #[CoversClass(SmtpCredentialDelivery::class)]
 final class SmtpCredentialDeliveryTest extends TestCase
 {

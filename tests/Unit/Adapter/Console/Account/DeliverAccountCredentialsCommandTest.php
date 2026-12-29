@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Adapter\Console\Account;
 
+use App\Adapter\Account\AccountOrigin;
 use App\Adapter\Console\Account\DeliverAccountCredentialsCommand;
 use App\Adapter\Console\LocalCheckoutOrigin;
 use DateTimeImmutable;
@@ -32,20 +33,26 @@ use RuntimeException;
 use Symfony\Component\Console\Tester\CommandTester;
 
 /**
- * Tests bounded discovery and exact work dispatch through the local console
+ * Tests bounded discovery and exact work dispatch through the Console
  */
+#[CoversClass(AccountOrigin::class)]
 #[CoversClass(DeliverAccountCredentialsCommand::class)]
 #[CoversClass(LocalCheckoutOrigin::class)]
 final class DeliverAccountCredentialsCommandTest extends TestCase
 {
     private const string ORIGIN = 'https://worker.localhost:18483';
 
+    private const string DEPLOYMENT_ORIGIN = 'https://accounts.example.test';
+
     /**
      * Rejects an unverified origin before looking up work
      */
     #[DataProvider('unverifiedOrigins')]
-    public function testUnverifiedOriginStopsBeforeDiscovery(?string $origin, ?string $verified): void
-    {
+    public function testUnverifiedOriginStopsBeforeDiscovery(
+        ?string $origin,
+        ?string $verified,
+        ?string $deployment = null
+    ): void {
         $invitations = $this->createMock(ActivationGrantRepository::class);
         $invitations->expects($this->never())->method('findExpired');
         $invitations->expects($this->never())->method('findDue');
@@ -57,22 +64,28 @@ final class DeliverAccountCredentialsCommandTest extends TestCase
             $bus,
             $this->createStub(Clock::class),
             $origin,
-            $verified
+            $verified,
+            $deployment
         ));
 
         self::assertSame(1, $tester->execute([]));
-        self::assertStringContainsString('Check local account readiness.', $tester->getDisplay());
+        self::assertStringContainsString('matching ACCOUNT_DELIVERY_ORIGIN', $tester->getDisplay());
     }
 
     /**
      * Supplies absent, mismatched and malformed origins
      *
-     * @return iterable<array{?string, ?string}>
+     * @return iterable<array{?string, ?string, 2?: ?string}>
      */
     public static function unverifiedOrigins(): iterable
     {
         yield 'missing origin' => [null, self::ORIGIN];
         yield 'no verified listener' => [self::ORIGIN, null];
+        yield 'no origin configuration' => [null, '', null];
+        yield 'no deployment approval' => [self::DEPLOYMENT_ORIGIN, ''];
+        yield 'different deployment approval' => [self::DEPLOYMENT_ORIGIN, '', 'https://other.example.test'];
+        yield 'invalid deployment origin' => ['http://accounts.example.test', '', 'http://accounts.example.test'];
+        yield 'checkout binding takes precedence' => [self::DEPLOYMENT_ORIGIN, self::ORIGIN, self::DEPLOYMENT_ORIGIN];
         yield 'different listener' => ['https://peer.localhost:18483', self::ORIGIN];
         yield 'invalid binding' => ['http://worker.localhost:18483', 'http://worker.localhost:18483'];
         yield 'privileged port' => ['https://worker.localhost:1000', 'https://worker.localhost:1000'];
@@ -87,7 +100,7 @@ final class DeliverAccountCredentialsCommandTest extends TestCase
      * Tests that one batch expires and attempts each family without claiming successful delivery
      */
     #[DataProvider('verifiedOrigins')]
-    public function testDispatchesOnlyExactBoundedWork(string $origin): void
+    public function testDispatchesOnlyExactBoundedWork(string $origin, ?string $deployment = null): void
     {
         $at = new DateTimeImmutable('2026-12-02T12:00:00Z');
         $owner = UserId::generate();
@@ -125,7 +138,8 @@ final class DeliverAccountCredentialsCommandTest extends TestCase
             $bus,
             $clock,
             $origin,
-            $origin
+            $deployment === null ? $origin : '',
+            $deployment
         ));
 
         self::assertSame(0, $tester->execute([]));
@@ -149,13 +163,14 @@ final class DeliverAccountCredentialsCommandTest extends TestCase
     }
 
     /**
-     * Supplies verified loopback and Fight origins, including the longest valid TASK hostname
+     * Supplies verified checkout and explicitly configured deployment origins
      *
-     * @return iterable<array{string}>
+     * @return iterable<array{string, 1?: string}>
      */
     public static function verifiedOrigins(): iterable
     {
         yield 'loopback' => [self::ORIGIN];
+        yield 'deployment' => [self::DEPLOYMENT_ORIGIN, self::DEPLOYMENT_ORIGIN];
         yield 'Fight primary' => ['https://local.example.test'];
         yield 'Fight TASK at DNS limit' => [
             'https://task-00027-0123456789.local.'.str_repeat(str_repeat('a', 63).'.', 3).str_repeat('b', 33)
@@ -200,7 +215,8 @@ final class DeliverAccountCredentialsCommandTest extends TestCase
             $bus,
             $clock,
             self::ORIGIN,
-            self::ORIGIN
+            self::ORIGIN,
+            null
         ));
 
         self::assertSame(1, $tester->execute([]));
@@ -245,7 +261,8 @@ final class DeliverAccountCredentialsCommandTest extends TestCase
             $bus,
             $clock,
             self::ORIGIN,
-            self::ORIGIN
+            self::ORIGIN,
+            null
         ));
 
         self::assertSame(1, $tester->execute([], ['verbosity' => 256]));
