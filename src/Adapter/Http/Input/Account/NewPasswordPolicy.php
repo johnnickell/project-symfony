@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Adapter\Http\Input\Account;
 
-use App\Adapter\Http\Input\PasswordReplacementForm;
 use Fight\Common\Application\Error\Exception\ServiceUnavailable;
 use SensitiveParameter;
 
@@ -31,10 +30,7 @@ final readonly class NewPasswordPolicy
     public function requireAccepted(#[SensitiveParameter] string $candidate): void
     {
         if (
-            !mb_check_encoding($candidate, 'UTF-8')
-            || mb_strlen($candidate, 'UTF-8') < PasswordReplacementForm::RULES['min']
-            || mb_strlen($candidate, 'UTF-8') > PasswordReplacementForm::RULES['max']
-            || preg_match('/\p{Lu}/u', $candidate) !== 1 || preg_match('/\p{Ll}/u', $candidate) !== 1
+            preg_match('/\p{Lu}/u', $candidate) !== 1 || preg_match('/\p{Ll}/u', $candidate) !== 1
             || preg_match('/\p{N}/u', $candidate) !== 1 || preg_match('/[\p{P}\p{S}]/u', $candidate) !== 1
         ) {
             throw new NewPasswordRejected();
