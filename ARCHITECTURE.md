@@ -37,9 +37,12 @@ retry, ordering, idempotency or exactly-once guarantee. Document each guarantee 
 ## Symfony composition
 
 Symfony owns namespace loading, service definitions, aliases, autoconfiguration, compiler passes, environment
-configuration and every persistence/presentation adapter. There is no Fight bundle. Keep the composition root in
-`src/Adapter/Kernel.php`, `config/services.php`, and capability-scoped `config/common/` modules. These modules use
-Symfony's `ContainerConfigurator`; do not import another framework's container, registration signatures or globs.
+configuration and every persistence/presentation adapter. The Kernel loads the shared paths from
+`config/parameters/paths.php`, then Symfony and bundle settings from `config/packages/` and its environment
+directory. It then loads parameters
+from `config/services.php`, Fight Common integration from `config/common/`, explicit AccessControl bindings
+from `config/access/`, and project services from `config/application/`. In tests it loads `config/services_test.php`
+last. Repository implementations and their package interface aliases live together in `config/application/repositories.php`.
 
 Reuse shared registered services, handlers and buses. Do not construct a parallel service graph or use a
 container in Domain/Application code. Service-aware routers and compiler passes are composition machinery.
@@ -47,20 +50,27 @@ Dispatch package and owned messages through configured bus pipelines, including 
 filter list does not authorize direct handler calls. Registration is neither execution nor authorization.
 
 `public/index.php` explicitly wraps the bare Kernel with `AccountWebKernel`. Outside `/api/v1/` it uses Fight
-Common's Symfony JSON middleware. Account Actions read their own bounded bodies only after transport admission;
-Common's eager decoder does not see account JSON. The web adapter emits the packed client's exact `Cache-Control: no-store` for those non-cacheable JSON responses; Symfony otherwise adds `private`. The adapter preserves the response cookies. Console and production boot checks use the bare Kernel. Keep test-only JSON routes and messaging fixtures out of production.
+Common's Symfony JSON middleware. Account JSON follows the ordered admission and validation flow below.
+The web adapter emits the packed client's exact `Cache-Control: no-store` for those non-cacheable JSON responses;
+Symfony otherwise adds `private`. The adapter preserves the response cookies. Console and production boot checks
+use the bare Kernel. Keep test-only JSON routes and messaging fixtures out of production.
 Existing lazy messaging visibility is owned adapter behavior, not permission to expose every service.
 
 ## Transport and future integrations
 
 Use `handle()` on HTTP Actions and `respond()` on Responders under the [engineering standards](docs/engineering/STANDARDS.md#http).
-Actions declare Symfony routes on `handle()`. Configuration imports web and account API routes in every environment.
+Actions declare Symfony routes on `handle()`. Follow the URL under `Action/Api/V1/`. For example,
+`/api/v1/me/sessions` maps to `Me/Sessions/ListOwnSessionsAction`. Put its presentation under
+`Responder/Api/V1/`, sharing a Responder where contracts match. Symfony discovers conventional Actions and
+Responders by namespace and autowires their dependencies. Keep special arguments and development-only
+controllers explicit. Configuration imports the web and account API routes in every environment.
 Only the unenrolled `dev` loopback edge enables private web diagnostics. The web entrypoint otherwise pins
 debug off and uses the ordinary composition even if the selected dotenv environment is `dev` or `test`.
-Isolated tests boot the test Kernel explicitly. The [homepage Action](src/Adapter/Http/Action/Web/HomeAction.php)
-passes the configured application name to the [homepage Responder](src/Adapter/Http/Responder/Web/HomeResponder.php).
+Isolated tests boot the test Kernel explicitly. The [ClientAppAction](src/Adapter/Http/Action/Web/ClientAppAction.php)
+passes the configured application name to the [ClientAppResponder](src/Adapter/Http/Responder/Web/ClientAppResponder.php).
 The Responder renders the shell through Fight Common's `TemplateEngine` and sets its content security and referrer
-headers. The low-priority GET route serves browser deep links, not API, MCP, diagnostics, operational or asset paths.
+headers. ClientAppAction serves browser deep links on a low-priority GET route that excludes API, MCP,
+diagnostics, operational and asset paths.
 Serving the shell runs no business use case and grants no authority.
 
 The browser runs `/dist/bootstrap.js` first to remove private link material from the URL using the shared package's
@@ -81,26 +91,36 @@ The package owns authentication, access issuance, refresh rotation and logout. S
 no-store JSON and refresh only to the scoped Secure/HttpOnly/SameSite=Strict cookie. A bounded refresh conflict
 changes neither cookie and is not retried. A terminal refresh or admitted logout ends browser cookie authority;
 an operational failure does not prove server revocation. One stateless Symfony firewall covers `/api` in every environment.
-Only matched routes with an explicit real-method exception skip bearer authentication and use their own admission.
+Only matched routes with an explicit real-method exception skip firewall authentication. Password change still
+requires a live bearer principal, resolved by the Action after input validation.
+
+For Actions with `#[JsonBody]` and `#[Validation]`, the successful request follows this order:
 
 ```text
 HTTPS → AccountWebKernel → Symfony routing → stateless API firewall
-                                              ├─ exact exception → Action's own admission
-                                              └─ bearer → live User and session → Symfony identity
-                                                         → IsGranted → Action target checks → bus
+  ├─ protected JSON → live bearer principal → IsGranted → AccountRequestAdmission: transport and body limit
+  │  → Common decodes and validates → Action checks applicable target scope and dispatches
+  ├─ login, activation and reset → AccountRequestAdmission: transport, nonce proof and body limit
+  │  → Common decodes and validates → host rate checks → Action
+  └─ password change → AccountRequestAdmission: exact-origin JSON, rate check and body limit
+     → Common decodes and validates → Action resolves live bearer principal → password change
 ```
 
 The firewall verifies signed access claims once and uses the package's public principal provider to resolve the
 current User, session, Roles and Permissions. No JWT role or permission claim is used. The Symfony voter checks
-exact permission declarations on that identity. `/me` uses the configured query bus for its safe User view.
-Existing transaction and package guards still resolve fresh authority under their original boundaries, using
-verified claims from the Symfony identity rather than reading the Authorization header again.
+exact permission declarations on that identity. Actions reuse the admitted principal for attribution and check
+any conditional permissions or applicable target scope before dispatch. Routes that admit a target before
+reading JSON retain that order. `/me` uses the configured query bus
+for its safe User view. An admitted request can complete using that decision.
+Permission changes apply to subsequent requests. Package transactions enforce target consistency, credential
+validity, revisions and atomic audit.
 
 Activation and reset use exact-origin, bounded JSON with the nonce proof and a purpose-specific link credential.
 The reset request charges endpoint, peer and pseudonymous email budgets together and dispatches through the configured
 command bus. It returns one acknowledgement without identifying an account or sending mail. For password change,
-the firewall checks exact-origin JSON, charges the rate budget and validates the bounded body before resolving the
-bearer principal. The Action reuses that input and takes the target from the principal, not a cookie or body field.
+Symfony checks exact-origin JSON, charges the rate budget and passes the bounded form through Common validation.
+Only then does the Action resolve the live bearer principal through the same package provider the firewall uses.
+The target comes from that principal, not a cookie or body field.
 All three password-setting paths check unmodified Unicode structure and the same pinned local corpus before
 package work. The package owns grant redemption, activation with an ordinary session, and atomic password
 replacement, session revocation and audit.
@@ -140,13 +160,13 @@ collision leaves the predecessor unchanged. Each generation retains its origin e
 removed. Both grant repositories return only bounded work identities from due and expiry queries; they do not
 claim or send mail. They share the User, session and audit connection.
 
-The local Mailpit provider maps a package delivery invocation to a fragment-only invitation or reset link. It reads
-the User ID from that invocation's stored generation, not from the credential. The fixed SMTP transport has no
-external DSN. One stable Message-ID per purpose and generation lets the configured Mailpit ignore repeats while
-that message remains in the catcher; this is not exactly-once mail. The manual local-development Console worker reads only
-invitation and password-reset work from their repositories. It dispatches exact generation identities through the
-configured command bus. Package handlers commit the delivery claim, call Mailpit outside the transaction, then
-commit the outcome and its restricted audit evidence. Expiry and retries use the package state machine. The CLI
+The SMTP adapter maps a package delivery invocation to a fragment-only invitation or reset link. It reads
+the User ID from the stored delivery generation. The environment supplies the transport DSN and sender.
+Local development uses private Mailpit. A stable Message-ID identifies each purpose and generation.
+The manual local-development Console worker reads due invitation and password-reset identities from
+their repositories and dispatches the package Commands. Package handlers commit the delivery claim,
+call the configured provider outside the transaction, then commit the outcome and its restricted
+audit evidence. Expiry and retries use the package state machine. The CLI
 reports dispatches, not delivery success; an interrupted run does not undo earlier commits. The opt-in local
 Symfony Scheduler worker runs that same command in a fresh process each UTC minute. A checkout-local file lock
 fences competing workers, and ticks that fall during a scan are discarded. Restart starts from the current
@@ -156,7 +176,7 @@ No synchronous mail subscriber or email-change binding is installed.
 ```text
 Local operator ─────────────────────────────────────────┐
 Symfony Scheduler → checkout lock → one UTC minute tick ─┴→ bounded local CLI
-    → committed work lookup → package claim → checkout Mailpit → package outcome
+    → committed work lookup → package claim → configured SMTP transport → package outcome
 ```
 
 A confirmed local operator runs `access:bootstrap:admin` through native Symfony Console. The shared
@@ -168,20 +188,22 @@ queries. Recovery acts only on the exact eligible marked generation. Replacement
 that first changes the predecessor. Only the local Console exposes bootstrap and its recovery operations.
 
 Protected session routes use independent permissions for self-service and cross-user reads and revocations.
-Revocation rechecks the actor under the catalog, User and current session locks inside the package transaction.
-The administrative package handler also checks the installed managed Role and Permission and an existing target. Session lists sort by creation then ID; they omit owner IDs and unavailable device metadata
+Administrative admission checks the installed managed Role and Permission and the exact target before dispatch.
+The released package session port verifies target identity. Session lists sort by creation then ID. They omit owner
+IDs and unavailable device metadata
 is shown as unknown. Only Logout ends the current session from its own browser. The package commits revocation
 and restricted audit together; successful API responses and the package success event contain no reason.
 
-Invitation status requires `READ_USERS`; recovery requires `MANAGE_USER_INVITATIONS`. The guarded package
-transaction rechecks the actor under the catalog, User and current session locks and fences the target User.
+Invitation status requires `READ_USERS`. Recovery requires `MANAGE_USER_INVITATIONS` and checks invitation
+origin before dispatch. The package rechecks origin for correction. Retry and resend use the target User
+lock for the starter’s bootstrap-only Console boundary until their package use cases provide it.
 Retry only acts on an eligible generation; resend or correction can replace that generation, not the account.
 HTTP status and recovery admit ordinary invitations. The package query reports the persisted delivery status.
 The worker acts separately. Protected invitation requests use independently committed 60-second rolling
 actor budgets, with an additional target budget for recovery.
 
 HTTP issuance checks `INVITE_USERS` and, separately for a confirmed elevated invitation, `ASSIGN_SUPER_ADMIN`.
-Its two bus dispatches each check fresh authority and the exact role and target inside the package transaction.
+The two package transactions check the exact role and target before writing.
 The commits remain independent; post-commit notification failures do not undo them. A safe incomplete response
 reports only inspected state and never retries. A 201 additionally requires the intended membership, correlated
 package audit and the safe delivery view.
@@ -189,27 +211,36 @@ package audit and the safe delivery view.
 The protected directory and catalogs use package queries and explicit safe views. Each catalog has its own
 read permission; Role membership requires both Role and Permission read rights. As for active sessions, Doctrine
 counts and fetches the page separately using the same filter. Pages sort the full set with a stable ID tie-breaker.
-Concurrent writes can briefly change the count between reads; transaction-time authorization does not use that count.
+Concurrent writes can briefly change the count between reads.
 User role labels resolve by exact ID and expose no
 permission data. The workspace supplies the packed User detail with its administration service and an outcome
 callback, so it can show the result of a confirmed change alongside refreshed state. User lifecycle and assignment
-Actions require exact permissions and confirmation before
-package work. In the package transaction the catalog, actor, session and target checks guard against changes
-in authority or eligibility. Disable protects the last active managed Super Admin; assignment requires an
-active other user, and changing to Super Admin needs separate permission and confirmation. The package owns
-the state change and its audit.
+Actions require exact permissions and confirmation before dispatch. Disablement uses the package's eligibility
+and audit rules. Assigning Super Admin requires a separate permission and confirmation. The existing exact
+target and Role compatibility checks remain during assignment until the package assignment use cases replace
+them.
 
-Custom Role Actions recheck the exact mutation permission under the same catalog, actor and session fence.
-The released handlers own target eligibility, revision checks, membership changes and audit on that connection.
+Custom Role Actions check the exact mutation permission and dispatch directly. The released handlers own target
+eligibility, revision checks, membership changes and audit.
 Rename and removal map stale displayed revisions and later write conflicts to the same safe HTTP 409. Grant
 and revoke carry a single confirmed desired membership, not a bulk change; a no-op does not create a second
 mutation audit record. Acknowledgements do not carry authority snapshots. The workspace holds the packed Roles
 page's pending permission operation across authority refresh. With fresh read access in the same table visit,
 the pack reopens the panel and reads committed membership. A table query change discards the pending reread,
 not the server operation. The client does not retry the write. The private OpenAPI export combines the `local` route collection with
-operation attributes on Actions, response attributes on Responders and released AccessControl component schemas. The HTTP surface
-exposes only the allowlisted form metadata, not the document. Activation and reset forms describe the two password fields;
-link identifiers and credentials are supplied separately by the packed client and validated on the server.
+operation attributes on Actions, response attributes on Responders and released AccessControl component schemas.
+After host admission, `AccountRequestAdmission` calls Fight Common v2.2.0's `SymfonyValidationSubscriber` once.
+For `#[JsonBody]`, the subscriber decodes the bounded JSON and applies the resolved Action's `#[Validation]`
+rules. Operations that need to check a target before validating the rules use Common's decoder and validator
+separately in the Action.
+
+All five named browser forms use the Common subscriber. Nested JSON values return a generic HTTP 400 without
+field details. Browser-safe scalar rule failures can still return `data.fields`; private rule failures keep
+their generic errors. When a rejected login would show password feedback but no email error, the host uses
+Common's decoder to re-read the already bounded body and check that the email is canonical before showing that
+feedback. Common only puts decoded values in the request bag on success, so this error-only re-read is not a
+local parser or a second rule pass. The build exports the declarations to private schemas, which the validation
+endpoint serves to React Foundation for Formik.
 
 New schemas, mappings, repositories, migrations, records and presentation models belong here, but implementation
 requires an accepted, authorized TASK. Preserve legacy requirement authority under

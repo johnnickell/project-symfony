@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace App\Adapter\Http\Account;
 
-use App\Adapter\Http\Security\Account\ProtectedAccountAccess;
-use App\Adapter\Persistence\Access\AccountCatalogWriteLock;
 use App\Adapter\Persistence\Access\GuardedAccountCommit;
 use App\Application\Account\ManagedAccountPolicy;
 use Closure;
@@ -16,7 +14,6 @@ use Fight\AccessControl\Domain\AccessControl\ActivationGrant\Query\FindInvitatio
 use Fight\AccessControl\Domain\AccessControl\ActivationGrant\Query\InvitationDeliveryStatusView;
 use Fight\AccessControl\Domain\AccessControl\Audit\AuditAction;
 use Fight\AccessControl\Domain\AccessControl\Authorization\AuthenticatedUserPrincipal;
-use Fight\AccessControl\Domain\AccessControl\RefreshSession\RefreshSessionId;
 use Fight\AccessControl\Domain\AccessControl\Role\Role;
 use Fight\AccessControl\Domain\AccessControl\Role\RoleRepository;
 use Fight\AccessControl\Domain\AccessControl\User\Command\AssignRoleToUser;
@@ -25,8 +22,6 @@ use Fight\AccessControl\Domain\AccessControl\User\User;
 use Fight\AccessControl\Domain\AccessControl\User\UserId;
 use Fight\AccessControl\Domain\AccessControl\User\UserRepository;
 use Fight\AccessControl\Domain\AccessControl\User\UserState;
-use Fight\Common\Application\Error\Exception\AuthenticationRequired;
-use Fight\Common\Application\Error\Exception\PermissionDenied;
 use Fight\Common\Application\Error\Exception\StateConflict;
 use Fight\Common\Application\Messaging\Command\CommandBus;
 use Fight\Common\Application\Messaging\Query\QueryBus;
@@ -54,15 +49,12 @@ final readonly class AccountInvitationIssuer
      * Constructs AccountInvitationIssuer
      *
      * @phpstan-param Closure(UserId): bool $lockUserForWrite
-     * @phpstan-param Closure(RefreshSessionId): bool $lockRefreshSessionForWrite
-     */
+      */
     public function __construct(
         private Connection $connection,
         private Closure $lockUserForWrite,
-        private Closure $lockRefreshSessionForWrite,
         private GuardedAccountCommit $guardedAccountCommit,
         private ManagedAccountPolicy $managedAccountPolicy,
-        private ProtectedAccountAccess $protectedAccountAccess,
         private UserRepository $userRepository,
         private RoleRepository $roleRepository,
         private CommandBus $commandBus,
@@ -93,11 +85,11 @@ final readonly class AccountInvitationIssuer
         $assignmentDispatched = false;
         try {
             $this->guardedAccountCommit->dispatch(
-                fn() => $this->fence($principal, $elevated, $managedRole, $invitedUserId, $emailAddress, false),
+                fn() => $this->fence($managedRole, $invitedUserId, $emailAddress, false),
                 fn() => $this->commandBus->execute(new InvitePendingUser($actorUserId, $invitedUserId, $emailAddress))
             );
             $invitationDispatched = true;
-        } catch (AuthenticationRequired | PermissionDenied | StateConflict $failure) {
+        } catch (StateConflict $failure) {
             throw $failure;
         } catch (Throwable) {
             $invitationDispatched = false;
@@ -106,7 +98,7 @@ final readonly class AccountInvitationIssuer
         if ($invitationDispatched) {
             try {
                 $this->guardedAccountCommit->dispatch(
-                    fn() => $this->fence($principal, $elevated, $managedRole, $invitedUserId, $emailAddress, true),
+                    fn() => $this->fence($managedRole, $invitedUserId, $emailAddress, true),
                     fn() => $this->commandBus->dispatch(new CommandMessage(
                         $assignmentMessageId,
                         $this->clock->now(),
@@ -129,44 +121,19 @@ final readonly class AccountInvitationIssuer
     }
 
     /**
-     * Checks fresh authority and intended write under catalog, User and session locks
+     * Checks the intended role and pending target under the owning transaction
      */
     private function fence(
-        AuthenticatedUserPrincipal $principal,
-        bool $elevated,
         Role $managedRole,
         UserId $invitedUserId,
         EmailAddress $emailAddress,
         bool $assigning
     ): void {
-        AccountCatalogWriteLock::lock($this->connection);
-        $actorLocked = ($this->lockUserForWrite)($principal->getUserId());
-        $sessionLocked = ($this->lockRefreshSessionForWrite)($principal->getRefreshSessionId());
-        if (!$actorLocked || !$sessionLocked) {
-            throw new AuthenticationRequired();
-        }
-
-        $currentPrincipal = $this->protectedAccountAccess->requirePermission('INVITE_USERS');
-        if (
-            !$currentPrincipal->getUserId()->equals($principal->getUserId())
-            || !$currentPrincipal->getRefreshSessionId()->equals($principal->getRefreshSessionId())
-        ) {
-            throw new PermissionDenied();
-        }
-
-        if ($elevated) {
-            $this->protectedAccountAccess->requirePermission('ASSIGN_SUPER_ADMIN');
-        }
-
         if (!$this->roleRepository->validateCurrent($managedRole)) {
             throw new StateConflict();
         }
 
         if (!$assigning) {
-            if ($this->userRepository->getByEmail($emailAddress) !== null) {
-                throw new StateConflict();
-            }
-
             return;
         }
 
@@ -194,7 +161,6 @@ final readonly class AccountInvitationIssuer
     ): array {
         $data = ['user_id' => null, 'assignment' => 'unknown', 'audit' => 'unconfirmed', 'delivery' => null];
         try {
-            $this->protectedAccountAccess->requirePermission('INVITE_USERS');
             $pendingUser = $this->pendingTarget($invitedUserId, $emailAddress);
             if ($pendingUser === null) {
                 return $data;

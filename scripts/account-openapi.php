@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 use ProjectTooling\OpenApi\OpenApiOperation;
 use ProjectTooling\OpenApi\OpenApiResponse;
+use App\Adapter\Http\Responder\Api\V1\Validations\ReadValidationResponder;
 use App\Adapter\Kernel;
+use Fight\Common\Application\Attribute\Validation;
 use OpenApi\Analysis;
 use OpenApi\Annotations\OpenApi;
 use OpenApi\Annotations\Operation;
@@ -24,7 +26,17 @@ require $carriers.'/bootstrap.php';
 
 $kernel = new Kernel('local', false);
 $kernel->boot();
-$routes = $kernel->getContainer()->get('router')->getRouteCollection();
+$container = $kernel->getContainer();
+$routes = $container->get('router')->getRouteCollection();
+$suffix = '.validations.json';
+$schemas = glob(dirname(__DIR__).'/'.ReadValidationResponder::DIRECTORY.'/*'.$suffix);
+if ($schemas === false || $schemas === []) {
+    throw new RuntimeException('Export the private browser form schemas before exporting OpenAPI.');
+}
+$formNames = array_map(
+    static fn (string $file): string => basename($file, $suffix),
+    $schemas
+);
 $contract = require __DIR__.'/account-openapi-contract.php';
 $readMetadata = static function (string $controller, string $attribute): array {
     $method = ReflectionMethod::createFromMethodName($controller);
@@ -57,9 +69,14 @@ foreach ($routes as $name => $route) {
     unset($actions[$controller][$name], $responders[$responder][$name]);
 
     $operation = ($contract['describe'])($declaration, $response);
+    $controllerMethod = ReflectionMethod::createFromMethodName($controller);
+    $validation = $controllerMethod->getAttributes(Validation::class)[0] ?? null;
+    if ($validation?->newInstance()->formName() !== null) {
+        $operation['responses'][400]['description'] .= '. Browser-safe rule failures return '
+            .'data.fields keyed by body.<field>, with approved field messages.';
+    }
     if (str_contains($operation['summary'], '%permissions%')) {
         $permissions = [];
-        $controllerMethod = ReflectionMethod::createFromMethodName($controller);
         foreach ($controllerMethod->getAttributes(IsGranted::class) as $attribute) {
             $permission = $attribute->newInstance()->attribute;
             if (is_string($permission) && str_starts_with($permission, 'PERMISSION_TO:')) {

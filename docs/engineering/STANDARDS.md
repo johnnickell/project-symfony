@@ -47,24 +47,32 @@ Use Action–Domain–Responder. One final Action represents one interaction and
 entrypoint. Its Responder exposes `respond()` and owns status, headers and representation. Bind Symfony routes to
 the Action's `handle()` method; do not import Slim callable syntax or PSR response conventions into HttpFoundation.
 This replaces the earlier invokable-Action preference. The homepage example is
-`src/Adapter/Http/Action/Web/HomeAction.php` with `HomeResponder.php` in the same presentation boundary.
+`src/Adapter/Http/Action/Web/ClientAppAction.php` with `ClientAppResponder.php` in the same presentation boundary.
 
-- Actions map validated input and trusted actor/target context, dispatch one package or justified owned use case,
-  and delegate presentation. No business policy, persistence, transaction control or external-provider work.
+- Actions validate input, admit the caller, build a typed Command or Query and dispatch through its bus.
+  Responders present the result. AccessControl owns business eligibility, invariants, orchestration,
+  transactions, audit requirements and recovery.
 - Responders receive safe Views or explicit presentation context. They do not fetch missing business data or make
   policy decisions. Do not expose entities, hashes, credentials, grants or persistence models.
 - A purely presentational HTML page needs no invented command, query, handler or Domain layer. Preserve its route,
   content, escaping and configured application name. Do not impose JSend on HTML.
 - Keep PHP properties camelCase; explicitly map JSON and database fields to snake_case where those contracts exist.
-- Authentication/transport gates are early checks, not the sole policy authority. Enforce permission, ownership and
-  target decisions against authoritative state on every entry path. Role names, UI reachability, service presence
-  and client-provided authority do not grant access. Do not duplicate package-owned invariants.
+- Authenticate callers and check permissions and applicable target scope before dispatch on every entry path.
+  Use that admission decision for the request. Keep target consistency, credential validity, revisions and audit
+  in the owning operation. Reuse package-owned invariants.
 - Sanitize public errors. A generic lookup failure is not automatically a public 404. Exact envelopes, validation,
   error/OpenAPI and security semantics remain with WF-003 and downstream requirements.
 
 Where supported metadata is used, group attributes in source order: OpenAPI → input source → Validation → access
 requirements → other metadata, one attribute block each. Preserve repeatable-group ordering and supported targets;
 Responder metadata normally describes responses. This is presentation order, not security execution order.
+
+Declare supported form validation on the receiving Action using Fight Common's `#[Validation]`.
+Use Common's `#[JsonBody]` for ordinary closed JSON after host admission. Name declarations only for forms
+that the browser renders. Mark private rule entries with `'serverOnly' => true`. The build uses
+[Fight Common's validation exporter](https://github.com/johnnickell/fight-common/blob/v2.2.0/docs/validation.md#exporting-form-metadata)
+to generate the private files that Symfony serves to React Foundation and Formik. Enforce all rules and
+permissions on the server.
 
 ## PHP and naming
 

@@ -27,7 +27,6 @@ $email = AccountWire::EMAIL;
 $permissionName = $released('PermissionName');
 $roleName = $released('RoleName');
 $revision = $released('RoleRevision');
-$formNames = ['login', 'invitation_activation', 'password_reset_request', 'password_reset_completion', 'password_change'];
 $pageOf = static fn (string $name): array => $object([
     'page' => $integer, 'per_page' => $integer, 'total_pages' => $integer, 'total_records' => $integer,
     'records' => $list($ref($name))

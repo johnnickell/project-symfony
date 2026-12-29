@@ -122,12 +122,13 @@ failure:
 1. Prepared runtime and locked dependencies (the same capability inspection used by doctor).
 2. Strict, noninteractive Composer validation, then actual platform requirements.
 3. PHP syntax for `config/`, `public/`, `scripts/` and `src/`.
-4. Symfony test kernel boot, using the direct diagnostic below.
-5. Installed Fight Common PHPCS, PHPStan without progress, Deptrac with fail-on-uncovered/report-uncovered/
+4. Export and check browser form metadata in `var/cache/form-validation-build/validations/`.
+5. Symfony test kernel boot, using the direct diagnostic below.
+6. Installed Fight Common PHPCS, PHPStan without progress, Deptrac with fail-on-uncovered/report-uncovered/
    report-skipped, then Deptrac unassigned without cache.
-6. Rector dry-run for `src/` and `tests/`, without progress.
-7. Unit once, generating a fresh distinct Clover artifact; exact Unit coverage validation.
-8. Integration once, then Functional once, both without coverage so they cannot overwrite Unit evidence.
+7. Rector dry-run for `src/` and `tests/`, without progress.
+8. Unit once, generating a fresh distinct Clover artifact; exact Unit coverage validation.
+9. Integration once, then Functional once, both without coverage so they cannot overwrite Unit evidence.
 
 All three suites retain `--fail-on-skipped --fail-on-notice --fail-on-warning`. No focused wrapper is called to
 add a second suite pass. Caches live in `var/cache/<tool>`; reports live in `var/reports/`. The gate performs no

@@ -41,14 +41,6 @@ final readonly class DoctrineRefreshSessionRepository extends BaseRepository imp
     }
 
     /**
-     * Acquires a lock on the refresh-session identity inside the owning transaction
-     */
-    public function lock(RefreshSessionId $id): bool
-    {
-        return $this->lockId($id->toString());
-    }
-
-    /**
      * Inserts a new session as part of the caller's fenced authentication-authority write
      */
     public function addStartedSession(RefreshSession $session): void

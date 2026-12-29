@@ -75,7 +75,8 @@ ignored storage as described in [local account setup](docs/engineering/LOCAL_ACC
 The same login and account API are available in every Symfony environment, including `prod` with `APP_DEBUG=0`.
 Account requests require the configured exact HTTPS origin, private keys and, for persisted operations, a migrated
 application database. See [direct HTTPS configuration](docs/engineering/LOCAL_ACCOUNT.md#configure-direct-https).
-Fight ingress and Mailpit are optional local tools; neither is needed for login. If you do not use dotenv files,
+Fight ingress and Mailpit are optional local tools; neither is needed for login. Credential mail uses
+`ACCOUNT_MAILER_DSN` and `ACCOUNT_MAIL_FROM`. Local Compose supplies Mailpit defaults. If you do not use dotenv files,
 set `APP_ENV` in the process environment and set `APP_RUNTIME_OPTIONS='{"disable_dotenv":true}'`.
 This is an application configuration contract, not a production deployment guide.
 
@@ -148,7 +149,7 @@ not a deployment or globally clean security claim; no ongoing security gate is i
 
 ## Build the account frontend locally
 
-The Symfony workspace shell uses the published `@fight-systems/react-foundation@0.4.0` package.
+The Symfony workspace shell uses the published `@fight-systems/react-foundation@0.4.2` package.
 The pinned Node 24 service installs the checksummed dependencies in `client/package-lock.json` and
 builds the frontend. Use [managed startup](docs/engineering/LOCAL_TOOLING.md#managed-task-startup) for
 a managed TASK, or `./bin/prepare` for a standalone checkout. To rebuild a prepared standalone checkout
@@ -195,13 +196,15 @@ Export the private OpenAPI 3.1 document from the prepared checkout:
 
 ```sh
 mkdir -p var/reports
+./bin/exec php scripts/form-validations.php export
 ./bin/exec php scripts/account-openapi.php > var/reports/account-openapi.json.tmp &&
   mv var/reports/account-openapi.json.tmp var/reports/account-openapi.json
 ```
 
 The export uses Symfony’s `local` route collection for methods and paths, the Actions’ OpenAPI attributes for
 inputs, the Responders’ attributes for responses, and the installed AccessControl schema carriers for reused types. It is not served over
-HTTP. The public `GET /api/v1/validations/{formName}` route returns only the five packed forms’ shape rules.
+HTTP. The public `GET /api/v1/validations/{formName}` route serves the browser-safe rules that Fight Common
+exports to private storage during local runtime preparation or direct HTTPS release setup.
 
 With the required account configuration, Symfony serves login, activation, password reset and password change,
 along with CSRF bootstrap, `GET /api/v1/me`, session refresh and logout. Separately authorized users can list or revoke
@@ -231,7 +234,8 @@ The enrolled Fight route discards untrusted forwarding headers without rejecting
 reason alone. The private checkout edge sets the HTTPS context itself. Outside Fight, account admission still
 rejects untrusted forwarding headers that reach Symfony; `APP_ORIGIN` does not make them trustworthy. One
 stateless Symfony firewall verifies the access credential and
-resolves the current User, session and permissions before the protected Action runs. Tokens expire after 15 minutes;
+resolves the current User, session and permissions for ordinary protected requests. Password change resolves
+that same live authority after validating the form. Tokens expire after 15 minutes;
 rotating the server-only signing key invalidates earlier access tokens without revoking refresh sessions. Approved
 no-bearer methods use their own origin, cookie and CSRF checks as applicable. Refresh rejects an Authorization header.
 Use Logout for the current session.
@@ -257,7 +261,7 @@ The existing delivery worker handles activation after the commit.
 
 ## Quality gate
 
-The lock selects the released Fight Common 2.0.0 and Fight AccessControl 0.13.0 Composer pair.
+The lock selects the released Fight Common 2.2.0 and Fight AccessControl 0.13.0 Composer pair.
 Installing AccessControl does not itself expose its capabilities as application endpoints. After explicit preparation,
 `./bin/build` validates planning on the host. Fresh application verification runs named, fail-fast PHP phases in Compose `api`: runtime/locked
 dependency readiness, strict Composer validation and platform requirements, PHP syntax, a bare Symfony test-kernel

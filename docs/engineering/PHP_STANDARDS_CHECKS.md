@@ -26,12 +26,12 @@ onto its signature line, then send the original as a control. The first PHP comm
 to stdin; `--stdin-path` tells PHPCS which file they represent. Neither command modifies source.
 
 ```bash
-file=src/Adapter/Http/Response/SessionPageResponse.php
+file=src/Adapter/Http/Responder/Api/V1/Sessions/ListSessionsResponder.php
 (
     set -o pipefail
     ./bin/exec --portable-php -r '
         $source = file_get_contents($argv[1]);
-        $signature = "public function respond(ResultSet \$sessions): JsonResponse";
+        $signature = "public function respond(ResultSet|Throwable \$sessions): JsonResponse";
         $original = $signature."\n    {";
         if ($source === false || substr_count($source, $original) !== 1) {
             fwrite(STDERR, "Expected one respond() signature and brace; inspect the source before probing.\n");
@@ -55,18 +55,19 @@ git status --porcelain=v1
 
 ### An ordinary protected read: list sessions
 
-- **Aligned — entry, injection and ownership.** [`ListOwnSessionsAction`](../../src/Adapter/Http/Action/Api/Session/ListOwnSessionsAction.php)
-  owns `GET /api/v1/me/sessions`; [`ListUserSessionsAction`](../../src/Adapter/Http/Action/Api/Session/ListUserSessionsAction.php)
-  owns `GET /api/v1/users/{userId}/sessions`. Symfony imports them in every environment. They check transport and current
-  authority, validate the target and bounded query input, and dispatch one package query. Each has a dedicated
-  Responder; shared formatting does not fetch missing data. See [`ProtectedSessionsTest`](../../tests/Unit/Adapter/Http/Account/ProtectedSessionsTest.php).
+- **Aligned — entry, injection and ownership.** [`ListOwnSessionsAction`](../../src/Adapter/Http/Action/Api/V1/Me/Sessions/ListOwnSessionsAction.php)
+  owns `GET /api/v1/me/sessions`; [`ListUserSessionsAction`](../../src/Adapter/Http/Action/Api/V1/Users/Sessions/ListUserSessionsAction.php)
+  owns `GET /api/v1/users/{userId}/sessions`. Symfony imports them in every environment. The firewall checks transport
+  and resolves the principal. The Actions validate the target and bounded query input and dispatch one package query. They share a
+  Responder for the matched response contract. See [`ProtectedSessionsTest`](../../tests/Unit/Adapter/Http/Account/ProtectedSessionsTest.php).
 - **Aligned — permission and export.** Each Action declares the exact `IsGranted` permission. The private export
-  reads those attributes; the Action still checks live authority before dispatch. The Responder documents the
-  safe `SessionPage` envelope and supported outcomes.
-- **Scoped input validation.** Account Actions with `#[JsonBody]` use Fight Common `#[Validation]` rules after
-  checking the operation's authority and reading the bounded original JSON object. The package subscriber for
-  parsed inputs is not registered in the account composition. Raw query parsing, credential input and exact closed-field
-  checks retain their own rules where the attribute path does not enforce them.
+  reads those attributes. The Action uses the admitted principal and checks applicable target scope before
+  dispatch. The Responder documents the safe `SessionPage` envelope and supported outcomes.
+- **Scoped input validation.** Account Actions declare body rules with Fight Common's `#[Validation]`.
+  Common decodes and validates ordinary JSON after Symfony checks the request. The host retains transport,
+  raw query and credential admission. Common rejects nested JSON values with a generic 400. Scalar rule failures
+  on named forms can still return safe field messages. On rejected logins with password-only feedback, the host
+  re-reads the bounded input with Common's decoder to keep noncanonical email failures private. Validation runs once.
 
 ### First administrator: confirmed local Console
 
@@ -82,9 +83,9 @@ git status --porcelain=v1
 
 ### Preserve sign-in and the web/console split
 
-Follow the `account_login` POST route to [`LoginAction::handle()`](../../src/Adapter/Http/Action/Api/Auth/LoginAction.php)
-and [`LoginResponder::respond()`](../../src/Adapter/Http/Responder/Api/Auth/LoginResponder.php). Sign-in uses the package's
-public `UserAuthentication` capability after the Action's cookie and input admission, not an invented command
+Follow the `account_login` POST route to [`LoginAction::handle()`](../../src/Adapter/Http/Action/Api/V1/Auth/LoginAction.php)
+and [`LoginResponder::respond()`](../../src/Adapter/Http/Responder/Api/V1/Auth/LoginResponder.php). Sign-in uses the package's
+public `UserAuthentication` capability after the host's cookie and input admission, not an invented command
 or a bearer permission the caller cannot yet have. [`AccountSessionActionsTest`](../../tests/Unit/Adapter/Http/Account/AccountSessionActionsTest.php)
 checks the committed session response; the gate does not prove a live browser sign-in. Do not move account JSON
 into the eager common decoder: [`public/index.php`](../../public/index.php) wraps the Kernel with the account web

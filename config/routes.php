@@ -4,13 +4,11 @@ declare(strict_types=1);
 
 namespace Symfony\Component\Routing\Loader\Configurator;
 
-use App\Adapter\Http\Action\Web\HomeAction;
+use App\Adapter\Http\Action\Web\ClientAppAction;
 use App\Adapter\Http\Action\Web\HomeProfilerPanelAction;
-use App\Adapter\Http\Action\Web\WorkspaceShellAction;
 
 return static function (RoutingConfigurator $routes): void {
-    $routes->import(HomeAction::class, 'attribute');
-    $routes->import(WorkspaceShellAction::class, 'attribute');
+    $routes->import(ClientAppAction::class, 'attribute');
     $routes->import('../src/Adapter/Http/Action/Api/', 'attribute');
 
     if ($routes->env() === 'test') {

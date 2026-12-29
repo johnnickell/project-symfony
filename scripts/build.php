@@ -61,6 +61,9 @@ runBuildPhase('PHP syntax', static function (): void {
         runBuildCommand([PHP_BINARY, '-l', $file]);
     }
 });
+runBuildPhase('Private browser form export and check', static function (): void {
+    runBuildCommand([PHP_BINARY, 'scripts/form-validations.php', 'verify']);
+});
 runBuildPhase('Symfony test kernel boot', static function (): void {
     runBuildCommand([PHP_BINARY, 'scripts/check-test-kernel.php']);
 });

@@ -4,19 +4,20 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Adapter\Http\Account;
 
-use App\Adapter\Http\Action\Api\Auth\AccountValidationAction;
-use App\Adapter\Http\Action\Api\User\CurrentPrincipalAction;
-use App\Adapter\Http\Responder\Api\Auth\AccountValidationResponder;
-use App\Adapter\Http\Responder\Api\User\CurrentPrincipalResponder;
+use App\Adapter\Http\Action\Api\V1\Me\GetCurrentUserAction;
+use App\Adapter\Http\Action\Api\V1\Validations\ReadValidationAction;
+use App\Adapter\Http\Responder\Api\V1\Me\GetCurrentUserResponder;
+use App\Adapter\Http\Responder\Api\V1\Validations\ReadValidationResponder;
 use App\Adapter\Http\Response\AccountResponse;
-use App\Adapter\Http\Security\Account\AccountAccessJwt;
-use App\Adapter\Http\Security\Account\AccountCookies;
-use App\Adapter\Http\Security\Account\BearerAuthenticationContext;
-use App\Adapter\Http\Security\Account\CookieMutationAdmission;
+use App\Adapter\Security\Access\AccountAccessJwt;
+use App\Adapter\Security\Access\AccountCookies;
+use App\Adapter\Security\Access\AccountIdentity;
+use App\Adapter\Security\Access\BearerAuthenticationContext;
+use App\Adapter\Security\Access\CookieMutationAdmission;
+use App\Tests\Fixture\Account\PublicFormSchemaFixture;
 use DateTimeImmutable;
 use Fight\AccessControl\Application\AccessControl\Timing\Service\Clock;
 use Fight\AccessControl\Domain\AccessControl\Authorization\AuthenticatedUserPrincipal;
-use Fight\AccessControl\Domain\AccessControl\Authorization\Exception\PrincipalResolutionException;
 use Fight\AccessControl\Domain\AccessControl\Authorization\PrincipalPermission;
 use Fight\AccessControl\Domain\AccessControl\Authorization\PrincipalRole;
 use Fight\AccessControl\Domain\AccessControl\Permission\PermissionId;
@@ -40,6 +41,7 @@ use Fight\Common\Domain\Value\Internet\EmailAddress;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
 
@@ -49,19 +51,21 @@ use Symfony\Component\HttpFoundation\RequestStack;
 #[CoversClass(BearerAuthenticationContext::class)]
 #[CoversClass(AccountAccessJwt::class)]
 #[CoversClass(CookieMutationAdmission::class)]
-#[CoversClass(CurrentPrincipalAction::class)]
-#[CoversClass(CurrentPrincipalResponder::class)]
-#[CoversClass(AccountValidationAction::class)]
-#[CoversClass(AccountValidationResponder::class)]
+#[CoversClass(GetCurrentUserAction::class)]
+#[CoversClass(GetCurrentUserResponder::class)]
+#[CoversClass(ReadValidationAction::class)]
+#[CoversClass(ReadValidationResponder::class)]
 #[CoversClass(AccountResponse::class)]
 final class CurrentPrincipalTest extends TestCase
 {
+    use PublicFormSchemaFixture;
+
     private const string ORIGIN = 'https://symfony.example.test';
 
     private const int NOW = 1_800_000_000;
 
     /**
-     * Reads safe identity with current authority and never queries for an inadmissible principal
+     * Reads safe identity with the permissions admitted for each request
      */
     public function testUsesCurrentAuthorityForEachRead(): void
     {
@@ -78,17 +82,12 @@ final class CurrentPrincipalTest extends TestCase
         $queries->expects($this->exactly(2))->method('fetch')->with(self::callback(
             static fn ($query): bool => $query instanceof GetUserById && $query->getUserId()->equals($user->getId())
         ))->willReturn(UserView::fromUser($user));
-        $action = new CurrentPrincipalAction(
-            new CookieMutationAdmission(self::ORIGIN, str_repeat('k', 32)),
-            static function () use (&$responses): AuthenticatedUserPrincipal {
-                return array_shift($responses) ?? throw new PrincipalResolutionException('Terminal session.');
-            },
+        $action = new GetCurrentUserAction(
             $queries,
-            new CurrentPrincipalResponder(),
+            new GetCurrentUserResponder(),
             $this->failures()
         );
-        $request = Request::create(self::ORIGIN.'/api/v1/me');
-        $response = $action->handle($request);
+        $response = $action->handle(new AccountIdentity($responses[0]));
         self::assertSame(200, $response->getStatusCode());
         self::assertSame([
             'user_id'     => $user->getId()->toString(),
@@ -96,13 +95,10 @@ final class CurrentPrincipalTest extends TestCase
             'roles'       => ['ROLE_USER'],
             'permissions' => ['VIEW_DASHBOARD']
         ], json_decode((string) $response->getContent(), true, flags: JSON_THROW_ON_ERROR)['data']);
-        $changed = $action->handle($request);
+        $changed = $action->handle(new AccountIdentity($responses[1]));
         $current = json_decode((string) $changed->getContent(), true, flags: JSON_THROW_ON_ERROR)['data'];
         self::assertSame(200, $changed->getStatusCode());
         self::assertSame([], $current['permissions']);
-        $revoked = $action->handle($request);
-        self::assertSame(401, $revoked->getStatusCode());
-        self::assertSame([], $revoked->headers->getCookies());
     }
 
     /**
@@ -143,7 +139,6 @@ final class CurrentPrincipalTest extends TestCase
     public function testRejectsInvalidCredentials(string $case): void
     {
         $at = new DateTimeImmutable('@'.self::NOW);
-        $request = Request::create(self::ORIGIN.'/api/v1/me');
         $key = str_repeat('a', 64);
         $claims = [
             'iat'          => self::NOW - ($case === 'expired' ? 900 : 0),
@@ -161,7 +156,9 @@ final class CurrentPrincipalTest extends TestCase
             'nbf' => $case === 'not-before' ? self::NOW + 1 : $claims['iat']
         ], $expiry);
         $headers = $case === 'duplicate' ? ['Bearer a.b.c', 'Bearer a.b.c'] : ['Bearer '.$token];
+        $request = Request::create(self::ORIGIN.'/api/v1/me');
         $request->headers->set('Authorization', $headers);
+
         $requests = new RequestStack();
         $requests->push($request);
         $this->expectException(AuthenticationRequired::class);
@@ -195,15 +192,12 @@ final class CurrentPrincipalTest extends TestCase
             $queries->method('fetch')->willThrowException(new ResourceNotFound());
         }
 
-        $request = Request::create(self::ORIGIN.'/api/v1/me');
-        $action = new CurrentPrincipalAction(
-            new CookieMutationAdmission(self::ORIGIN, str_repeat('k', 32)),
-            static fn (): AuthenticatedUserPrincipal => $principal,
+        $action = new GetCurrentUserAction(
             $queries,
-            new CurrentPrincipalResponder(),
+            new GetCurrentUserResponder(),
             $this->failures()
         );
-        self::assertSame(401, $action->handle($request)->getStatusCode());
+        self::assertSame(401, $action->handle(new AccountIdentity($principal))->getStatusCode());
     }
 
     /**
@@ -222,20 +216,21 @@ final class CurrentPrincipalTest extends TestCase
      */
     public function testOnlyPublishesSafeVersionedLoginRules(): void
     {
-        $action = new AccountValidationAction(
+        $action = new ReadValidationAction(
             new CookieMutationAdmission(self::ORIGIN, str_repeat('k', 32)),
-            new AccountValidationResponder(),
+            $this->validationResponder(),
             $this->failures()
         );
         $url = self::ORIGIN.'/api/v1/validations/login';
         $valid = $action->handle(Request::create($url), 'login');
         self::assertSame(200, $valid->getStatusCode());
+        self::assertSame('no-store, private', $valid->headers->get('Cache-Control'));
         $data = json_decode((string) $valid->getContent(), true, flags: JSON_THROW_ON_ERROR)['data'];
         self::assertSame('login', $data['form_name']);
         self::assertSame(1, $data['schema_version']);
-        self::assertMatchesRegularExpression('/\A[a-f0-9]{64}\z/', $data['revision']);
+        self::assertSame(str_repeat('a', 64), $data['revision']);
         self::assertSame(['email', 'password'], array_keys($data['fields']));
-        self::assertSame(['128'], $data['fields']['password']['rules'][3]['args']);
+        self::assertSame(['128'], $data['fields']['password']['rules'][0]['args']);
         self::assertSame(400, $action->handle(Request::create($url.'?extra=1'), 'login')->getStatusCode());
         $foreign = Request::create($url, server: ['HTTP_ORIGIN' => 'https://other.example.test']);
         self::assertSame(403, $action->handle($foreign, 'login')->getStatusCode());
@@ -249,9 +244,9 @@ final class CurrentPrincipalTest extends TestCase
     #[DataProvider('publicCredentialForms')]
     public function testPublishesCredentialFormShape(string $form, array $fields): void
     {
-        $action = new AccountValidationAction(
+        $action = new ReadValidationAction(
             new CookieMutationAdmission(self::ORIGIN, str_repeat('k', 32)),
-            new AccountValidationResponder(),
+            $this->validationResponder(),
             $this->failures()
         );
         $request = Request::create(self::ORIGIN.'/api/v1/validations/'.$form);
@@ -267,9 +262,32 @@ final class CurrentPrincipalTest extends TestCase
         if (isset($data['fields']['password_confirmation'])) {
             $confirmation = $data['fields']['password_confirmation'];
             self::assertSame('passwordConfirmation', $confirmation['client_field']);
-            self::assertSame(['password'], $confirmation['rules'][4]['depends_on']);
-            self::assertSame(['password'], $confirmation['rules'][4]['args']);
+            self::assertSame(['password'], $confirmation['rules'][1]['depends_on']);
+            self::assertSame(['password'], $confirmation['rules'][1]['args']);
         }
+    }
+
+    /**
+     * Rejects an unsafe name or a runtime that has never published schemas
+     */
+    #[DataProvider('unavailableValidationFiles')]
+    public function testCannotReadUnavailableValidationFiles(string $directory, string $form): void
+    {
+        $responder = new ReadValidationResponder($directory, new Filesystem());
+
+        $this->expectException(ResourceNotFound::class);
+        $responder->respond($form);
+    }
+
+    /**
+     * Supplies invalid form names and an absent storage parent
+     *
+     * @return iterable<array{string, string}>
+     */
+    public static function unavailableValidationFiles(): iterable
+    {
+        yield 'invalid form name' => [__DIR__.'/validations', '../login'];
+        yield 'no export directory' => [__FILE__.'/storage/validations', 'login'];
     }
 
     /**

@@ -16,7 +16,7 @@ return static function (ContainerConfigurator $container): void {
     $services = $container->services();
     $services->defaults()->autowire()->autoconfigure();
     $services->set(LocalFilesystemAdapter::class)
-        ->arg('$location', '%kernel.project_dir%/var/storage');
+        ->arg('$location', '%path.storage_dir%');
     $services->set(FilesystemOperator::class, Flysystem::class)
         ->arg('$adapter', service(LocalFilesystemAdapter::class));
     $services->set(FlysystemStorage::class);

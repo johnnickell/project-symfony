@@ -5,19 +5,21 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Adapter\Http\Account;
 
 use App\Adapter\Http\Account\AccountInvitationIssuer;
-use App\Adapter\Http\Action\Api\Invitation\IssueInvitationAction;
-use App\Adapter\Http\Input\Account\AccountAuthInput;
-use App\Adapter\Http\Responder\Api\Invitation\IssueInvitationResponder;
-use App\Adapter\Http\Security\Account\AccountAuthAttempts;
-use App\Adapter\Http\Security\Account\CookieMutationAdmission;
-use App\Adapter\Http\Security\Account\ProtectedAccountAccess;
-use App\Adapter\Persistence\Access\AccountCatalogWriteLock;
+use App\Adapter\Http\Action\Api\V1\Invitations\IssueInvitationAction;
+use App\Adapter\Http\Middleware\AccountRequestAdmission;
+use App\Adapter\Http\Responder\Api\V1\Invitations\IssueInvitationResponder;
+use App\Adapter\Http\Response\AccountResponse;
 use App\Adapter\Persistence\Access\DbalAccountAuthAttempts;
 use App\Adapter\Persistence\Access\GuardedAccountCommit;
 use App\Adapter\Persistence\Repository\Access\DoctrineRefreshSessionRepository;
 use App\Adapter\Persistence\Repository\Access\DoctrineUserRepository;
 use App\Adapter\Persistence\Repository\BaseRepository;
+use App\Adapter\Security\Access\AccountAuthAttempts;
+use App\Adapter\Security\Access\AccountCookies;
+use App\Adapter\Security\Access\AccountIdentity;
+use App\Adapter\Security\Access\CookieMutationAdmission;
 use App\Application\Account\ManagedAccountPolicy;
+use App\Tests\Fixture\Account\AccountActionFixture;
 use App\Tests\Unit\Adapter\Persistence\Access\MappedAccountRows;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
@@ -29,6 +31,7 @@ use Fight\AccessControl\Domain\AccessControl\Authorization\AuthenticatedUserPrin
 use Fight\AccessControl\Domain\AccessControl\Authorization\PrincipalPermission;
 use Fight\AccessControl\Domain\AccessControl\CredentialDelivery\CredentialDeliveryStatus;
 use Fight\AccessControl\Domain\AccessControl\CredentialDelivery\Query\CredentialDeliveryAbsent;
+use Fight\AccessControl\Domain\AccessControl\ManagedPolicy\ManagedPolicy;
 use Fight\AccessControl\Domain\AccessControl\Permission\PermissionId;
 use Fight\AccessControl\Domain\AccessControl\Permission\PermissionName;
 use Fight\AccessControl\Domain\AccessControl\RefreshSession\RefreshSessionId;
@@ -43,34 +46,35 @@ use Fight\AccessControl\Domain\AccessControl\User\UserId;
 use Fight\AccessControl\Domain\AccessControl\User\UserRepository;
 use Fight\Common\Adapter\Http\Error\SafeHttpDiagnostics;
 use Fight\Common\Adapter\Http\Error\SafeHttpErrorPolicy;
-use Fight\Common\Application\Error\Exception\AuthenticationRequired;
+use Fight\Common\Application\Error\Exception\StateConflict;
 use Fight\Common\Application\Messaging\Command\CommandBus;
 use Fight\Common\Application\Messaging\Event\EventDispatchFailed;
 use Fight\Common\Application\Messaging\Query\QueryBus;
 use Fight\Common\Application\Repository\TransactionalUnitOfWork;
 use Fight\Common\Domain\Messaging\Command\CommandMessage;
-use Fight\Common\Domain\Value\Internet\EmailAddress;
 use LogicException;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
+use Symfony\Component\Config\FileLocator;
+use Symfony\Component\DependencyInjection\ContainerBuilder;
+use Symfony\Component\DependencyInjection\Loader\PhpFileLoader;
+use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 
 /**
  * Verifies guarded invitation effects and safe failure presentation
  */
 #[CoversClass(AccountAuthAttempts::class)]
-#[CoversClass(AccountAuthInput::class)]
+#[CoversClass(AccountRequestAdmission::class)]
 #[CoversClass(CookieMutationAdmission::class)]
 #[CoversClass(DbalAccountAuthAttempts::class)]
-#[CoversClass(AccountCatalogWriteLock::class)]
 #[CoversClass(GuardedAccountCommit::class)]
 #[CoversClass(ManagedAccountPolicy::class)]
 #[CoversClass(AccountInvitationIssuer::class)]
 #[CoversClass(IssueInvitationAction::class)]
 #[CoversClass(IssueInvitationResponder::class)]
-#[CoversClass(ProtectedAccountAccess::class)]
 #[CoversClass(BaseRepository::class)]
 #[CoversClass(DoctrineUserRepository::class)]
 #[CoversClass(DoctrineRefreshSessionRepository::class)]
@@ -90,9 +94,7 @@ final class AccountInvitationIssuerTest extends TestCase
     public function testDeniedBeforeIssuance(?array $permissions, array $body, int $status): void
     {
         $principal = $permissions === null ? null : $this->principal($permissions);
-        $access = new ProtectedAccountAccess(
-            static fn(): AuthenticatedUserPrincipal => $principal ?? throw new AuthenticationRequired()
-        );
+        $access = $principal === null ? null : new AccountIdentity($principal);
         $clock = $this->createStub(Clock::class);
         $clock->method('now')->willReturn(new DateTimeImmutable('2026-12-02T00:00:00Z'));
         $commands = $this->createMock(CommandBus::class);
@@ -100,21 +102,19 @@ final class AccountInvitationIssuerTest extends TestCase
         $roles = $this->createStub(RoleRepository::class);
         $uow = $this->createStub(TransactionalUnitOfWork::class);
         $db = $this->createStub(Connection::class);
-        [$lockUser, $lockSession] = $this->authorityLocks($db);
+        $lockUser = $this->userWriteLock($db);
         $issue = new AccountInvitationIssuer(
             $db,
             $lockUser,
-            $lockSession,
             new GuardedAccountCommit($uow),
-            new ManagedAccountPolicy($roles),
-            $access,
+            new ManagedAccountPolicy($this->managedPolicy(), $roles),
             $this->createStub(UserRepository::class),
             $roles,
             $commands,
             $this->createStub(QueryBus::class),
             $clock
         );
-        $response = $this->action($issue, $access, $clock)->handle(self::request($body));
+        $response = $this->submit($issue, $access, $clock, self::request($body));
         self::assertSame($status, $response->getStatusCode());
         self::assertTrue($response->headers->hasCacheControlDirective('no-store'));
     }
@@ -132,6 +132,11 @@ final class AccountInvitationIssuerTest extends TestCase
         yield 'missing invitation authority' => [['READ_USERS'], $valid, 403];
         yield 'privileged mode without elevation authority' => [['INVITE_USERS'], $elevated, 403];
         yield 'elevation needs explicit true' => [['INVITE_USERS', 'ASSIGN_SUPER_ADMIN'], $elevated, 422];
+        yield 'email byte limit applies before elevation' => [
+            ['INVITE_USERS'],
+            ['email' => str_repeat('é', 128), 'mode' => 'super_admin'],
+            400
+        ];
         yield 'input cannot control role' => [['INVITE_USERS'], $valid + ['role_id' => 'anything'], 400];
         yield 'invalid email' => [['INVITE_USERS'], ['email' => 'not an email', 'mode' => 'ordinary'], 400];
         yield 'managed definition not installed' => [['INVITE_USERS'], $valid, 409];
@@ -166,31 +171,14 @@ final class AccountInvitationIssuerTest extends TestCase
         ?string $membership,
         ?string $audit
     ): void {
-        $elevated = $scenario === 'elevation removed';
+        $elevated = $scenario === 'elevated success';
         $actor = $this->principal(['INVITE_USERS', 'ASSIGN_SUPER_ADMIN']);
-        $reads = 0;
-        $initialReads = $elevated ? 2 : 1;
-        $principal = match ($scenario) {
-            'bearer changed' => $this->principal(['INVITE_USERS']),
-            'elevation removed' => new AuthenticatedUserPrincipal(
-                $actor->getUserId(),
-                $actor->getRefreshSessionId(),
-                1,
-                [],
-                [$actor->getPermissions()[0]]
-            ),
-            default => $actor
-        };
-        $access = new ProtectedAccountAccess(
-            static function () use ($actor, $principal, $initialReads, &$reads): AuthenticatedUserPrincipal {
-                return ++$reads <= $initialReads ? $actor : $principal;
-            }
-        );
+        $access = new AccountIdentity($actor);
         $now = new DateTimeImmutable('2026-12-02T00:00:00Z');
         $clock = $this->createStub(Clock::class);
         $clock->method('now')->willReturn($now);
         $role = Role::defineManaged(
-            RoleId::fromString(ManagedAccountPolicy::ROLE_IDS['ROLE_USER']),
+            $this->managedPolicy()->getRoles()[0]->getId(),
             RoleName::fromString('ROLE_USER'),
             array_map(PermissionId::fromString(...), [
                 '01a132ed-a1d6-4a32-a485-18ed67ed70b3', '01a132ed-a1d6-4c4d-8e5e-bd2532f84c46',
@@ -199,14 +187,15 @@ final class AccountInvitationIssuerTest extends TestCase
             $now
         );
         $roles = $this->createStub(RoleRepository::class);
-        $policy = new ManagedAccountPolicy($roles);
-        $admin = ManagedAccountPolicy::definition()->getRoles()[1];
-        $roles->method('getById')->willReturn($elevated ? Role::defineManaged(
+        $policy = new ManagedAccountPolicy($this->managedPolicy(), $roles);
+        $admin = $this->managedPolicy()->getRoles()[1];
+        $role = $elevated ? Role::defineManaged(
             $admin->getId(),
             $admin->getName(),
             $admin->getPermissionIds(),
             $now
-        ) : $role);
+        ) : $role;
+        $roles->method('getById')->willReturn($role);
         $roles->method('validateCurrent')->willReturn($scenario !== 'role changed');
         $db = $this->createStub(Connection::class);
         $db->method('isTransactionActive')->willReturn(true);
@@ -219,11 +208,6 @@ final class AccountInvitationIssuerTest extends TestCase
         $uow->method('commitTransactional')->willReturnCallback(static fn(callable $work): mixed => $work());
         $commit = new GuardedAccountCommit($uow);
         $users = $this->createStub(UserRepository::class);
-        $users->method('getByEmail')->willReturn($scenario === 'address occupied' ? User::invite(
-            UserId::generate(),
-            EmailAddress::fromString('person@example.test'),
-            $now
-        ) : null);
         $users->method('getById')->willReturnCallback(static function () use (&$target): ?User {
             return $target;
         });
@@ -234,7 +218,11 @@ final class AccountInvitationIssuerTest extends TestCase
                     return;
                 }
 
-                $commit->commitTransactional(static function () use ($invitation, &$target, $now): void {
+                $commit->commitTransactional(static function () use ($invitation, &$target, $now, $scenario): void {
+                    if ($scenario === 'address occupied') {
+                        throw new StateConflict();
+                    }
+
                     $target = User::invite($invitation->getUserId(), $invitation->getEmail(), $now);
                 });
                 if ($scenario === 'invitation notification failed') {
@@ -276,19 +264,12 @@ final class AccountInvitationIssuerTest extends TestCase
                 )
             };
         });
-        $missingId = match ($scenario) {
-            'actor gone'   => $actor->getUserId()->toString(),
-            'session gone' => $actor->getRefreshSessionId()->toString(),
-            default        => null
-        };
-        [$lockUser, $lockSession] = $this->mappedIdLocks($db, $missingId);
+        $lockUser = $this->mappedUserWriteLock($db);
         $issue = new AccountInvitationIssuer(
             $db,
             $lockUser,
-            $lockSession,
             $commit,
             $policy,
-            $access,
             $users,
             $roles,
             $commands,
@@ -300,7 +281,7 @@ final class AccountInvitationIssuerTest extends TestCase
             $body['confirm_super_admin'] = true;
         }
 
-        $response = $this->action($issue, $access, $clock)->handle(self::request($body));
+        $response = $this->submit($issue, $access, $clock, self::request($body));
         $data = json_decode((string) $response->getContent(), true, flags: JSON_THROW_ON_ERROR)['data'];
         self::assertSame($status, $response->getStatusCode());
         self::assertSame($target?->getId()->toString(), $data['user_id'] ?? null);
@@ -320,6 +301,7 @@ final class AccountInvitationIssuerTest extends TestCase
     public static function outcomes(): iterable
     {
         yield ['success', 201, 'confirmed', 'confirmed'];
+        yield ['elevated success', 201, 'confirmed', 'confirmed'];
         yield ['invitation notification failed', 503, 'unconfirmed', 'unconfirmed'];
         yield ['assignment notification failed', 503, 'confirmed', 'confirmed'];
         yield ['suppressed', 503, 'unknown', 'unconfirmed'];
@@ -329,10 +311,6 @@ final class AccountInvitationIssuerTest extends TestCase
         yield ['target changed', 503, 'unconfirmed', 'unconfirmed'];
         yield ['role changed', 409, null, null];
         yield ['address occupied', 409, null, null];
-        yield ['actor gone', 401, null, null];
-        yield ['session gone', 401, null, null];
-        yield ['bearer changed', 403, null, null];
-        yield ['elevation removed', 403, null, null];
     }
 
     /**
@@ -385,11 +363,12 @@ final class AccountInvitationIssuerTest extends TestCase
     /**
      * Composes the action with isolated browser admission
      */
-    private function action(
+    private function submit(
         AccountInvitationIssuer $issue,
-        ProtectedAccountAccess $access,
-        Clock $clock
-    ): IssueInvitationAction {
+        ?AccountIdentity $identity,
+        Clock $clock,
+        Request $request
+    ): JsonResponse {
         $connection = $this->createStub(Connection::class);
         $connection->method('transactional')
             ->willReturnCallback(static fn(callable $work): mixed => $work($connection));
@@ -397,12 +376,20 @@ final class AccountInvitationIssuerTest extends TestCase
         $attempts = new AccountAuthAttempts(new DbalAccountAuthAttempts($connection, $clock), str_repeat('a', 64));
         $transport = new CookieMutationAdmission(self::ORIGIN, str_repeat('b', 64));
 
-        return new IssueInvitationAction(
-            $access,
-            new AccountAuthInput($transport, $attempts, $clock),
-            $attempts,
-            $issue,
-            new IssueInvitationResponder(new SafeHttpErrorPolicy(true), $this->createStub(SafeHttpDiagnostics::class))
+        $policy = new SafeHttpErrorPolicy(true);
+        $diagnostics = $this->createStub(SafeHttpDiagnostics::class);
+        $action = new IssueInvitationAction($attempts, $issue, new IssueInvitationResponder($policy, $diagnostics));
+
+        $response = new AccountResponse(new AccountCookies(), $clock, $policy, $diagnostics);
+
+        return AccountActionFixture::submitForIdentity(
+            AccountActionFixture::admission($transport, $attempts, $clock, $response),
+            $response,
+            $identity,
+            $action->handle(...),
+            $request,
+            $request,
+            $identity
         );
     }
 
@@ -416,5 +403,19 @@ final class AccountInvitationIssuerTest extends TestCase
         return Request::create(self::ORIGIN.'/api/v1/invitations', 'POST', server: [
             'HTTP_ORIGIN' => self::ORIGIN, 'CONTENT_TYPE' => 'application/json'
         ], content: json_encode($body, JSON_THROW_ON_ERROR));
+    }
+
+    /**
+     * Loads the same managed definitions as the application container
+     */
+    private function managedPolicy(): ManagedPolicy
+    {
+        $container = new ContainerBuilder();
+        new PhpFileLoader($container, new FileLocator(dirname(__DIR__, 5).'/config/access'))->load('policy.php');
+
+        $policy = $container->get(ManagedPolicy::class);
+        self::assertInstanceOf(ManagedPolicy::class, $policy);
+
+        return $policy;
     }
 }

@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use App\Adapter\Http\Security\Account\AccountBearerAuthenticator;
+use App\Adapter\Security\Access\AccountBearerAuthenticator;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
 
 return static function (ContainerConfigurator $container): void {

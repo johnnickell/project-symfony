@@ -19,7 +19,7 @@ return static function (ContainerConfigurator $container): void {
             'mappings'     => [
                 'Access' => [
                     'type'      => 'xml',
-                    'dir'       => '%kernel.project_dir%/database/schema',
+                    'dir'       => '%path.database_dir%/schema',
                     'prefix'    => 'App\Adapter\Persistence\Access',
                     'is_bundle' => false
                 ]

@@ -5,30 +5,31 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Adapter\Http\Account;
 
 use App\Adapter\Account\RandomRefreshCredentialGenerator;
-use App\Adapter\Http\Action\Api\Auth\ChangePasswordAction;
-use App\Adapter\Http\Action\Api\Auth\CompletePasswordResetAction;
-use App\Adapter\Http\Action\Api\Auth\LoginAction;
-use App\Adapter\Http\Action\Api\Auth\LogoutAction;
-use App\Adapter\Http\Action\Api\Auth\RefreshAction;
-use App\Adapter\Http\Action\Api\Auth\RequestPasswordResetAction;
-use App\Adapter\Http\Action\Api\Invitation\ActivateInvitationAction;
-use App\Adapter\Http\Input\Account\AccountAuthInput;
+use App\Adapter\Http\Action\Api\V1\Auth\ActivateInvitationAction;
+use App\Adapter\Http\Action\Api\V1\Auth\LoginAction;
+use App\Adapter\Http\Action\Api\V1\Auth\LogoutAction;
+use App\Adapter\Http\Action\Api\V1\Auth\Password\ChangePasswordAction;
+use App\Adapter\Http\Action\Api\V1\Auth\PasswordReset\CompletePasswordResetAction;
+use App\Adapter\Http\Action\Api\V1\Auth\PasswordReset\RequestPasswordResetAction;
+use App\Adapter\Http\Action\Api\V1\Auth\RefreshAction;
 use App\Adapter\Http\Input\Account\NewPasswordPolicy;
 use App\Adapter\Http\Input\Account\NewPasswordRejected;
-use App\Adapter\Http\Responder\Api\Auth\ChangePasswordResponder;
-use App\Adapter\Http\Responder\Api\Auth\CompletePasswordResetResponder;
-use App\Adapter\Http\Responder\Api\Auth\LoginResponder;
-use App\Adapter\Http\Responder\Api\Auth\LogoutResponder;
-use App\Adapter\Http\Responder\Api\Auth\RefreshResponder;
-use App\Adapter\Http\Responder\Api\Auth\RequestPasswordResetResponder;
-use App\Adapter\Http\Responder\Api\Invitation\ActivateInvitationResponder;
+use App\Adapter\Http\Input\PasswordReplacementForm;
+use App\Adapter\Http\Middleware\AccountRequestAdmission;
+use App\Adapter\Http\Responder\Api\V1\Auth\ActivateInvitationResponder;
+use App\Adapter\Http\Responder\Api\V1\Auth\LoginResponder;
+use App\Adapter\Http\Responder\Api\V1\Auth\LogoutResponder;
+use App\Adapter\Http\Responder\Api\V1\Auth\Password\ChangePasswordResponder;
+use App\Adapter\Http\Responder\Api\V1\Auth\PasswordReset\CompletePasswordResetResponder;
+use App\Adapter\Http\Responder\Api\V1\Auth\PasswordReset\RequestPasswordResetResponder;
+use App\Adapter\Http\Responder\Api\V1\Auth\RefreshResponder;
 use App\Adapter\Http\Response\AccountResponse;
-use App\Adapter\Http\Security\Account\AccountAuthAttempts;
-use App\Adapter\Http\Security\Account\AccountBearerAuthenticator;
-use App\Adapter\Http\Security\Account\AccountCookies;
-use App\Adapter\Http\Security\Account\AccountIdentity;
-use App\Adapter\Http\Security\Account\CookieMutationAdmission;
 use App\Adapter\Persistence\Access\DbalAccountAuthAttempts;
+use App\Adapter\Security\Access\AccountAuthAttempts;
+use App\Adapter\Security\Access\AccountCookies;
+use App\Adapter\Security\Access\AccountIdentity;
+use App\Adapter\Security\Access\CookieMutationAdmission;
+use App\Tests\Fixture\Account\AccountActionFixture;
 use DateInterval;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
@@ -75,6 +76,7 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
+use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Throwable;
 
@@ -82,8 +84,7 @@ use Throwable;
  * Verifies package-backed browser outcomes without changing stored account data
  */
 #[CoversClass(AccountAuthAttempts::class)]
-#[CoversClass(AccountAuthInput::class)]
-#[CoversClass(AccountBearerAuthenticator::class)]
+#[CoversClass(AccountRequestAdmission::class)]
 #[CoversClass(AccountCookies::class)]
 #[CoversClass(AccountIdentity::class)]
 #[CoversClass(CookieMutationAdmission::class)]
@@ -135,7 +136,7 @@ final class AccountSessionActionsTest extends TestCase
         $users->method('getByEmail')->willReturn($user);
         $users->expects($this->once())->method('replaceAuthenticationAuthorityAndAddRefreshSession')->willReturn(true);
         $validator = $this->createStub(PasswordValidator::class);
-        $validator->method('validate')->willReturn(true);
+        $validator->method('validate')->willReturn(true, false);
         $throttle = $this->createStub(LoginThrottle::class);
         $throttle->method('allows')->willReturn(true);
         $clock = $this->clock();
@@ -153,11 +154,11 @@ final class AccountSessionActionsTest extends TestCase
             $this->createStub(EventDispatcher::class)
         );
         $responder = $this->responder();
-        $login = new LoginAction($this->input(), $auth, new LoginResponder($responder));
+        $login = new LoginAction($auth, new LoginResponder($responder));
         $body = '{"email":"account@example.test","password":"synthetic","remember":false}';
         $request = $this->request(self::REFRESH, $body);
 
-        $response = $login->handle($request);
+        $response = $this->submit($login->handle(...), $request);
         self::assertSame(200, $response->getStatusCode());
         self::assertSame(['status' => 'success', 'data' => [
             'access_token' => self::ACCESS,
@@ -174,8 +175,13 @@ final class AccountSessionActionsTest extends TestCase
         self::assertNotSame(self::REFRESH, $cookies[self::COOKIE]);
         self::assertTrue($response->headers->hasCacheControlDirective('no-store'));
 
+        $wrongPassword = $this->request(null, str_replace('synthetic', 'incorrect', $body));
+        $rejected = $this->submit($login->handle(...), $wrongPassword);
+        self::assertSame(401, $rejected->getStatusCode());
+        self::assertSame([], $rejected->headers->getCookies());
+
         $request->headers->set('Origin', 'https://other.example.test');
-        $rejected = $login->handle($request);
+        $rejected = $this->submit($login->handle(...), $request);
         self::assertSame(403, $rejected->getStatusCode());
         self::assertSame([], $rejected->headers->getCookies());
     }
@@ -195,7 +201,7 @@ final class AccountSessionActionsTest extends TestCase
 
         $sessions = $this->lifecycle($users, $store);
         $cookies = new AccountCookies();
-        $input = $this->input();
+        $attempts = $this->attempts();
         $safeHttpDiagnostics = $this->createMock(SafeHttpDiagnostics::class);
         if ($status === 500) {
             $safeHttpDiagnostics->expects($this->once())->method('report')->with($this->identicalTo($failure));
@@ -205,10 +211,11 @@ final class AccountSessionActionsTest extends TestCase
 
         $responder = $this->responder($safeHttpDiagnostics);
         $action = match ($operation) {
-            'refresh' => new RefreshAction($input, $cookies, $sessions, new RefreshResponder($responder)),
-            default   => new LogoutAction($input, $cookies, $sessions, new LogoutResponder($responder))
+            'refresh' => new RefreshAction($attempts, $cookies, $sessions, new RefreshResponder($responder)),
+            default   => new LogoutAction($attempts, $cookies, $sessions, new LogoutResponder($responder))
         };
-        $response = $action->handle($this->request($cookie));
+        $request = $this->request($cookie);
+        $response = AccountActionFixture::submit($this->input(), $responder, $action->handle(...), $request, $request);
         self::assertSame($status, $response->getStatusCode());
         self::assertStringNotContainsString('private fixture cause', (string) $response->getContent());
         self::assertCount(2, $response->headers->getCookies());
@@ -220,9 +227,46 @@ final class AccountSessionActionsTest extends TestCase
             self::assertSame('Bearer', $response->headers->get('WWW-Authenticate'));
         }
 
-        $rejected = $action->handle($this->request($cookie, '{"credential":"not-admitted"}'));
+        $invalid = $this->request($cookie, '{"credential":"not-admitted"}');
+        $rejected = AccountActionFixture::submit($this->input(), $responder, $action->handle(...), $invalid, $invalid);
         self::assertSame(400, $rejected->getStatusCode());
         self::assertSame([], $rejected->headers->getCookies());
+    }
+
+    /**
+     * Leaves browser cookies intact when refresh or logout reaches the endpoint limit
+     */
+    #[DataProvider('limitedEndpoints')]
+    public function testEndpointLimitDoesNotClearCookies(string $operation): void
+    {
+        $db = $this->createStub(Connection::class);
+        $db->method('transactional')->willReturnCallback(static fn (callable $work): mixed => $work($db));
+        $db->method('fetchOne')->willReturn(json_encode(array_fill(0, 300, self::NOW), JSON_THROW_ON_ERROR));
+        $storage = $this->createMock(RefreshSessionRepository::class);
+        $storage->expects($this->never())->method('getByCredential');
+        $sessions = $this->lifecycle($this->createStub(UserRepository::class), $storage);
+        $responder = $this->responder();
+        $attempts = $this->attempts($db);
+        $cookies = new AccountCookies();
+        $action = match ($operation) {
+            'refresh' => new RefreshAction($attempts, $cookies, $sessions, new RefreshResponder($responder)),
+            default   => new LogoutAction($attempts, $cookies, $sessions, new LogoutResponder($responder))
+        };
+        $request = $this->request(self::REFRESH, path: $operation);
+        $response = $this->submit($action->handle(...), $request);
+        self::assertSame(429, $response->getStatusCode());
+        self::assertSame([], $response->headers->getCookies());
+    }
+
+    /**
+     * Supplies browser endpoints with separate budgets
+     *
+     * @return iterable<array{string}>
+     */
+    public static function limitedEndpoints(): iterable
+    {
+        yield ['refresh'];
+        yield ['logout'];
     }
 
     /**
@@ -280,7 +324,7 @@ final class AccountSessionActionsTest extends TestCase
         );
         $sessions = $this->lifecycle($users, $store);
         $responder = new RefreshResponder($this->responder());
-        $action = new RefreshAction($this->input(), new AccountCookies(), $sessions, $responder);
+        $action = new RefreshAction($this->attempts(), new AccountCookies(), $sessions, $responder);
         $rotated = $action->handle($this->request(self::REFRESH));
         self::assertSame(200, $rotated->getStatusCode());
         self::assertCount(1, $rotated->headers->getCookies());
@@ -309,7 +353,6 @@ final class AccountSessionActionsTest extends TestCase
         $ticks = [100, 100 + $elapsed];
         $waits = [];
         $action = new RequestPasswordResetAction(
-            $this->input(),
             $bus,
             new RequestPasswordResetResponder($this->responder()),
             static function (true $precise) use (&$ticks): int {
@@ -319,7 +362,7 @@ final class AccountSessionActionsTest extends TestCase
                 $waits[] = $delay;
             }
         );
-        $response = $action->handle($this->request(null, '{"email":"account@example.test"}'));
+        $response = $this->submit($action->handle(...), $this->request(null, '{"email":"account@example.test"}'));
         self::assertSame($status, $response->getStatusCode());
         self::assertSame($wait, $waits);
         self::assertSame([], $response->headers->getCookies());
@@ -384,16 +427,43 @@ final class AccountSessionActionsTest extends TestCase
             $this->createStub(EventDispatcher::class)
         );
         $responder = new ActivateInvitationResponder($this->responder());
-        $action = new ActivateInvitationAction($this->input(), $this->policy(...), $auth, $responder);
-        $common = $action->handle($this->request(null, $this->redemption($user->getId(), 'Fixture1!', self::REFRESH)));
+        $action = new ActivateInvitationAction($this->policy(...), $auth, $responder);
+        $mismatch = str_replace(
+            '"password_confirmation":"Mismatch9!"',
+            '"password_confirmation":"Something8!"',
+            $this->redemption($user->getId(), 'Mismatch9!', self::REFRESH)
+        );
+        $shape = $this->submit($action->handle(...), $this->request(null, $mismatch));
+        self::assertSame(400, $shape->getStatusCode());
+        self::assertSame(['status' => 'fail', 'data' => [
+            'fields' => ['body.password_confirmation' => ['The passwords must match.']]
+        ]], json_decode((string) $shape->getContent(), true, flags: JSON_THROW_ON_ERROR));
+
+        $badCredential = $this->submit(
+            $action->handle(...),
+            $this->request(null, $this->redemption($user->getId(), '', ''))
+        );
+        self::assertSame(400, $badCredential->getStatusCode());
+        self::assertSame(
+            ['status' => 'fail', 'data' => ['message' => 'Invalid input.']],
+            json_decode((string) $badCredential->getContent(), true, flags: JSON_THROW_ON_ERROR)
+        );
+
+        $common = $this->submit(
+            $action->handle(...),
+            $this->request(null, $this->redemption($user->getId(), 'Fixture1!', self::REFRESH))
+        );
         self::assertSame(422, $common->getStatusCode());
         $envelope = json_decode((string) $common->getContent(), true, flags: JSON_THROW_ON_ERROR);
-        self::assertSame(['fields' => ['body.password' => [NewPasswordPolicy::RULES['guidance']]]], $envelope['data']);
+        self::assertSame(
+            ['fields' => ['body.password' => [PasswordReplacementForm::RULES['guidance']]]],
+            $envelope['data']
+        );
         $body = $this->redemption($user->getId(), ' Äbcdef９€ ', self::REFRESH);
-        $success = $action->handle($this->request(null, $body));
+        $success = $this->submit($action->handle(...), $this->request(null, $body));
         self::assertSame(200, $success->getStatusCode());
         self::assertCount(2, $success->headers->getCookies());
-        self::assertSame(409, $action->handle($this->request(null, $body))->getStatusCode());
+        self::assertSame(409, $this->submit($action->handle(...), $this->request(null, $body))->getStatusCode());
     }
 
     /**
@@ -440,7 +510,6 @@ final class AccountSessionActionsTest extends TestCase
             ->willReturn(true);
         $passwords = $this->passwords($users, $grants, $store);
         $action = new CompletePasswordResetAction(
-            $this->input(),
             $this->policy(...),
             $passwords,
             new AccountCookies(),
@@ -448,17 +517,22 @@ final class AccountSessionActionsTest extends TestCase
             new CompletePasswordResetResponder($this->responder())
         );
         $bad = $this->redemption($user->getId(), 'Replacement1!', str_repeat('d', 64));
-        $rejected = $action->handle($this->request(null, $bad));
+        $rejected = $this->submit($action->handle(...), $this->request(null, $bad));
         self::assertSame(409, $rejected->getStatusCode());
         self::assertSame([], $rejected->headers->getCookies());
+        $weak = $this->redemption($user->getId(), 'weakpass', $reset->toString());
+        $rejected = $this->submit($action->handle(...), $this->request(null, $weak));
+        self::assertSame(422, $rejected->getStatusCode());
+        self::assertSame([], $rejected->headers->getCookies());
+
         $correct = $this->redemption($user->getId(), 'Replacement1!', $reset->toString());
-        $completed = $action->handle($this->request(self::REFRESH, $correct));
+        $completed = $this->submit($action->handle(...), $this->request(self::REFRESH, $correct));
         self::assertSame('{"status":"success","data":{"completed":true}}', $completed->getContent());
         self::assertCount(2, $completed->headers->getCookies());
         self::assertTrue($completed->headers->getCookies()[0]->isCleared());
         $badOrigin = $this->request(null, $bad);
         $badOrigin->headers->set('Origin', 'https://other.example.test');
-        self::assertSame(403, $action->handle($badOrigin)->getStatusCode());
+        self::assertSame(403, $this->submit($action->handle(...), $badOrigin)->getStatusCode());
     }
 
     /**
@@ -494,8 +568,9 @@ final class AccountSessionActionsTest extends TestCase
         $input = $this->input($db);
         $remaining = [$principal, $principal, $principal];
         $action = new ChangePasswordAction(
-            $input,
-            static function () use (&$remaining): AuthenticatedUserPrincipal {
+            static function () use (&$remaining, &$chargeCount): AuthenticatedUserPrincipal {
+                self::assertGreaterThan(0, $chargeCount);
+
                 return array_shift($remaining) ?? throw new PrincipalResolutionException('private fixture cause');
             },
             $this->policy(...),
@@ -503,38 +578,39 @@ final class AccountSessionActionsTest extends TestCase
             new ChangePasswordResponder($this->responder())
         );
         $body = '{"current_password":"current","password":"Replacement1!","password_confirmation":"Replacement1!"}';
-        $wrong = $action->handle($this->request(null, str_replace('"current"', '"mistaken"', $body)));
+        $send = function (?string $cookie, string $json) use ($action, $input): JsonResponse {
+            $request = $this->request($cookie, $json, 'password/change');
+
+            return AccountActionFixture::submit(
+                $input,
+                $this->responder(),
+                $action->handle(...),
+                $request,
+                $request
+            );
+        };
+
+        self::assertSame(400, $send(null, '{}')->getStatusCode());
+        self::assertCount(3, $remaining, 'Rejected fields must not resolve bearer authority.');
+
+        $wrong = $send(null, str_replace('"current"', '"mistaken"', $body));
         self::assertSame(422, $wrong->getStatusCode());
         self::assertSame([], $wrong->headers->getCookies());
         self::assertSame([
             'status' => 'fail',
             'data'   => ['fields' => ['body.current_password' => ['Current password is incorrect.']]]
         ], json_decode((string) $wrong->getContent(), true, flags: JSON_THROW_ON_ERROR));
-        $request = $this->request(self::REFRESH, $body, 'password/change');
-        $request->attributes->set('_route', 'account_password_change');
 
         $expectedChargeCount = $chargeCount + 1;
-        $auth = new AccountBearerAuthenticator(
-            static function () use (&$chargeCount, $expectedChargeCount, $principal): AuthenticatedUserPrincipal {
-                self::assertSame($expectedChargeCount, $chargeCount);
-
-                return $principal;
-            },
-            new CookieMutationAdmission(self::ORIGIN, str_repeat('k', 32)),
-            $input,
-            $this->responder()
-        );
-        $auth->authenticate($request);
-
-        $success = $action->handle($request);
+        $success = $send(self::REFRESH, $body);
         self::assertSame($expectedChargeCount, $chargeCount);
         self::assertSame('{"status":"success","data":{"changed":true}}', $success->getContent());
         self::assertCount(2, $success->headers->getCookies());
-        $lost = $action->handle($this->request(self::REFRESH, $body));
+        $lost = $send(self::REFRESH, $body);
         self::assertSame(401, $lost->getStatusCode());
         self::assertSame('Bearer', $lost->headers->get('WWW-Authenticate'));
         self::assertStringNotContainsString('current_password', (string) $lost->getContent());
-        self::assertSame(401, $action->handle($this->request(self::REFRESH, $body))->getStatusCode());
+        self::assertSame(401, $send(self::REFRESH, $body)->getStatusCode());
     }
 
     /**
@@ -681,7 +757,7 @@ final class AccountSessionActionsTest extends TestCase
     /**
      * Supplies an empty independently committed admission history on each request
      */
-    private function input(?Connection $db = null): AccountAuthInput
+    private function attempts(?Connection $db = null): AccountAuthAttempts
     {
         if ($db === null) {
             $db = $this->createStub(Connection::class);
@@ -689,13 +765,30 @@ final class AccountSessionActionsTest extends TestCase
             $db->method('fetchOne')->willReturn('[]');
         }
 
-        $clock = $this->clock();
+        return new AccountAuthAttempts(new DbalAccountAuthAttempts($db, $this->clock()), str_repeat('a', 64));
+    }
 
-        return new AccountAuthInput(
+    /**
+     * Supplies real host and Common input admission
+     */
+    private function input(?Connection $db = null): AccountRequestAdmission
+    {
+        return AccountActionFixture::admission(
             new CookieMutationAdmission(self::ORIGIN, str_repeat('k', 32)),
-            new AccountAuthAttempts(new DbalAccountAuthAttempts($db, $clock), str_repeat('a', 64)),
-            $clock
+            $this->attempts($db),
+            $this->clock(),
+            $this->responder()
         );
+    }
+
+    /**
+     * Runs browser form admission before the selected Action.
+     *
+     * @param callable(Request): JsonResponse $action
+     */
+    private function submit(callable $action, Request $request): JsonResponse
+    {
+        return AccountActionFixture::submit($this->input(), $this->responder(), $action, $request, $request);
     }
 
     /**

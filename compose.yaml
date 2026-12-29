@@ -1,11 +1,13 @@
 x-php: &php
   working_dir: /app
-  environment: &local-database
+  environment: &local-services
     DATABASE_HOST: database
     DATABASE_PORT: "5432"
     DATABASE_NAME: symfony
     DATABASE_USER: symfony_app
     DATABASE_PASSWORD_FILE: /app/var/database/postgres-app
+    ACCOUNT_MAILER_DSN: "${ACCOUNT_MAILER_DSN:-smtp://mailpit:1025?auto_tls=false}"
+    ACCOUNT_MAIL_FROM: "${ACCOUNT_MAIL_FROM:-accounts@example.test}"
   volumes:
     - ./:/app
     - ./etc/docker/fpm/local.ini:/usr/local/etc/php/conf.d/local.ini:ro
@@ -49,7 +51,7 @@ services:
     init: true
     entrypoint: ["php", "scripts/console.php", "--env=${APP_ENV:-local}", "--no-debug", "messenger:consume", "scheduler_account_delivery", "--no-interaction"]
     environment:
-      <<: *local-database
+      <<: *local-services
       XDEBUG_MODE: "off"
 
   server:

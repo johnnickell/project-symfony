@@ -11,7 +11,7 @@ use LogicException;
 /**
  * Class GuardedAccountCommit
  *
- * Runs a request's check inside the next released handler's transaction, not around its event dispatch
+ * Runs a business-state check inside the next package handler's transaction
  */
 final class GuardedAccountCommit implements TransactionalUnitOfWork
 {
@@ -26,7 +26,7 @@ final class GuardedAccountCommit implements TransactionalUnitOfWork
     }
 
     /**
-     * Applies a commit check to one synchronous trusted dispatch; CLI and later dispatches stay unguarded
+     * Applies a business-state check to one synchronous dispatch
      *
      * @phpstan-param Closure(): void $guard
      * @phpstan-param Closure(): void $dispatch
