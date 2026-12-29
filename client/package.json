@@ -11,7 +11,7 @@
     "copy-identity": "mkdir -p ../public/dist && cp ../vendor/johnnickell/fight-common/docs/assets/identity/favicon.svg ../public/dist/favicon.svg && cp ../vendor/johnnickell/fight-common/LICENSE ../public/dist/fight-identity-LICENSE.txt"
   },
   "dependencies": {
-    "@fight-systems/react-foundation": "0.4.0",
+    "@fight-systems/react-foundation": "0.4.2",
     "react": "19.3.0",
     "react-dom": "19.3.0"
   },

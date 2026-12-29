@@ -149,7 +149,7 @@ not a deployment or globally clean security claim; no ongoing security gate is i
 
 ## Build the account frontend locally
 
-The Symfony workspace shell uses the published `@fight-systems/react-foundation@0.4.0` package.
+The Symfony workspace shell uses the published `@fight-systems/react-foundation@0.4.2` package.
 The pinned Node 24 service installs the checksummed dependencies in `client/package-lock.json` and
 builds the frontend. Use [managed startup](docs/engineering/LOCAL_TOOLING.md#managed-task-startup) for
 a managed TASK, or `./bin/prepare` for a standalone checkout. To rebuild a prepared standalone checkout
