@@ -179,8 +179,9 @@ Symfony Scheduler → checkout lock → one UTC minute tick ─┴→ bounded lo
     → committed work lookup → package claim → configured SMTP transport → package outcome
 ```
 
-A confirmed local operator runs `access:bootstrap:admin` through native Symfony Console. The shared
-AccessControl handler holds the PostgreSQL catalog fence through one commit for the required managed definitions,
+A local operator passes an email address and `--confirm` to the native Symfony Console command
+`access:bootstrap:admin`. An empty account store is eligible only with the checkout's fresh provisioning marker,
+which is kept outside the database and revoked before restore. The shared AccessControl handler holds the PostgreSQL catalog fence through one commit for the required managed definitions,
 pending User, both Role memberships, marked activation grant and permanent bootstrap evidence. The record survives
 removal of the original User and grant. Delivery starts after commit. After an uncertain result, the operator
 uses the original User ID with `access:bootstrap:invitation` to check the guarded record and current package

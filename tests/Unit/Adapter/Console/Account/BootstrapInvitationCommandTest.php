@@ -66,7 +66,7 @@ final class BootstrapInvitationCommandTest extends TestCase
         $test = new CommandTester(new BootstrapInvitationCommand(
             $this->createStub(QueryBus::class),
             $this->createStub(SynchronousCommandBus::class),
-            new DbalBootstrapEvidenceRepository($database, RoleId::generate()),
+            new DbalBootstrapEvidenceRepository($database, RoleId::generate(), ''),
             SystemId::generate(),
             $env,
             self::ORIGIN,
@@ -172,7 +172,7 @@ final class BootstrapInvitationCommandTest extends TestCase
         $test = new CommandTester(new BootstrapInvitationCommand(
             $queries,
             $commands,
-            new DbalBootstrapEvidenceRepository($database, RoleId::generate()),
+            new DbalBootstrapEvidenceRepository($database, RoleId::generate(), ''),
             $actor,
             'local',
             self::ORIGIN,

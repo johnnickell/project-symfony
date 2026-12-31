@@ -55,7 +55,7 @@ approved scope.
 <!-- planning:waiting -->
 | Order | Record | Parent | Status | Blockers / gates | PR |
 | --- | --- | --- | --- | --- | --- |
-| 12 | [TASK-00051 — Simplify first administrator setup to one Symfony Console command](../tasks/00051-TASK.md) | — | ready-for-agent | [TASK-00043 — Adopt atomic Super Admin bootstrap in Symfony](../tasks/00043-TASK.md); execution authorization missing | — |
+| — | None | — | — | — | — |
 <!-- /planning:waiting -->
 
 ## Human Action
@@ -63,7 +63,7 @@ approved scope.
 <!-- planning:human -->
 | Order | Record | Parent | Status | Blockers / gates | PR |
 | --- | --- | --- | --- | --- | --- |
-| — | None | — | — | — | — |
+| 12 | [TASK-00051 — Simplify first administrator setup to one Symfony Console command](../tasks/00051-TASK.md) | — | ready-for-human | [TASK-00043 — Adopt atomic Super Admin bootstrap in Symfony](../tasks/00043-TASK.md) | — |
 <!-- /planning:human -->
 
 ## Needs Info

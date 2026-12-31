@@ -74,10 +74,10 @@ git status --porcelain=v1
 - **Aligned — explicit admission and injection.** [The Console](../../scripts/console.php) uses the bare
   [Kernel](../../src/Adapter/Kernel.php). [BootstrapSuperAdminCommand](../../src/Adapter/Console/Account/BootstrapSuperAdminCommand.php)
   registers `access:bootstrap:admin`, checks the local runtime and explicit confirmation, and validates
-  the configured address. It shows the User ID before it dispatches the shared command synchronously.
+  the address argument. It shows the User ID before it dispatches the shared command synchronously.
 - **Aligned — one owning transaction.** [DbalBootstrapEvidenceRepository](../../src/Adapter/Persistence/Repository/Access/DbalBootstrapEvidenceRepository.php)
-  uses the account catalog fence and retains the permanent record on Doctrine's transaction. The package owns
-  the eligibility decision and atomic account operation. A separate local
+  uses the account catalog fence, requires fresh-installation evidence and retains the permanent record on
+  Doctrine's transaction. The package owns the eligibility decision and atomic account operation. A separate local
   [invitation command](../../src/Adapter/Console/Account/BootstrapInvitationCommand.php) inspects the same
   User ID and requires the current delivery ID for recovery. Existing delivery handles committed work.
 

@@ -93,8 +93,8 @@ as the host application directory. It is mounted at `/app/var` in PHP; checkout 
 If output selection fails or does not match, stop rather than guessing a path. For standalone work the host
 application directory is `var/` in the selected checkout.
 
-Keep `account/` and `local-runtime/` under that directory private. The first-admin input is
-`account/first-admin`, and the loopback TLS leaf is `local-runtime/tls/leaf.pem`.
+Keep `account/`, `database/` and `local-runtime/` under that directory private. The loopback TLS leaf is
+`local-runtime/tls/leaf.pem`.
 PostgreSQL and the named Doctrine connections use `database` on port `5432`, the
 `symfony` database and the `symfony_app` role. Compose and its edge pin them to this checkout.
 PHP reads the role password from `database/postgres-app`. The PostgreSQL service reads
@@ -211,20 +211,18 @@ missing one half needs explicit replacement or recovery while the stack is down.
 ## Prepare the first pending Super Admin
 
 Complete [account readiness](#check-readiness-before-using-any-credentials) on a fresh local PostgreSQL
-installation. The migration refuses a store with a staged first-administrator attempt. Keep that store and its
-original application revision together. The new procedure uses the configured System actor.
-
-Write one synthetic address to `account/first-admin` under the
-[selected runtime directory](#find-the-selected-application-files). Keep mode `0600`.
-Use a private terminal and retain the User ID printed before dispatch. The bootstrap command refuses
-`--silent` so the attempt can be reconciled.
+installation prepared by this checkout. With the checkout's normal local Console settings, run:
 
 ```sh
-./bin/console --env=local --no-debug access:bootstrap:admin --confirm --no-interaction
+./bin/console access:bootstrap:admin admin@example.com --confirm
 ```
 
-A successful command prepares a pending User, both managed assignments, a seven-day activation grant and the
-permanent bootstrap record in one commit. Remove the first-admin input after confirming that commit.
+Use a private terminal: shell history can retain the address. Keep the User ID printed before dispatch so you
+can inspect an interrupted attempt. The command refuses `--silent`.
+
+A successful command uses the configured System actor and commits the pending User, both managed assignments,
+a seven-day activation grant and the permanent bootstrap record together.
+
 For a managed TASK, add `COMPOSE_PROFILES=mailpit` to the isolated checkout’s ignored `.env` before starting its
 runtime with `fight-project up`. After the bootstrap commits, run a private delivery batch in that checkout.
 
@@ -264,16 +262,16 @@ correction, escalate to the installation maintainer. Keep the retained User ID a
 
 ### Keep bootstrap closed during a restore
 
-Before restoring PostgreSQL, pause any automation that invokes bootstrap or invitation recovery. Remove the
-first-admin input from the [selected runtime directory](#find-the-selected-application-files). If you set
-`ACCOUNT_BOOTSTRAP_EMAIL_FILE`, remove the input at that path too. Keep this input out of restored files.
-With no input, `access:bootstrap:admin` refuses before dispatch.
+Before restoring PostgreSQL, pause bootstrap and invitation recovery. Remove `database/bootstrap-eligible` from
+the [selected runtime directory](#find-the-selected-application-files), even when restoring into a newly prepared
+checkout. Do not restore this file from a backup. Checkout provisioning writes it only when it first creates the
+PostgreSQL keys without an existing database volume; ordinary startup does not recreate it. Without it, an empty
+or incomplete account store cannot reopen bootstrap.
 
-Restore the complete account store with its permanent bootstrap record. If you cannot establish whether the
-record was retained, keep the input absent and leave retry and resend paused. Use read-only invitation inspection
-with the original User ID if available, and contact the installation maintainer to verify the restore. Absence of
-the User, grant or record cannot establish that the installation was never bootstrapped. Keep the first-admin input
-absent on restored installations. Use it only when preparing a fresh PostgreSQL installation.
+Restore the complete account store, including the permanent bootstrap record. If you cannot verify that the
+record was retained, leave retry and resend paused and contact the installation maintainer. Use read-only
+invitation inspection with the original User ID if available. Absence of the User, grant or record is not proof
+that the installation was never bootstrapped.
 
 ## Schedule local email recovery
 

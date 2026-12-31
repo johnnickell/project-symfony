@@ -17,6 +17,8 @@ x-managed-php: &managed-php
 services:
   api:
     <<: *managed-php
+    environment:
+      APP_ENV: "${APP_ENV:-local}"
     build: !reset null
     image: ${COMPOSE_PROJECT_NAME}-api
     pull_policy: never

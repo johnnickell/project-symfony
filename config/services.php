@@ -13,6 +13,5 @@ return static function (ContainerConfigurator $container): void {
     $parameters->set('env(ACCOUNT_AUTH_KEY_FILE)', '%path.account_dir%/auth.key');
     $parameters->set('env(ACCOUNT_SIGNING_KEY_FILE)', '%path.account_dir%/access.key');
     $parameters->set('env(ACCOUNT_PASSWORD_CORPUS)', '%kernel.project_dir%/resources/passwords/common.sha256');
-    $parameters->set('env(ACCOUNT_BOOTSTRAP_EMAIL_FILE)', '%path.account_dir%/first-admin');
     $parameters->set('env(ACCOUNT_DELIVERY_KEY_FILE)', '%path.account_dir%/delivery.key');
 };
