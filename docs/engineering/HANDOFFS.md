@@ -12,7 +12,7 @@ Provider `next`/`build` can be explicit-only skills. Local context supplies the 
 
 | Evidence-backed state | Next owner/action |
 | --- | --- |
-| Approved unstarted work selected by the routing rule, ongoing work or confirmed repair | `/skill:build TASK-NNNNN`, preserving prior ledger/cycles; explicit implementation-only request uses Work |
+| Approved unstarted work selected by the routing rule, ongoing work or confirmed repair | `/skill:build TASK-NNNNN`, preserving matching evidence; explicit implementation-only request uses Work |
 | Committed implementation awaiting acceptance | `/skill:review TASK-NNNNN` in an independent session |
 | Accepted behavior without sufficient QA/applicability | `/skill:qa TASK-NNNNN` independently |
 | Accepted work with satisfied QA | `/skill:land TASK-NNNNN` within publication authority |
@@ -41,8 +41,8 @@ weaken current evidence validation to make an unavailable report appear durable.
 
 ## Delegated requests
 
-Include role, exact target/checkout/base/head/status, owning provider skill, resolved project-context path,
-applicable requirements, permitted effects, evidence paths and expected output. Build also carries original
-publication authority, pinned models, consumed/remaining repair allowance and liveness ownership. Fresh roles
+Include role, exact target/checkout/base/head/status, owning provider skill, project context,
+applicable requirements, permitted effects, evidence paths and expected output. Keep the original publication
+authority and explicit operator limits. Check for active work before resuming. Fresh roles
 receive findings and references, not the Engineer conversation or a suggested verdict. They perform one stage
 and stop; a child result is evidence to inspect, not permission to expand scope.

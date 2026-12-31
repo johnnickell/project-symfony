@@ -11,7 +11,7 @@ Use these directories directly beneath ignored `.runs/`, creating only those wit
 | Directory | Owner/content |
 | --- | --- |
 | `archive/<batch>/` | Inactive legacy execution evidence and reversible relocation manifest |
-| `build/<TASK-ID>/` | Build coordinator ledger, lock and fresh role attempts |
+| `build/<TASK-ID>/` | Historical Build evidence when available |
 | `tasks/<TASK-ID>/runs/<run-id>/` | Implementation, verification, probes and delivery evidence |
 | `reviews/<TASK-ID>/` | Canonical independent technical review and retained history |
 | `qa/<TASK-ID>/` | Canonical independent behavioral QA, runs and captures |

@@ -37,33 +37,13 @@ records to satisfy a provider example. New records still use the local allocatio
 planning, historical receipts and managed infrastructure are not prerequisites or facts about this target.
 An absent optional profile is not a blocker; a missing required capability or conflicting requirement is.
 
-For delegated Build, put the resolved target/provider paths, checkout/base, branch, subject, instruction paths,
-substitutions, runtime/gates, completion/authority rules, model pins and report locations in the ignored run ledger.
-Pass its absolute path to every fresh role. Each child verifies Git identity and reads local instructions before
-applying provider workflow references. A change of subject, requirements or provider needs reconciliation, not
-silent reuse of a different delivery's reports or repair allowance.
+## Delegated delivery
 
-## Pi and workflow availability
+`./bin/build` runs local checks. Explicit `build TASK-NNNNN` delegates Work, Review, QA and Land within
+the operator's permissions, including authorized non-force publication. It does not grant merge, release
+or deployment. Give each role the TASK, checkout, branch, base, exact candidate, local instructions,
+permissions and evidence paths.
 
-Use the installed provider skills and harness without copying them into this repository.
-Confirm capabilities from supplied metadata/settings; `next` and `build` are explicitly
-invoked skills and may intentionally be absent from automatic model selection. Skill installation does not grant
-execution, publication or release authority.
-
-Select the workflow in native Pi.
-Check `fight_workflow_status` or `/fight-workflow` for the selected skill, effect, TASK, mode and bound checkout.
-Build requires the same TASK in default mode. When the checkout is unbound, pass the chosen registered checkout.
-For a selected Build TASK, use the installed provider’s `fight_build_stage` for each fresh role, including
-repairs and cleanup-only Land. If it is unavailable, report the missing capability and hold that stage.
-Keep the operator’s selected tool policy. If it prevents dispatch, report the conflict.
-
-`./bin/build` runs the local gate only. Explicit `/skill:build TASK-NNNNN` delegates Engineer → independent
-Review → applicable QA → Land under its documented authority, including non-force publication, but never merge,
-release or deployment. A recommendation from `next` grants none of these effects. Resolve local execution and
-publication requirements before dispatch. The default shared five-cycle repair budget covers Review and QA
-repairs together; resumes preserve consumed cycles, model pins, history and uncertain effects.
-
-Qualify the installed CLI, required hooks, models and tools before dispatch. Record versions as evidence, not Pi
-version equality gates. Full process restart may be needed after harness source changes; do not reinstall or
-reset accounting as a compatibility shortcut. Native files/shell remain subject to actual user/OS
-permissions; workflow roles are responsibilities, not a sandbox.
+Check the registered checkout, exact revision, active writers and matching evidence before resuming.
+Use fresh agents or direct handoffs for independent Standards and Spec reviews, then independent QA.
+A failed launch supplies no verdict. Start the missing assessment directly without a dispatcher or session receipt.

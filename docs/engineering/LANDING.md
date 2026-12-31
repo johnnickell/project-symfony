@@ -70,7 +70,7 @@ separately, and confirm retained data and evidence.
 
 Verified merged cleanup-only needs no metadata correction PR or repeated acceptance gate. Discover orphan stacks
 independently of registered worktrees, corroborating paths/source/topology/data ownership rather than names.
-After the worker exits continue from the safe checkout with original model/ledger/authority, preserving active
+After the worker exits continue from the safe checkout with the original assignment and authority, preserving active
 coordinators. Positively qualify Docker VM read-only sharing using all containers (including stopped), parent
 mounts, host cwd/writers and stable preservation manifests. Unknown readers hold; never shut down the shared VM.
 Preserve active/shared resources, dirty source outside the verified delivery exception, independent reports,
