@@ -15,6 +15,7 @@ use Fight\Common\Application\Messaging\Command\SynchronousCommandBus;
 use Fight\Common\Domain\Value\Internet\EmailAddress;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
@@ -36,7 +37,6 @@ final class BootstrapSuperAdminCommand extends Command
     public function __construct(
         private readonly SynchronousCommandBus $synchronousCommandBus,
         private readonly SystemId $systemId,
-        private readonly string $bootstrapEmailFile,
         private readonly string $kernelEnvironment,
         private readonly ?string $configuredOrigin,
         private readonly ?string $verifiedCheckoutOrigin
@@ -49,7 +49,8 @@ final class BootstrapSuperAdminCommand extends Command
      */
     protected function configure(): void
     {
-        $this->addOption('confirm', null, InputOption::VALUE_NONE, 'Confirm the configured first Super Admin');
+        $this->addArgument('email', InputArgument::REQUIRED, 'Email address for the first Super Admin')
+            ->addOption('confirm', null, InputOption::VALUE_NONE, 'Confirm first Super Admin setup');
     }
 
     /**
@@ -79,21 +80,23 @@ final class BootstrapSuperAdminCommand extends Command
             return Command::FAILURE;
         }
 
-        try {
-            $configuredEmailAddress = @file_get_contents($this->bootstrapEmailFile, length: 256);
-            if ($configuredEmailAddress === false || strlen($configuredEmailAddress) === 256) {
-                $output->writeln('The configured bootstrap address is unavailable.', OutputInterface::VERBOSITY_QUIET);
-
-                return Command::FAILURE;
+        $address = $input->getArgument('email');
+        $emailAddress = null;
+        if (is_string($address) && strlen($address) <= 254) {
+            try {
+                $emailAddress = EmailAddress::fromString(EmailAddress::fromString($address)->canonical());
+            } catch (Throwable) {
+                $emailAddress = null;
             }
+        }
 
-            $emailAddress = EmailAddress::fromString(
-                EmailAddress::fromString(trim($configuredEmailAddress))->canonical()
+        if ($emailAddress === null) {
+            $output->writeln(
+                'Enter a valid email address for the first Super Admin.',
+                OutputInterface::VERBOSITY_QUIET
             );
-        } catch (Throwable) {
-            $output->writeln('The configured bootstrap address is invalid.', OutputInterface::VERBOSITY_QUIET);
 
-            return Command::FAILURE;
+            return Command::INVALID;
         }
 
         $userId = UserId::generate();
@@ -102,7 +105,7 @@ final class BootstrapSuperAdminCommand extends Command
             $this->synchronousCommandBus->execute(new BootstrapSuperAdmin($this->systemId, $userId, $emailAddress));
         } catch (StateConflict) {
             $output->writeln(
-                'Super Admin bootstrap refused. Check installation eligibility and the managed catalog.',
+                'Super Admin bootstrap refused. Check fresh installation eligibility or inspect the original User ID.',
                 OutputInterface::VERBOSITY_QUIET
             );
 

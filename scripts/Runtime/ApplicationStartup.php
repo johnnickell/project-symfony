@@ -197,6 +197,10 @@ final readonly class ApplicationStartup
             $this->privateFile($key);
             Native::require(preg_match('/\A[a-fA-F0-9]{64}\n?\z/D', Native::read($key)) === 1, 'Invalid development key format: '.$key);
         }
+        // A restart or restored database must not recreate bootstrap eligibility.
+        if ($present === 0 && !$hasDatabase) {
+            Native::newFile($this->database.'/bootstrap-eligible', 'fresh local PostgreSQL installation'."\n");
+        }
         Native::mkdir($tls);
         if ($this->cert === null) {
             return;

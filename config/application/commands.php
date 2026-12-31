@@ -20,6 +20,4 @@ return static function (ContainerConfigurator $container): void {
     foreach ([BootstrapSuperAdminCommand::class, BootstrapInvitationCommand::class] as $command) {
         $services->get($command)->arg('$kernelEnvironment', '%kernel.environment%');
     }
-    $services->get(BootstrapSuperAdminCommand::class)
-        ->arg('$bootstrapEmailFile', '%env(resolve:ACCOUNT_BOOTSTRAP_EMAIL_FILE)%');
 };

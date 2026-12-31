@@ -36,19 +36,20 @@ final class BootstrapSuperAdminCommandTest extends TestCase
         bool $confirmed,
         string $environment,
         ?string $origin,
-        ?string $email,
+        string $email,
         int $code,
         ?string $message,
         int $verbosity = OutputInterface::VERBOSITY_NORMAL
     ): void {
         $bus = $this->createMock(SynchronousCommandBus::class);
         $bus->expects($this->never())->method('execute');
-        $content = $email === null ? 'invalid@' : base64_encode($email);
-        $file = 'data://text/plain;base64,'.$content;
         $test = new CommandTester(
-            new BootstrapSuperAdminCommand($bus, SystemId::generate(), $file, $environment, $origin, self::ORIGIN)
+            new BootstrapSuperAdminCommand($bus, SystemId::generate(), $environment, $origin, self::ORIGIN)
         );
-        self::assertSame($code, $test->execute(['--confirm' => $confirmed], ['verbosity' => $verbosity]));
+        self::assertSame(
+            $code,
+            $test->execute(['email' => $email, '--confirm' => $confirmed], ['verbosity' => $verbosity])
+        );
         if ($message === null) {
             self::assertSame('', $test->getDisplay());
         } else {
@@ -56,12 +57,13 @@ final class BootstrapSuperAdminCommandTest extends TestCase
         }
 
         self::assertStringNotContainsString('Bootstrap User ID', $test->getDisplay());
+        self::assertStringNotContainsString($email, $test->getDisplay());
     }
 
     /**
      * Exercised operator admission and bounded address cases
      *
-     * @return iterable<array{bool, string, ?string, ?string, int, ?string, 6?: int}>
+     * @return iterable<array{bool, string, ?string, string, int, ?string, 6?: int}>
      */
     public static function denials(): iterable
     {
@@ -69,12 +71,17 @@ final class BootstrapSuperAdminCommandTest extends TestCase
             true, 'local', self::ORIGIN, 'first@example.test', Command::INVALID, null,
             OutputInterface::VERBOSITY_SILENT
         ];
-        yield 'unconfirmed' => [false, 'local', self::ORIGIN, null, Command::INVALID, 'requires --confirm'];
-        yield 'production' => [true, 'prod', self::ORIGIN, null, Command::FAILURE, 'verified local'];
-        yield 'origin mismatch' => [true, 'local', null, null, Command::FAILURE, 'verified local'];
-        yield 'missing file' => [true, 'local', self::ORIGIN, null, Command::FAILURE, 'unavailable'];
-        yield 'file too long' => [true, 'local', self::ORIGIN, str_repeat('x', 256), Command::FAILURE, 'unavailable'];
-        yield 'invalid address' => [true, 'local', self::ORIGIN, 'private diagnostic', Command::FAILURE, 'invalid'];
+        yield 'unconfirmed' => [
+            false, 'local', self::ORIGIN, 'first@example.test', Command::INVALID, 'requires --confirm'
+        ];
+        yield 'production' => [true, 'prod', self::ORIGIN, 'first@example.test', Command::FAILURE, 'verified local'];
+        yield 'origin mismatch' => [true, 'local', null, 'first@example.test', Command::FAILURE, 'verified local'];
+        yield 'address too long' => [
+            true, 'local', self::ORIGIN, str_repeat('x', 255), Command::INVALID, 'Enter a valid email address'
+        ];
+        yield 'invalid address' => [
+            true, 'local', self::ORIGIN, 'not-an-address', Command::INVALID, 'Enter a valid email address'
+        ];
     }
 
     /**
@@ -89,9 +96,8 @@ final class BootstrapSuperAdminCommandTest extends TestCase
     ): void {
         $actor = SystemId::generate();
         $bus = $this->createMock(SynchronousCommandBus::class);
-        $file = 'data://text/plain;base64,'.base64_encode("  First.Admin@Example.TEST\n");
         $test = new CommandTester(
-            new BootstrapSuperAdminCommand($bus, $actor, $file, 'local', self::ORIGIN, self::ORIGIN)
+            new BootstrapSuperAdminCommand($bus, $actor, 'local', self::ORIGIN, self::ORIGIN)
         );
         $bus->expects($this->once())->method('execute')->willReturnCallback(
             static function (BootstrapSuperAdmin $command) use ($actor, $test, $operation): void {
@@ -106,9 +112,12 @@ final class BootstrapSuperAdminCommandTest extends TestCase
                 };
             }
         );
-        self::assertSame($exit, $test->execute(['--confirm' => true], ['verbosity' => $verbosity]));
+        self::assertSame(
+            $exit,
+            $test->execute(['email' => 'First.Admin@Example.TEST', '--confirm' => true], ['verbosity' => $verbosity])
+        );
         self::assertStringContainsString($message, $test->getDisplay());
-        self::assertStringNotContainsString('example.test', $test->getDisplay());
+        self::assertStringNotContainsStringIgnoringCase('example.test', $test->getDisplay());
         self::assertStringNotContainsString('private diagnostic', $test->getDisplay());
     }
 

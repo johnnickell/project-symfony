@@ -26,8 +26,11 @@ final readonly class DbalBootstrapEvidenceRepository implements BootstrapEvidenc
     /**
      * Constructs DbalBootstrapEvidenceRepository
      */
-    public function __construct(private Connection $accountConnection, private RoleId $managedSuperAdminRoleId)
-    {
+    public function __construct(
+        private Connection $accountConnection,
+        private RoleId $managedSuperAdminRoleId,
+        private string $freshInstallationMarker
+    ) {
     }
 
     /**
@@ -57,7 +60,13 @@ final readonly class DbalBootstrapEvidenceRepository implements BootstrapEvidenc
             [$this->managedSuperAdminRoleId->toString(), Role::SUPER_ADMIN_NAME]
         );
 
-        return $existingSuperAdmin === false ? BootstrapEligibility::ELIGIBLE : BootstrapEligibility::OCCUPIED;
+        if ($existingSuperAdmin !== false) {
+            return BootstrapEligibility::OCCUPIED;
+        }
+
+        $freshInstallation = is_file($this->freshInstallationMarker) && !is_link($this->freshInstallationMarker);
+
+        return $freshInstallation ? BootstrapEligibility::ELIGIBLE : BootstrapEligibility::UNKNOWN;
     }
 
     /**

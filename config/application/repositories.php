@@ -64,7 +64,8 @@ return static function (ContainerConfigurator $container): void {
     $services->set(DbalBootstrapEvidenceRepository::class)->args([
         $account,
         inline_service(RoleId::class)->factory([RoleId::class, 'fromString'])
-            ->args(['%account.managed_super_admin_role_id%'])
+            ->args(['%account.managed_super_admin_role_id%']),
+        '%kernel.project_dir%/var/database/bootstrap-eligible'
     ]);
     $services->alias(BootstrapEvidenceRepository::class, DbalBootstrapEvidenceRepository::class);
 };
