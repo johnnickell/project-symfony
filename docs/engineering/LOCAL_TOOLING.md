@@ -61,7 +61,7 @@ checks and no Unit upload. Local proof and runs at an earlier pin do not qualify
 
 ## Planned AccessControl rollout
 
-The [planned AccessControl baseline](LOCAL_ACCOUNT.md#planned-accesscontrol-baseline) qualifies Symfony first. The
+The [shared account baseline](LOCAL_ACCOUNT.md#shared-account-packages) applies to Symfony. The
 rollout aligns Docker, `bin/*` and `scripts/*` without replacing native launchers. It also brings host-wide OpenAPI
 and named-form validation exports, separate development and production PHP profiles (production for staging), one
 scheduler with overlap protection, scalable async Command and Event workers, and authorized post-commit Mercure
@@ -71,7 +71,7 @@ notifications. The commands below describe current tooling, not rollout evidence
 
 For a TASK already bound to `fight-project`, keep the original checkout and follow the
 [installed runbook](https://github.com/johnnickell/fight-agent-os/blob/develop/docs/engineering/PROJECT_ENVIRONMENTS.md).
-Use the bound `fight_project` tool in Pi. Do not use standalone commands as a fallback. Existing standalone
+Use `fight-project project-symfony <action> TASK-NNNNN`. Do not use standalone commands as a fallback. Existing standalone
 operations keep their original commands, data and recovery records.
 
 Symfony uses the supplied Compose selection. Its startup hook prepares private keys and loopback HTTPS
@@ -100,7 +100,7 @@ work on its original compatible revision. Do not switch a running standalone env
 
 ## Managed TASK retirement
 
-Use the original bound `fight_project down` from outside the assigned checkout. Follow the installed runbook
+Use the original `fight-project project-symfony down TASK-NNNNN` from outside the assigned checkout. Follow the installed runbook
 and [Agent OS TASK-00832](https://github.com/johnnickell/fight-agent-os/blob/develop/planning/tasks/00832-TASK.md).
 The shared command tears down only the selected containers, networks, disposable volumes and any verified
 route. It then retires the eligible checkout through Worktrunk and removes remaining task settings. Keep Work
