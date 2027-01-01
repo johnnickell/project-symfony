@@ -121,13 +121,9 @@ abstract readonly class DoctrineGrantRepository extends BaseRepository
      *
      * @param array<string, int|string|null> $state
      */
-    protected function saveGeneration(array $state): bool
+    protected function saveGeneration(array $state, bool $requireUnexpired = false): bool
     {
-        $this->connection()->transactional(function () use ($state): void {
-            $this->updateGeneration($state);
-        });
-
-        return true;
+        return $this->connection()->transactional(fn (): bool => $this->updateGeneration($state, $requireUnexpired));
     }
 
     /**

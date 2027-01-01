@@ -252,7 +252,8 @@ first password and open the administrator’s first session.
 ### Inspect an interrupted attempt and recover delivery
 
 Look up the original User ID. Inspection reports the retained receipt and its original delivery ID separately
-from the current User state and current delivery ID, when available.
+from the current User state and current delivery ID, when available. If the receipt is missing, current state
+can still be inspected, but the original commit is unverified and recovery stays blocked.
 
 ```sh
 ./bin/console --env=local --no-debug access:bootstrap:invitation "$user_id" --no-interaction

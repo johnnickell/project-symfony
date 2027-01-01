@@ -360,6 +360,64 @@ final class DoctrineActivationGrantRepositoryTest extends TestCase
     }
 
     /**
+     * Retries a marked generation only if the delivery update passes the live expiry predicate
+     */
+    #[DataProvider('bootstrapRetryCases')]
+    public function testBootstrapRetryRequiresLiveExpiry(bool $unexpired): void
+    {
+        $user = self::user();
+        $grant = self::issue($user, bootstrap: true);
+        $at = self::at();
+        $token = CredentialDeliveryClaimToken::generate();
+        $failed = $grant->claimDelivery($token, $at, $at->modify('+10 seconds'))
+            ->failDelivery($token, $at->modify('+1 second'), CredentialDeliveryFailure::RETRYABLE_PROVIDER);
+        $retry = $failed->requestDeliveryRetry();
+        $connection = $this->writer($user, $failed);
+        $connection->expects($this->never())->method('insert');
+        $connection->expects($this->once())->method('transactional')->willReturnCallback(
+            static fn(callable $write): mixed => $write()
+        );
+        $statements = 0;
+        $connection->expects($this->exactly($unexpired ? 3 : 2))->method('executeStatement')->willReturnCallback(
+            static function (string $sql, array $params = []) use (&$statements, $retry, $unexpired): int {
+                if (++$statements === 1) {
+                    self::assertSame('LOCK TABLE activation_grants IN ROW EXCLUSIVE MODE', $sql);
+
+                    return 0;
+                }
+
+                self::assertStringStartsWith('UPDATE activation_grants ', $sql);
+                if ($statements === 2) {
+                    self::assertStringContainsString('expires_at > (clock_timestamp()', $sql);
+                    self::assertSame($retry->getDelivery()->getId()->toString(), $params['delivery_id']);
+                    self::assertSame('pending', $params['status']);
+
+                    return (int) $unexpired;
+                }
+
+                $fields = self::writtenColumns($sql, $params);
+                self::assertSame($retry->getId()->toString(), $fields['id']);
+                self::assertSame($retry->getRevision(), $fields['revision']);
+
+                return 1;
+            }
+        );
+
+        self::assertSame($unexpired, $this->repository($connection)->replace($failed, $retry));
+    }
+
+    /**
+     * Exercises both outcomes of the live expiry predicate
+     *
+     * @return iterable<array{bool}>
+     */
+    public static function bootstrapRetryCases(): iterable
+    {
+        yield 'expired at write' => [false];
+        yield 'unexpired at write' => [true];
+    }
+
+    /**
      * Supplies savepoint success and collision
      *
      * @return iterable<array{bool}>
@@ -422,6 +480,10 @@ final class DoctrineActivationGrantRepositoryTest extends TestCase
         yield 'backoff' => [$user, $claim, $claim, $fail, true];
         yield 'backoff reaches expiry' => [$user, $short, $short, $retryExpires, true];
         yield 'manual retry' => [$user, $fail, $fail, $fail->requestDeliveryRetry(), true];
+        $bootstrap = self::issue($user, bootstrap: true);
+        yield 'bootstrap claim' => [
+            $user, $bootstrap, $bootstrap, $bootstrap->claimDelivery($token, $at, $at->modify('+10 seconds')), true
+        ];
         yield 'expiry independent of owner eligibility' => [
             $active, $claim, $claim, $claim->expireDeliveryAt($grant->getExpiresAt()), true
         ];

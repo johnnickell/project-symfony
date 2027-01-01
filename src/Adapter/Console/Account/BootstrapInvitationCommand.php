@@ -118,36 +118,40 @@ final class BootstrapInvitationCommand extends Command
             return Command::INVALID;
         }
 
+        $inspectionExit = Command::FAILURE;
         try {
             $originalActivationDeliveryId = $this->bootstrapEvidenceRepository->findOriginalActivationDeliveryId(
                 $userId
             );
             if ($originalActivationDeliveryId === null) {
                 $output->writeln(
-                    'No committed bootstrap record was verified. Escalate before retrying.',
+                    'Warning: No bootstrap receipt was found. The original commit is unverified; recovery is blocked.',
                     OutputInterface::VERBOSITY_QUIET
                 );
-
-                return Command::FAILURE;
+                if (!$inspect) {
+                    return Command::FAILURE;
+                }
+            } else {
+                $inspectionExit = Command::SUCCESS;
+                $output->writeln([
+                    'Bootstrap commit confirmed for User ID: '.$userId->toString(),
+                    'Original activation delivery ID: '.$originalActivationDeliveryId->toString()
+                ], OutputInterface::VERBOSITY_QUIET);
             }
 
-            $output->writeln([
-                'Bootstrap commit confirmed for User ID: '.$userId->toString(),
-                'Original activation delivery ID: '.$originalActivationDeliveryId->toString()
-            ], OutputInterface::VERBOSITY_QUIET);
             $userView = $this->queryBus->fetch(new GetUserById($userId));
-            $invitationDeliveryStatus = $this->queryBus->fetch(new FindInvitationDeliveryStatus($userId));
             if ($inspect && $userView instanceof UserView) {
                 $output->writeln('Current User state: '.$userView->getState()->value, OutputInterface::VERBOSITY_QUIET);
             }
 
+            $invitationDeliveryStatus = $this->queryBus->fetch(new FindInvitationDeliveryStatus($userId));
             if (
                 !$userView instanceof UserView || !$invitationDeliveryStatus instanceof InvitationDeliveryStatusView
                 || !$invitationDeliveryStatus->isBootstrap()
             ) {
                 $output->writeln('No current bootstrap invitation was verified.', OutputInterface::VERBOSITY_QUIET);
 
-                return $activationDeliveryId === null ? Command::SUCCESS : Command::FAILURE;
+                return $inspect ? $inspectionExit : Command::FAILURE;
             }
 
             if ($activationDeliveryId === null) {
@@ -157,7 +161,7 @@ final class BootstrapInvitationCommand extends Command
                     'Current expiry: '.$invitationDeliveryStatus->getExpiresAt()->format(DATE_ATOM)
                 ], OutputInterface::VERBOSITY_QUIET);
 
-                return Command::SUCCESS;
+                return $inspectionExit;
             }
 
             if (
@@ -175,7 +179,7 @@ final class BootstrapInvitationCommand extends Command
         } catch (ResourceNotFound) {
             $output->writeln('No current bootstrap User was found.', OutputInterface::VERBOSITY_QUIET);
 
-            return $activationDeliveryId === null ? Command::SUCCESS : Command::FAILURE;
+            return $inspect ? $inspectionExit : Command::FAILURE;
         } catch (StateConflict) {
             $output->writeln(
                 'Bootstrap invitation recovery refused. Inspect the current generation.',
