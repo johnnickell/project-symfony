@@ -55,7 +55,7 @@ approved scope.
 <!-- planning:waiting -->
 | Order | Record | Parent | Status | Blockers / gates | PR |
 | --- | --- | --- | --- | --- | --- |
-| — | None | — | — | — | — |
+| 1 | [TASK-00052 — Restrict Symfony bootstrap to the first User and align recovery](../tasks/00052-TASK.md) | — | ready-for-agent | —; execution authorization missing | — |
 <!-- /planning:waiting -->
 
 ## Human Action
