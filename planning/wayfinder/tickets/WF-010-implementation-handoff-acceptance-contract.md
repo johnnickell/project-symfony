@@ -44,8 +44,8 @@ evidence, publish, release, deploy, or archive this map as a completion side eff
 
 ## Proposed Symfony TASK: Qualify the shared frontend candidate
 
-[TASK-00009](../../tasks/00009-TASK.md) is the implementation record under
-[TICKET-00014](../../tickets/00014-TICKET.md) and [EPIC-00003](../../epics/00003-EPIC.md). John approved these
+[TASK-00009](../../tasks/archive/00009-TASK.md) is the implementation record under
+[TICKET-00014](../../tickets/archive/00014-TICKET.md) and [EPIC-00003](../../epics/archive/00003-EPIC.md). John approved these
 parents, implementation, and the exact revised archive transfer. This planning handoff does not start execution. It covers the Symfony-owned part of [Agent OS TASK-00598](https://github.com/johnnickell/fight-agent-os/blob/19283aea9109f12769ce729c01b8a788fde1504b/planning/tasks/00598-TASK.md),
 not the full AccessControl starter. Symfony owns the shell, HTTP/API and security composition, persistence,
 and local delivery adapters. Use Symfony/Twig for the shell where appropriate, React/Bootstrap for the app,
@@ -178,7 +178,7 @@ or separate application readiness claim follows from this integration.
 ### Coordination
 
 The initial handoff proposed an isolated Symfony worktree. The maintainer later selected the main checkout.
-[TASK-00009](../../tasks/00009-TASK.md#coordination) records the branch and current approved supplier archive.
+[TASK-00009](../../tasks/archive/00009-TASK.md#coordination) records the branch and current approved supplier archive.
 Verify the archive SHA-256 before installing and use the same bytes through public exports. Do not push, publish,
 merge or deploy under this handoff.
 
@@ -189,7 +189,7 @@ merge or deploy under this handoff.
 Closed. John approved the broader local-starter handoff, including the scope, sequence and evidence below.
 Preserve the delivered TASK-00009 scope and distinguish existing evidence from new implementation checks.
 The approved destination is [Complete the local Symfony AccessControl starter](../symfony-access-control-application-map.md#implementation-handoff).
-[EPIC-00005](../../epics/00005-EPIC.md) records the approved destination and complete requirement split. TASK planning
+[EPIC-00005](../../epics/archive/00005-EPIC.md) records the approved destination and complete requirement split. TASK planning
 is next. This decision authorizes no implementation and does not unblock unrelated work.
 
 ### Accepted handoff scope and order

@@ -97,7 +97,7 @@ this routing clarification changes no WF decision or implementation gate.
    remains future client integration work.
 10. **[Implementation Handoff Acceptance Contract](tickets/WF-010-implementation-handoff-acceptance-contract.md) is
     closed.** John approved the implementation sequence, normal gates, focused risk checks and one assembled
-    clean-clone walkthrough. [EPIC-00005](../epics/00005-EPIC.md) records the destination and completed decomposition.
+    clean-clone walkthrough. [EPIC-00005](../epics/archive/00005-EPIC.md) records the destination and completed decomposition.
 
 ## Tickets
 
@@ -138,9 +138,9 @@ No open decision remains. Continue through the approved EPIC handoff, not anothe
 **Approved destination: Complete AccessControl for the Symfony project template.** Use the
 [WF-010 handoff](tickets/WF-010-implementation-handoff-acceptance-contract.md#resolution) for scope, sequencing,
 exclusions, and acceptance evidence. The delivered account slice stays intact. This handoff calls for local verification, not carrying out a deployment or release.
-[EPIC-00005](../epics/00005-EPIC.md) records the approved destination and complete five-TICKET requirement split.
+[EPIC-00005](../epics/archive/00005-EPIC.md) records the approved destination and complete five-TICKET requirement split.
 All five TICKETs have approved TASK plans. Decomposition is complete; this handoff does not authorize
-implementation. Execution selection belongs to the [Board](../tickets/BOARD.md).
+implementation. Execution selection belongs to the [Board](../tasks/BOARD.md).
 
 **Next:** `/skill:next`.
 
@@ -174,5 +174,5 @@ implementation. Execution selection belongs to the [Board](../tickets/BOARD.md).
 - Copying the frontend source as a baseline or reusing Symfony backend code in downstream starters. Use the
   approved shared frontend package and host-specific framework integration.
 - Archiving this map or creating broader implementation records before the decision set and handoff are complete.
-  The approved [TASK-00009](../tasks/00009-TASK.md) handoff is an exception for the narrower TASK-00598 slice.
+  The approved [TASK-00009](../tasks/archive/00009-TASK.md) handoff is an exception for the narrower TASK-00598 slice.
   Full WF-001 closure does not gate that slice; its approval changes no other Wayfinder dependency.

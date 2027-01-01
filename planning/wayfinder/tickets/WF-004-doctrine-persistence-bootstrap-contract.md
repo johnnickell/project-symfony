@@ -37,7 +37,7 @@ Closed. WF-001 and WF-002 are closed. The [prototype](../research/WF-004-persist
 read-only MySQL transaction boundary and ran the existing first-admin tests. It did not qualify write rollback,
 concurrent fences, actual admission wiring, migrations, or live bootstrap.
 
-**Approved database layout:** After [TASK-00010](../../tasks/00010-TASK.md) and [TASK-00011](../../tasks/00011-TASK.md),
+**Approved database layout:** After [TASK-00010](../../tasks/archive/00010-TASK.md) and [TASK-00011](../../tasks/archive/00011-TASK.md),
 configure `database/migrations/` for migration files, `database/seeds/` for explicit seed data, and `database/schema/`
 for Doctrine ORM XML mappings, not SQL snapshots. Preserve existing migration class names and applied history.
 Seeds must not contain credentials or replace invitation-led first-admin bootstrap. This is follow-up scope,

@@ -154,7 +154,7 @@ or `prod` smoke test, a forced cache rebuild, or a web request.
 
 This replaces only `KernelBootTest`'s successful boot and environment assertion for the non-debug `test`
 Kernel. It does not supersede the existing Unit-only coverage or the behavioral journeys retained under
-[T-00003](../../planning/tickets/00003-TICKET.md) and [T-00007](../../planning/tickets/00007-TICKET.md):
+[T-00003](../../planning/tickets/archive/00003-TICKET.md) and [T-00007](../../planning/tickets/archive/00007-TICKET.md):
 
 - **Unit:** Keep owned adapter behavior here, including configured homepage presentation and rendering failures,
   and the compiler pass that makes only the intended lazy messaging services public. The account adapter units

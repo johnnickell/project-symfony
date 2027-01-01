@@ -275,7 +275,7 @@ selected worktree with `./bin/down --worktree "$PWD"`; follow the supplier's ret
 and any certificates or front-door changes. Do not remove another checkout's routes or a shared leaf.
 
 For current enrolled linked QA, this procedure supersedes the supplier-owner confirmation instruction in
-[TASK-00027](../../planning/tasks/00027-TASK.md#reuse-supplier-evidence-for-enrolled-linked-qa). Before running a
+[TASK-00027](../../planning/tasks/archive/00027-TASK.md#reuse-supplier-evidence-for-enrolled-linked-qa). Before running a
 check that needs an enrolled fixture, QA inspects and records the installed Fight supplier revision, exact linked
 binding and ingress mode, and behavior the check depends on. QA compares those details with the authoritative
 supplier evidence and reuses it only if all match. A historical PR alone does not prove what is installed or

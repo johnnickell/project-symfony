@@ -66,7 +66,7 @@ final class BuildSelection
 
     private static function planningPath(string $path): bool
     {
-        if (in_array($path, ['planning/ROADMAP.md', 'planning/tickets/BOARD.md'], true)) {
+        if (in_array($path, ['planning/ROADMAP.md', 'planning/tasks/BOARD.md'], true)) {
             return true;
         }
         foreach (PlanningPortfolio::LAYOUT as $directory => $suffix) {

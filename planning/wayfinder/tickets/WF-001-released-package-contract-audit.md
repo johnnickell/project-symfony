@@ -106,7 +106,7 @@ admission files, and verifies F-01/F-02 against exact-tag package regression evi
 and 22 Query handlers and proposes their boundaries for TASK-00598. The [current boundary audit](../research/WF-001-v0.11.0-boundary-audit.md) verifies Symfony's existing dev
 OpenAPI export. The [member comparison](../research/WF-001-v0.11.0-member-delta.md) records the retained-contract delta;
 John accepted the wider classifications in the Resolution above. John approved a narrower dependency gate
-for [TASK-00009](../../tasks/00009-TASK.md): reuse the release evidence and qualify only the contracts that slice
+for [TASK-00009](../../tasks/archive/00009-TASK.md): reuse the release evidence and qualify only the contracts that slice
 uses. Full WF-001 closure is not required for that TASK; other Wayfinder dependencies remain unchanged.
 
 The authorized dependency upgrade is separate from this audit's acceptance. No package fix, publication,

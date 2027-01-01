@@ -83,7 +83,7 @@ final class PlanningPortfolio
             $base = $this->planning.'/'.$directory;
             foreach (self::markdown($base) as $path) {
                 $filename = basename($path);
-                if (str_starts_with($filename, '_') || $filename === 'README.md' || $path === $base.'/BOARD.md' && $directory === 'tickets') {
+                if (str_starts_with($filename, '_') || $filename === 'README.md' || $path === $base.'/BOARD.md' && $directory === 'tasks') {
                     continue;
                 }
                 Native::require(realpath($path) === $path, 'Planning record must remain inside owned planning directories: '.$path);
@@ -324,23 +324,27 @@ final class PlanningPortfolio
     {
         $live = array_filter($records, static fn (array $row): bool => !$row['archived']);
         $table = static fn (array $rows, string $path): string => self::table($rows, $path, $records, $state);
-        $board = $this->planning.'/tickets/BOARD.md';
+        $board = $this->planning.'/tasks/BOARD.md';
         $tasks = array_filter($live, static fn (array $row): bool => $row['kind'] === 'task');
-        foreach (['active' => 'in-progress', 'ready' => 'ready-for-agent', 'waiting' => 'ready-for-agent',
-            'human' => 'ready-for-human', 'info' => 'needs-info', 'triage' => 'needs-triage', 'closed' => null] as $name => $status) {
-            $views[$board][$name] = $table(array_filter($tasks, static function (array $row) use ($name, $status, $records, $state): bool {
-                if ($status === null) {
-                    return in_array($row['status'], self::TERMINAL, true);
-                }
-                return $row['status'] === $status && ($status !== 'ready-for-agent'
-                    || (self::unavailable($row, $records, $state) === []) === ($name === 'ready'));
-            }), $board);
+        $groups = array_fill_keys(['Active Work', 'Ready Frontier', 'Waiting', 'Human Action', 'Needs Info', 'Needs Triage'], []);
+        foreach ($tasks as $row) {
+            if (in_array($row['status'], self::TERMINAL, true)) {
+                continue;
+            }
+            $group = match ($row['status']) {
+                'in-progress' => 'Active Work',
+                'ready-for-agent' => self::unavailable($row, $records, $state) === [] ? 'Ready Frontier' : 'Waiting',
+                'ready-for-human' => 'Human Action',
+                'needs-info' => 'Needs Info',
+                default => 'Needs Triage',
+            };
+            $groups[$group][] = $row;
         }
-        $views[$board]['legacy'] = $table(array_filter($live, static fn (array $row): bool => $row['kind'] === 'legacy'
-            && !in_array($row['status'], self::TERMINAL, true)), $board);
-        $views[$board]['mode'] = $state === 'bootstrap'
-            ? "Bootstrap mode: only explicitly authorized TASK-00001 may execute under T-00008's exception. General cutover awaits independent acceptance."
-            : 'Active lifecycle: approved, authorized TASKs form the execution frontier.';
+        $sections = [];
+        foreach (array_filter($groups) as $heading => $rows) {
+            $sections[] = "## $heading\n\n".$table($rows, $board);
+        }
+        $views[$board]['board'] = $sections === [] ? 'No open TASKs.' : implode("\n\n", $sections);
         foreach (array_keys(self::LAYOUT) as $directory) {
             $base = $this->planning.'/'.$directory;
             $index = $base.'/README.md';

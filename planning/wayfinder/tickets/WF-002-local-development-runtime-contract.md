@@ -75,7 +75,7 @@ upstream release evidence behind these choices.
 
 ## Environment and isolation contract
 
-- Use `project-symfony` by default for the canonical main checkout, as superseded by [TASK-00034](../../tasks/00034-TASK.md).
+- Use `project-symfony` by default for the canonical main checkout, as superseded by [TASK-00034](../../tasks/archive/00034-TASK.md).
   For linked worktrees, keep `symfony-` plus the first 12 lowercase hexadecimal characters of SHA-256 of the
   canonical absolute worktree path. A caller may override `COMPOSE_PROJECT_NAME`; all wrappers must resolve
   and report the same value. Reject an existing project name owned by a different worktree. Never set globally
