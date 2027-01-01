@@ -15,6 +15,7 @@ Read [CONVENTIONS.md](../CONVENTIONS.md) and the actual TASK before execution.
 | 1 | [TASK-00038 — Verify Symfony teardown and distinguish missing binds from unreadable paths](00038-TASK.md) | — | wontfix | — | — |
 | 1 | [TASK-00040 — Adopt shared PHP tools and verified Docker retirement in Symfony](00040-TASK.md) | — | done | — | https://github.com/johnnickell/project-symfony/pull/95 |
 | 1 | [TASK-00041 — Refresh Symfony Docker CLI and FPM to PHP 8.5.14](00041-TASK.md) | — | done | — | https://github.com/johnnickell/project-symfony/pull/89 |
+| 1 | [TASK-00052 — Restrict Symfony bootstrap to the first User and align recovery](00052-TASK.md) | — | ready-for-agent | —; execution authorization missing | — |
 | 2 | [TASK-00002 — Codify Symfony Engineering and Independent Review Guidance](00002-TASK.md) | [T-00009 — Establish Engineering and Independent Review Standards](../tickets/00009-TICKET.md) | done | — | https://github.com/johnnickell/project-symfony/pull/19 |
 | 2 | [TASK-00032 — Allow guarded Symfony finish outside the shared API mount](00032-TASK.md) | — | done | — | https://github.com/johnnickell/project-symfony/pull/83 |
 | 3 | [TASK-00049 — Adopt fight-project for new Symfony work and preserve existing runtimes](00049-TASK.md) | — | done | [TASK-00040 — Adopt shared PHP tools and verified Docker retirement in Symfony](00040-TASK.md) | https://github.com/johnnickell/project-symfony/pull/111 |
