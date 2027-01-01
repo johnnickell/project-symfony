@@ -11,8 +11,6 @@ use Fight\AccessControl\Domain\AccessControl\ActivationGrant\ActivationDeliveryI
 use Fight\AccessControl\Domain\AccessControl\Bootstrap\BootstrapEligibility;
 use Fight\AccessControl\Domain\AccessControl\Bootstrap\BootstrapEvidence;
 use Fight\AccessControl\Domain\AccessControl\Bootstrap\BootstrapEvidenceRepository;
-use Fight\AccessControl\Domain\AccessControl\Role\Role;
-use Fight\AccessControl\Domain\AccessControl\Role\RoleId;
 use Fight\AccessControl\Domain\AccessControl\User\UserId;
 use LogicException;
 
@@ -28,7 +26,6 @@ final readonly class DbalBootstrapEvidenceRepository implements BootstrapEvidenc
      */
     public function __construct(
         private Connection $accountConnection,
-        private RoleId $managedSuperAdminRoleId,
         private string $freshInstallationMarker
     ) {
     }
@@ -50,17 +47,7 @@ final readonly class DbalBootstrapEvidenceRepository implements BootstrapEvidenc
             return BootstrapEligibility::PENDING;
         }
 
-        $existingSuperAdmin = $this->accountConnection->fetchOne(
-            <<<'SQL'
-            SELECT 1 FROM users u
-            WHERE jsonb_exists(u.role_ids, ?)
-                OR EXISTS (SELECT 1 FROM roles r WHERE r.name = ? AND jsonb_exists(u.role_ids, r.id))
-            LIMIT 1
-            SQL,
-            [$this->managedSuperAdminRoleId->toString(), Role::SUPER_ADMIN_NAME]
-        );
-
-        if ($existingSuperAdmin !== false) {
+        if ($this->accountConnection->fetchOne('SELECT 1 FROM users LIMIT 1') !== false) {
             return BootstrapEligibility::OCCUPIED;
         }
 

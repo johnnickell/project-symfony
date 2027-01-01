@@ -7,7 +7,7 @@ change certificate trust, publish the HTTP backend or prepare an administrator.
 ## Shared account packages
 
 This starter uses Fight Common 2.2.0 and Fight AccessControl 0.13.0.
-The shared [bootstrap contract](https://github.com/johnnickell/fight-access-control/blob/v0.13.0/docs/super-admin-bootstrap.md)
+The shared [bootstrap contract](https://github.com/johnnickell/fight-access-control/blob/b9cd0d8acb63ca1f127dfe2553cff0256e289372/docs/super-admin-bootstrap.md)
 owns the account operation. Symfony provides the local Console, admission, PostgreSQL persistence and delivery capture.
 The installation uses the existing managed roles and permissions.
 
@@ -211,7 +211,20 @@ missing one half needs explicit replacement or recovery while the stack is down.
 ## Prepare the first pending Super Admin
 
 Complete [account readiness](#check-readiness-before-using-any-credentials) on a fresh local PostgreSQL
-installation prepared by this checkout. With the checkout's normal local Console settings, run:
+installation prepared by this checkout.
+
+If you updated the code while retaining a previously prepared runtime, refresh its non-debug Symfony cache
+from that same checkout before setup, inspection or recovery:
+
+```sh
+./bin/console --env=local --no-debug cache:clear
+```
+
+This rebuilds the checkout's compiled container; it is not a database reset or migration. If a bootstrap
+attempt already ran and its outcome is uncertain, [inspect the original User ID](#inspect-an-interrupted-attempt-and-recover-delivery)
+after the refresh instead of retrying setup.
+
+With the checkout's normal local Console settings, run:
 
 ```sh
 ./bin/console access:bootstrap:admin admin@example.com --confirm
@@ -220,8 +233,10 @@ installation prepared by this checkout. With the checkout's normal local Console
 Use a private terminal: shell history can retain the address. Keep the User ID printed before dispatch so you
 can inspect an interrupted attempt. The command refuses `--silent`.
 
+Any existing User, regardless of role or state, closes bootstrap. The command does not promote an existing User.
 A successful command uses the configured System actor and commits the pending User, both managed assignments,
-a seven-day activation grant and the permanent bootstrap record together.
+a seven-day activation grant and the permanent bootstrap record together. Setup success does not mean the
+invitation was delivered or the User activated.
 
 For a managed TASK, add `COMPOSE_PROFILES=mailpit` to the isolated checkout’s ignored `.env` before starting its
 runtime with `fight-project up`. After the bootstrap commits, run a private delivery batch in that checkout.
@@ -236,8 +251,9 @@ first password and open the administrator’s first session.
 
 ### Inspect an interrupted attempt and recover delivery
 
-Look up the original User ID. This checks the retained commit record and reports the current state and
-activation delivery ID when available.
+Look up the original User ID. Inspection reports the retained receipt and its original delivery ID separately
+from the current User state and current delivery ID, when available. If the receipt is missing, current state
+can still be inspected, but the original commit is unverified and recovery stays blocked.
 
 ```sh
 ./bin/console --env=local --no-debug access:bootstrap:invitation "$user_id" --no-interaction
@@ -252,13 +268,14 @@ request a successor before expiry. Use the currently observed delivery ID for th
 delivery worker afterwards.
 
 ```sh
-./bin/console --env=local --no-debug access:bootstrap:invitation "$user_id" --retry="$delivery_id" --confirm --no-interaction
-./bin/console --env=local --no-debug access:bootstrap:invitation "$user_id" --resend="$delivery_id" --confirm --no-interaction
+./bin/console --env=local --no-debug access:bootstrap:invitation "$user_id" retry "$delivery_id" --confirm --no-interaction
+./bin/console --env=local --no-debug access:bootstrap:invitation "$user_id" resend "$delivery_id" --confirm --no-interaction
 ```
 
-Resend revokes that generation and creates a fresh seven-day grant for the same User and address. If the
-generation changes, inspect again before authorizing a new operation. If it has expired, or the address needs
-correction, escalate to the installation maintainer. Keep the retained User ID and delivery IDs for investigation.
+Resend revokes that generation and creates a fresh seven-day grant for the same User and address. Recovery
+refuses a stale delivery ID; inspect again before authorizing another operation. If the invitation has expired
+or the address needs correction, escalate to the installation maintainer. Keep the retained User ID and delivery
+IDs for investigation.
 
 ### Keep bootstrap closed during a restore
 

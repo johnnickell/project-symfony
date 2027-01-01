@@ -12,7 +12,6 @@ use Fight\AccessControl\Domain\AccessControl\ActivationGrant\ActivationDeliveryI
 use Fight\AccessControl\Domain\AccessControl\Audit\SystemId;
 use Fight\AccessControl\Domain\AccessControl\Bootstrap\BootstrapEligibility;
 use Fight\AccessControl\Domain\AccessControl\Bootstrap\BootstrapEvidence;
-use Fight\AccessControl\Domain\AccessControl\Role\RoleId;
 use Fight\AccessControl\Domain\AccessControl\User\UserId;
 use LogicException;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -39,15 +38,24 @@ final class DbalBootstrapEvidenceRepositoryTest extends TestCase
     ): void {
         $database = $this->createMock(Connection::class);
         $database->method('isTransactionActive')->willReturn(true);
-        $database->expects($this->exactly(count($reads)))->method('fetchOne')->willReturn(...$reads);
+        $read = 0;
+        $database->expects($this->exactly(count($reads)))->method('fetchOne')->willReturnCallback(
+            static function (string $sql) use ($reads, &$read): int|false {
+                if ($read === 3) {
+                    self::assertSame('SELECT 1 FROM users LIMIT 1', $sql);
+                }
+
+                return $reads[$read++];
+            }
+        );
         $database->expects($this->never())->method('insert');
 
-        $evidence = new DbalBootstrapEvidenceRepository($database, RoleId::generate(), $marker);
+        $evidence = new DbalBootstrapEvidenceRepository($database, $marker);
         self::assertSame($expected, $evidence->getEligibilityUnderGuard());
     }
 
     /**
-     * Supplies observations in fence, record, marker and membership order
+     * Supplies observations in fence, receipt, bootstrap grant and User order
      *
      * @return iterable<array{list<int|false>, BootstrapEligibility, 2?: string}>
      */
@@ -56,7 +64,7 @@ final class DbalBootstrapEvidenceRepositoryTest extends TestCase
         yield 'missing fence' => [[false], BootstrapEligibility::UNKNOWN];
         yield 'committed record' => [[1, 1], BootstrapEligibility::COMMITTED, __FILE__];
         yield 'unreconciled grant marker' => [[1, false, 1], BootstrapEligibility::PENDING];
-        yield 'assigned administrator' => [[1, false, false, 1], BootstrapEligibility::OCCUPIED];
+        yield 'ordinary User' => [[1, false, false, 1], BootstrapEligibility::OCCUPIED, __FILE__];
         yield 'fresh installation' => [[1, false, false, false], BootstrapEligibility::ELIGIBLE, __FILE__];
         yield 'unverified installation' => [[1, false, false, false], BootstrapEligibility::UNKNOWN];
     }
@@ -80,7 +88,7 @@ final class DbalBootstrapEvidenceRepositoryTest extends TestCase
             'activation_delivery_id' => $delivery->toString(),
             'occurred_at'            => '2026-12-25 18:34:56.123456'
         ])->willReturn(1, 0);
-        $repository = new DbalBootstrapEvidenceRepository($database, RoleId::generate(), '');
+        $repository = new DbalBootstrapEvidenceRepository($database, '');
         $evidence = new BootstrapEvidence($actor, $user, $delivery, $time);
 
         $repository->add($evidence);
@@ -98,7 +106,7 @@ final class DbalBootstrapEvidenceRepositoryTest extends TestCase
         $database->method('isTransactionActive')->willReturn(true);
         $database->method('transactional')->willReturnCallback(static fn(callable $read): mixed => $read());
         $database->method('fetchOne')->willReturn(1, $delivery->toString(), 1, false, 1, 42);
-        $repository = new DbalBootstrapEvidenceRepository($database, RoleId::generate(), '');
+        $repository = new DbalBootstrapEvidenceRepository($database, '');
 
         self::assertTrue($repository->findOriginalActivationDeliveryId(UserId::generate())?->equals($delivery));
         self::assertNull($repository->findOriginalActivationDeliveryId(UserId::generate()));

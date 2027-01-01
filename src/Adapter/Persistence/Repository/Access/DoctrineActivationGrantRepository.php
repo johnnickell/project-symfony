@@ -159,7 +159,13 @@ final readonly class DoctrineActivationGrantRepository extends DoctrineGrantRepo
             return false;
         }
 
-        return $this->saveGeneration(ActivationGrantRow::toDatabaseRow($replacement));
+        $requireUnexpired = $current->isBootstrap()
+            && $replacement->getDelivery()->getStatus() === CredentialDeliveryStatus::PENDING;
+        if ($requireUnexpired) {
+            $this->lockGrantTableForWrite();
+        }
+
+        return $this->saveGeneration(ActivationGrantRow::toDatabaseRow($replacement), $requireUnexpired);
     }
 
     /**
@@ -188,8 +194,7 @@ final readonly class DoctrineActivationGrantRepository extends DoctrineGrantRepo
         }
 
         if ($current->isBootstrap()) {
-            // Acquire the write lock mode before the expiry predicate is evaluated.
-            $this->manager->getConnection()->executeStatement('LOCK TABLE activation_grants IN ROW EXCLUSIVE MODE');
+            $this->lockGrantTableForWrite();
         }
 
         return $this->replaceAndAppend(
@@ -307,6 +312,14 @@ final readonly class DoctrineActivationGrantRepository extends DoctrineGrantRepo
     private static function terminal(ActivationGrant $grant): bool
     {
         return !$grant->isIssued() && !$grant->getDelivery()->hasRecoverableMaterial();
+    }
+
+    /**
+     * Acquires the table write lock after the User and generation locks, before evaluating live expiry
+     */
+    private function lockGrantTableForWrite(): void
+    {
+        $this->manager->getConnection()->executeStatement('LOCK TABLE activation_grants IN ROW EXCLUSIVE MODE');
     }
 
     /**

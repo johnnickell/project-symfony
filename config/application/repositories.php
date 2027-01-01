@@ -19,13 +19,11 @@ use Fight\AccessControl\Domain\AccessControl\Bootstrap\BootstrapEvidenceReposito
 use Fight\AccessControl\Domain\AccessControl\PasswordResetGrant\PasswordResetGrantRepository;
 use Fight\AccessControl\Domain\AccessControl\Permission\PermissionRepository;
 use Fight\AccessControl\Domain\AccessControl\RefreshSession\RefreshSessionRepository;
-use Fight\AccessControl\Domain\AccessControl\Role\RoleId;
 use Fight\AccessControl\Domain\AccessControl\Role\RoleRepository;
 use Fight\AccessControl\Domain\AccessControl\User\UserRepository;
 use Fight\Common\Application\Repository\TransactionalUnitOfWork;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
 
-use function Symfony\Component\DependencyInjection\Loader\Configurator\inline_service;
 use function Symfony\Component\DependencyInjection\Loader\Configurator\service;
 
 return static function (ContainerConfigurator $container): void {
@@ -63,8 +61,6 @@ return static function (ContainerConfigurator $container): void {
 
     $services->set(DbalBootstrapEvidenceRepository::class)->args([
         $account,
-        inline_service(RoleId::class)->factory([RoleId::class, 'fromString'])
-            ->args(['%account.managed_super_admin_role_id%']),
         '%kernel.project_dir%/var/database/bootstrap-eligible'
     ]);
     $services->alias(BootstrapEvidenceRepository::class, DbalBootstrapEvidenceRepository::class);

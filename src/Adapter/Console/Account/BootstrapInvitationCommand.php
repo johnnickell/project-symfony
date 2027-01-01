@@ -60,9 +60,13 @@ final class BootstrapInvitationCommand extends Command
     protected function configure(): void
     {
         $this->addArgument('user-id', InputArgument::REQUIRED, 'Retained bootstrap User ID')
-            ->addOption('retry', null, InputOption::VALUE_REQUIRED, 'Retry this exact activation delivery ID')
-            ->addOption('resend', null, InputOption::VALUE_REQUIRED, 'Replace this exact activation delivery ID')
-            ->addOption('confirm', null, InputOption::VALUE_NONE, 'Confirm the selected recovery operation');
+            ->addArgument('operation', InputArgument::OPTIONAL, 'retry or resend')
+            ->addArgument('delivery-id', InputArgument::OPTIONAL, 'Exact current activation delivery ID')
+            ->addOption('confirm', null, InputOption::VALUE_NONE, 'Confirm the selected recovery operation')
+            ->setHelp(<<<'HELP'
+                Inspect: %command.name% USER_ID
+                Recover: %command.name% USER_ID retry|resend DELIVERY_ID --confirm
+                HELP);
     }
 
     /**
@@ -86,15 +90,16 @@ final class BootstrapInvitationCommand extends Command
             return Command::FAILURE;
         }
 
-        $retryDeliveryId = $input->getOption('retry');
-        $resendDeliveryId = $input->getOption('resend');
-        $requestedDeliveryId = $retryDeliveryId ?? $resendDeliveryId;
+        $operation = $input->getArgument('operation');
+        $requestedDeliveryId = $input->getArgument('delivery-id');
+        $confirmed = $input->getOption('confirm');
+        $inspect = $operation === null && $requestedDeliveryId === null && !$confirmed;
         if (
-            ($retryDeliveryId !== null && $resendDeliveryId !== null)
-            || ($requestedDeliveryId !== null && !$input->getOption('confirm'))
+            !$inspect
+            && (!in_array($operation, ['retry', 'resend'], true) || $requestedDeliveryId === null || !$confirmed)
         ) {
             $output->writeln(
-                'Supply one exact delivery ID for retry or resend and use --confirm.',
+                'Inspect with USER_ID alone or recover with USER_ID retry|resend DELIVERY_ID --confirm.',
                 OutputInterface::VERBOSITY_QUIET
             );
 
@@ -113,24 +118,32 @@ final class BootstrapInvitationCommand extends Command
             return Command::INVALID;
         }
 
+        $inspectionExit = Command::FAILURE;
         try {
             $originalActivationDeliveryId = $this->bootstrapEvidenceRepository->findOriginalActivationDeliveryId(
                 $userId
             );
             if ($originalActivationDeliveryId === null) {
                 $output->writeln(
-                    'No committed bootstrap record was verified. Escalate before retrying.',
+                    'Warning: No bootstrap receipt was found. The original commit is unverified; recovery is blocked.',
                     OutputInterface::VERBOSITY_QUIET
                 );
-
-                return Command::FAILURE;
+                if (!$inspect) {
+                    return Command::FAILURE;
+                }
+            } else {
+                $inspectionExit = Command::SUCCESS;
+                $output->writeln([
+                    'Bootstrap commit confirmed for User ID: '.$userId->toString(),
+                    'Original activation delivery ID: '.$originalActivationDeliveryId->toString()
+                ], OutputInterface::VERBOSITY_QUIET);
             }
 
-            $output->writeln([
-                'Bootstrap commit confirmed for User ID: '.$userId->toString(),
-                'Original activation delivery ID: '.$originalActivationDeliveryId->toString()
-            ], OutputInterface::VERBOSITY_QUIET);
             $userView = $this->queryBus->fetch(new GetUserById($userId));
+            if ($inspect && $userView instanceof UserView) {
+                $output->writeln('Current User state: '.$userView->getState()->value, OutputInterface::VERBOSITY_QUIET);
+            }
+
             $invitationDeliveryStatus = $this->queryBus->fetch(new FindInvitationDeliveryStatus($userId));
             if (
                 !$userView instanceof UserView || !$invitationDeliveryStatus instanceof InvitationDeliveryStatusView
@@ -138,18 +151,17 @@ final class BootstrapInvitationCommand extends Command
             ) {
                 $output->writeln('No current bootstrap invitation was verified.', OutputInterface::VERBOSITY_QUIET);
 
-                return $activationDeliveryId === null ? Command::SUCCESS : Command::FAILURE;
+                return $inspect ? $inspectionExit : Command::FAILURE;
             }
 
             if ($activationDeliveryId === null) {
                 $output->writeln([
-                    'Current User state: '.$userView->getState()->value,
                     'Current activation delivery ID: '.$invitationDeliveryStatus->getActivationDeliveryId()->toString(),
                     'Current delivery status: '.$invitationDeliveryStatus->getStatus()->value,
                     'Current expiry: '.$invitationDeliveryStatus->getExpiresAt()->format(DATE_ATOM)
                 ], OutputInterface::VERBOSITY_QUIET);
 
-                return Command::SUCCESS;
+                return $inspectionExit;
             }
 
             if (
@@ -159,7 +171,7 @@ final class BootstrapInvitationCommand extends Command
                 throw new StateConflict();
             }
 
-            $this->synchronousCommandBus->execute($retryDeliveryId !== null ? new RetryInvitationDelivery(
+            $this->synchronousCommandBus->execute($operation === 'retry' ? new RetryInvitationDelivery(
                 $this->systemId,
                 $userId,
                 $activationDeliveryId
@@ -167,7 +179,7 @@ final class BootstrapInvitationCommand extends Command
         } catch (ResourceNotFound) {
             $output->writeln('No current bootstrap User was found.', OutputInterface::VERBOSITY_QUIET);
 
-            return $activationDeliveryId === null ? Command::SUCCESS : Command::FAILURE;
+            return $inspect ? $inspectionExit : Command::FAILURE;
         } catch (StateConflict) {
             $output->writeln(
                 'Bootstrap invitation recovery refused. Inspect the current generation.',
