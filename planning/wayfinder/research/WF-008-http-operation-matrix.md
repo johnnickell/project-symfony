@@ -2,7 +2,7 @@
 
 ## How to read this matrix
 
-This note records the original `dev` API baseline. See the [private export](../../../README.md#local-account-api)
+This note records the original `dev` API baseline. See the [private export](../../../docs/engineering/ACCOUNT_CLIENT.md#account-api)
 for the current `local` routes and their Action and Responder declarations.
 
 Start from the current `dev` account API; do not create endpoints just because a package exports a capability. The [Symfony route declarations](../../../config/routes.php) own paths, methods and Actions. The [wire descriptions](../../../scripts/account-openapi-contract.php) own per-operation request and response schemas, headers and envelopes, and are part of each row by its operation ID; this note does not copy those schemas. The [exporter](../../../scripts/account-openapi.php) combines local descriptions with the installed package schema carriers. A fresh `./bin/exec php scripts/account-openapi.php` produced 36 operations and parsed equal to the retained local export. These are declared outcomes, not claims that the web entrypoint returns every result. Paths below are relative to `/api/v1`; prepend `account_` to the ID column. For Role detail, `{roleId}` is the document's placeholder spelling; the existing detail route binds `{recordId}` for the same URI shape.

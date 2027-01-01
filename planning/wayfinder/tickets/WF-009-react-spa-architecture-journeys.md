@@ -115,9 +115,9 @@ an implementation handoff or authorizes execution.
 
 ## Resolution
 
-Closed. WF-005 and WF-008 are closed. [TASK-00009](../../tasks/00009-TASK.md) already delivered the packed React
+Closed. WF-005 and WF-008 are closed. [TASK-00009](../../tasks/archive/00009-TASK.md) already delivered the packed React
 account UI in the Symfony-owned shell. The earlier prototype and source-copy requirements predate that delivery;
-the package decision above applies to that slice only. [TASK-00011](../../tasks/00011-TASK.md) separately covers the
+the package decision above applies to that slice only. [TASK-00011](../../tasks/archive/00011-TASK.md) separately covers the
 layout-only move to `client/`, preserving the pack and `public/dist/` output.
 
 **Accepted:** John approved using the existing UI and its accepted evidence instead of prototyping the same

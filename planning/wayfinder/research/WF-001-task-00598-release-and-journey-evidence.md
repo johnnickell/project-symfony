@@ -118,7 +118,7 @@ server response contract. No pack attempt or provider changes were made during p
 
 ## Next evidence
 
-The full release delta stays open in WF-001; it no longer blocks [TASK-00009](../../tasks/00009-TASK.md).
+The full release delta stays open in WF-001; it no longer blocks [TASK-00009](../../tasks/archive/00009-TASK.md).
 The [operation inventory](WF-001-v0.11.0-operation-inventory.md) accounts for the registered Commands and Queries.
 The later TASK-00009 coordination record identifies the approved revised archive, superseding the missing artifact
 in the initial inspection above. The scoped Symfony contracts are recorded in WF-010. Verify the selected archive

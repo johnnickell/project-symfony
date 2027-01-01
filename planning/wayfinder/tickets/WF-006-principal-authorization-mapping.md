@@ -43,7 +43,7 @@ cache without a separate requirement. Exact route and operation permissions rema
 Carry forward the accepted human account checks rather than redesigning their permissions. The firewall supplies
 the authenticated identity for exact request-time permission checks by Symfony's
 [AccountPermissionVoter](../../../src/Adapter/Security/Access/AccountPermissionVoter.php).
-[TASK-00050](../../tasks/00050-TASK.md) applies AccessControl’s approved request-time authorization amendment. Transactions retain the checks that protect business state.
+[TASK-00050](../../tasks/archive/00050-TASK.md) applies AccessControl’s approved request-time authorization amendment. Transactions retain the checks that protect business state.
 
 John approved thin Symfony voters and declarations such as `#[IsGranted('PERMISSION_TO:VIEW_DASHBOARD')]`.
 The voter abstains from unrelated attributes. For the exact `PERMISSION_TO:` prefix, parse the remaining text as

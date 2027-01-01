@@ -8,7 +8,7 @@ not a guessed machine path. Do not copy the skill suite, create compatibility sy
 
 For `next`, “What's next?” or an unqualified `/ask-matt`, read the routing entry in root AGENTS.md, then use
 [lightweight routing](../../planning/CONVENTIONS.md#lightweight-work-routing). The sole Board remains
-[planning/tickets/BOARD.md](../../planning/tickets/BOARD.md), not the provider's `planning/tasks/BOARD.md`.
+[planning/tasks/BOARD.md](../../planning/tasks/BOARD.md), not the provider's `planning/tasks/BOARD.md`.
 Use local section names, status vocabulary, Wayfinder inventory and current handoffs. Apply the local Build
 recommendation rule to **Now** and **Waiting** when the executable queue is empty. Build records the operator's
 selection during setup. Do not load full execution context merely to recommend.
@@ -26,7 +26,7 @@ Preserve an already selected checkout and authorized branch.
 | Foundation | `planning/FOUNDATION.md` |
 | Engineering, execution, review, QA, landing, handoffs, scratch, build | Corresponding documents in `docs/engineering/` |
 | Detailed quality checklist | Provider checklist, applied only against local standards and accepted scope |
-| Board | `planning/tickets/BOARD.md` |
+| Board | `planning/tasks/BOARD.md` |
 | Planning templates, metadata, IDs, archive operations | Local `planning/CONVENTIONS.md` and directory templates |
 | Runtime, preparation, gate, focused checks | Local `./bin/*` commands and `docs/engineering/BUILD.md`; Compose PHP service is `api`, not `web` |
 | PR body template | `.github/pull_request_template.md` |
