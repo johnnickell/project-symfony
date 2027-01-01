@@ -105,7 +105,7 @@ final class BootstrapSuperAdminCommand extends Command
             $this->synchronousCommandBus->execute(new BootstrapSuperAdmin($this->systemId, $userId, $emailAddress));
         } catch (StateConflict) {
             $output->writeln(
-                'Super Admin bootstrap refused. Check fresh installation eligibility or inspect the original User ID.',
+                'Bootstrap setup is closed. Check installation eligibility or inspect the original User ID.',
                 OutputInterface::VERBOSITY_QUIET
             );
 

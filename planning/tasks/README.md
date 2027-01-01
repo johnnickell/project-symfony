@@ -7,7 +7,7 @@ Read [CONVENTIONS.md](../CONVENTIONS.md) and the actual TASK before execution.
 <!-- planning:records -->
 | Order | Record | Parent | Status | Blockers / gates | PR |
 | --- | --- | --- | --- | --- | --- |
-| 1 | [TASK-00052 — Restrict Symfony bootstrap to the first User and align recovery](00052-TASK.md) | — | ready-for-agent | —; execution authorization missing | — |
+| 1 | [TASK-00052 — Restrict Symfony bootstrap to the first User and align recovery](00052-TASK.md) | — | ready-for-human | — | — |
 <!-- /planning:records -->
 
 TASK-00001 completed the bootstrap and [verified cutover](archive/00001-TASK.md#cutover-and-closeout). General routing now

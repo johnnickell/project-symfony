@@ -18,7 +18,6 @@ use Fight\AccessControl\Domain\AccessControl\ActivationGrant\Query\FindInvitatio
 use Fight\AccessControl\Domain\AccessControl\ActivationGrant\Query\InvitationDeliveryStatusView;
 use Fight\AccessControl\Domain\AccessControl\Audit\SystemId;
 use Fight\AccessControl\Domain\AccessControl\CredentialDelivery\CredentialDeliveryStatus;
-use Fight\AccessControl\Domain\AccessControl\Role\RoleId;
 use Fight\AccessControl\Domain\AccessControl\User\Query\GetUserById;
 use Fight\AccessControl\Domain\AccessControl\User\Query\UserView;
 use Fight\AccessControl\Domain\AccessControl\User\User;
@@ -33,6 +32,8 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Input\ArgvInput;
+use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Tester\CommandTester;
 
@@ -66,7 +67,7 @@ final class BootstrapInvitationCommandTest extends TestCase
         $test = new CommandTester(new BootstrapInvitationCommand(
             $this->createStub(QueryBus::class),
             $this->createStub(SynchronousCommandBus::class),
-            new DbalBootstrapEvidenceRepository($database, RoleId::generate(), ''),
+            new DbalBootstrapEvidenceRepository($database, ''),
             SystemId::generate(),
             $env,
             self::ORIGIN,
@@ -95,10 +96,18 @@ final class BootstrapInvitationCommandTest extends TestCase
             'local', [], Command::INVALID, null, OutputInterface::VERBOSITY_SILENT
         ];
         yield 'remote environment' => ['prod', [], Command::FAILURE, 'verified local'];
-        yield 'two operations' => ['local', ['--retry' => 'a', '--resend' => 'b'], Command::INVALID, 'one exact'];
-        yield 'unconfirmed' => ['local', ['--retry' => 'a'], Command::INVALID, 'one exact'];
+        yield 'unknown operation' => [
+            'local', ['operation' => 'replace', 'delivery-id' => 'a', '--confirm' => true],
+            Command::INVALID, 'retry|resend'
+        ];
+        yield 'unconfirmed' => ['local', ['operation' => 'retry', 'delivery-id' => 'a'], Command::INVALID, '--confirm'];
+        yield 'missing delivery' => [
+            'local', ['operation' => 'resend', '--confirm' => true], Command::INVALID, 'DELIVERY_ID'
+        ];
+        yield 'confirmation without operation' => ['local', ['--confirm' => true], Command::INVALID, 'retry|resend'];
         yield 'invalid delivery' => [
-            'local', ['--retry' => 'bad', '--confirm' => true], Command::INVALID, 'Supply valid'
+            'local', ['operation' => 'retry', 'delivery-id' => 'bad', '--confirm' => true],
+            Command::INVALID, 'Supply valid'
         ];
     }
 
@@ -138,9 +147,14 @@ final class BootstrapInvitationCommandTest extends TestCase
 
                 self::assertInstanceOf(FindInvitationDeliveryStatus::class, $query);
 
+                $status = match ($scenario) {
+                    'resend' => CredentialDeliveryStatus::PERMANENT_FAILURE,
+                    default => CredentialDeliveryStatus::RETRY_PENDING
+                };
+
                 return new InvitationDeliveryStatusView(
                     $user,
-                    CredentialDeliveryStatus::RETRY_PENDING,
+                    $status,
                     $now->modify('+1 day'),
                     $current,
                     ActivationOrigin::PRIVATE_INVITATION,
@@ -169,27 +183,26 @@ final class BootstrapInvitationCommandTest extends TestCase
                 }
             }
         );
-        $test = new CommandTester(new BootstrapInvitationCommand(
+        $command = new BootstrapInvitationCommand(
             $queries,
             $commands,
-            new DbalBootstrapEvidenceRepository($database, RoleId::generate(), ''),
+            new DbalBootstrapEvidenceRepository($database, ''),
             $actor,
             'local',
             self::ORIGIN,
             self::ORIGIN
-        ));
-        $options = $mutate || $scenario === 'stale' ? [
-            '--confirm'                       => true,
-            ($retry ? '--retry' : '--resend') => ($scenario === 'stale' ? $original : $current)->toString()
-        ] : [];
-
-        self::assertSame(
-            $exit,
-            $test->execute(['user-id' => $user->toString()] + $options, [
-                'verbosity' => OutputInterface::VERBOSITY_QUIET
-            ])
         );
-        $displayedOutput = $test->getDisplay();
+        $arguments = [BootstrapInvitationCommand::NAME, $user->toString()];
+        if ($mutate || $scenario === 'stale') {
+            $arguments[] = $retry ? 'retry' : 'resend';
+            $arguments[] = ($scenario === 'stale' ? $original : $current)->toString();
+            $arguments[] = '--confirm';
+        }
+
+        $output = new BufferedOutput(OutputInterface::VERBOSITY_QUIET);
+
+        self::assertSame($exit, $command->run(new ArgvInput($arguments), $output));
+        $displayedOutput = $output->fetch();
         self::assertStringContainsString($message, $displayedOutput);
         self::assertStringNotContainsString('secret@example.test', $displayedOutput);
         self::assertStringNotContainsString('private diagnostic', $displayedOutput);

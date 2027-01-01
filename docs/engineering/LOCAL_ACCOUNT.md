@@ -220,8 +220,10 @@ installation prepared by this checkout. With the checkout's normal local Console
 Use a private terminal: shell history can retain the address. Keep the User ID printed before dispatch so you
 can inspect an interrupted attempt. The command refuses `--silent`.
 
+Any existing User, regardless of role or state, closes bootstrap. The command does not promote an existing User.
 A successful command uses the configured System actor and commits the pending User, both managed assignments,
-a seven-day activation grant and the permanent bootstrap record together.
+a seven-day activation grant and the permanent bootstrap record together. Setup success does not mean the
+invitation was delivered or the User activated.
 
 For a managed TASK, add `COMPOSE_PROFILES=mailpit` to the isolated checkout’s ignored `.env` before starting its
 runtime with `fight-project up`. After the bootstrap commits, run a private delivery batch in that checkout.
@@ -236,8 +238,8 @@ first password and open the administrator’s first session.
 
 ### Inspect an interrupted attempt and recover delivery
 
-Look up the original User ID. This checks the retained commit record and reports the current state and
-activation delivery ID when available.
+Look up the original User ID. Inspection reports the retained receipt and its original delivery ID separately
+from the current User state and current delivery ID, when available.
 
 ```sh
 ./bin/console --env=local --no-debug access:bootstrap:invitation "$user_id" --no-interaction
@@ -252,13 +254,14 @@ request a successor before expiry. Use the currently observed delivery ID for th
 delivery worker afterwards.
 
 ```sh
-./bin/console --env=local --no-debug access:bootstrap:invitation "$user_id" --retry="$delivery_id" --confirm --no-interaction
-./bin/console --env=local --no-debug access:bootstrap:invitation "$user_id" --resend="$delivery_id" --confirm --no-interaction
+./bin/console --env=local --no-debug access:bootstrap:invitation "$user_id" retry "$delivery_id" --confirm --no-interaction
+./bin/console --env=local --no-debug access:bootstrap:invitation "$user_id" resend "$delivery_id" --confirm --no-interaction
 ```
 
-Resend revokes that generation and creates a fresh seven-day grant for the same User and address. If the
-generation changes, inspect again before authorizing a new operation. If it has expired, or the address needs
-correction, escalate to the installation maintainer. Keep the retained User ID and delivery IDs for investigation.
+Resend revokes that generation and creates a fresh seven-day grant for the same User and address. Recovery
+refuses a stale delivery ID; inspect again before authorizing another operation. If the invitation has expired
+or the address needs correction, escalate to the installation maintainer. Keep the retained User ID and delivery
+IDs for investigation.
 
 ### Keep bootstrap closed during a restore
 

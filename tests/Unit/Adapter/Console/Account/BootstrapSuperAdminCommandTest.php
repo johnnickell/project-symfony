@@ -129,7 +129,7 @@ final class BootstrapSuperAdminCommandTest extends TestCase
     public static function outcomes(): iterable
     {
         yield 'committed' => ['success', Command::SUCCESS, 'Pending Super Admin prepared'];
-        yield 'refused' => ['conflict', Command::FAILURE, 'bootstrap refused'];
+        yield 'refused' => ['conflict', Command::FAILURE, 'Bootstrap setup is closed.'];
         yield 'uncertain' => ['uncertain', Command::FAILURE, 'may have committed'];
         yield 'quiet uncertainty' => [
             'uncertain', Command::FAILURE, 'may have committed', OutputInterface::VERBOSITY_QUIET
