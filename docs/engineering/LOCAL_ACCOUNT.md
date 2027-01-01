@@ -7,7 +7,7 @@ change certificate trust, publish the HTTP backend or prepare an administrator.
 ## Shared account packages
 
 This starter uses Fight Common 2.2.0 and Fight AccessControl 0.13.0.
-The shared [bootstrap contract](https://github.com/johnnickell/fight-access-control/blob/v0.13.0/docs/super-admin-bootstrap.md)
+The shared [bootstrap contract](https://github.com/johnnickell/fight-access-control/blob/b9cd0d8acb63ca1f127dfe2553cff0256e289372/docs/super-admin-bootstrap.md)
 owns the account operation. Symfony provides the local Console, admission, PostgreSQL persistence and delivery capture.
 The installation uses the existing managed roles and permissions.
 
@@ -211,7 +211,20 @@ missing one half needs explicit replacement or recovery while the stack is down.
 ## Prepare the first pending Super Admin
 
 Complete [account readiness](#check-readiness-before-using-any-credentials) on a fresh local PostgreSQL
-installation prepared by this checkout. With the checkout's normal local Console settings, run:
+installation prepared by this checkout.
+
+If you updated the code while retaining a previously prepared runtime, refresh its non-debug Symfony cache
+from that same checkout before setup, inspection or recovery:
+
+```sh
+./bin/console --env=local --no-debug cache:clear
+```
+
+This rebuilds the checkout's compiled container; it is not a database reset or migration. If a bootstrap
+attempt already ran and its outcome is uncertain, [inspect the original User ID](#inspect-an-interrupted-attempt-and-recover-delivery)
+after the refresh instead of retrying setup.
+
+With the checkout's normal local Console settings, run:
 
 ```sh
 ./bin/console access:bootstrap:admin admin@example.com --confirm

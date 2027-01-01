@@ -18,6 +18,7 @@ use Fight\AccessControl\Domain\AccessControl\ActivationGrant\Query\FindInvitatio
 use Fight\AccessControl\Domain\AccessControl\ActivationGrant\Query\InvitationDeliveryStatusView;
 use Fight\AccessControl\Domain\AccessControl\Audit\SystemId;
 use Fight\AccessControl\Domain\AccessControl\CredentialDelivery\CredentialDeliveryStatus;
+use Fight\AccessControl\Domain\AccessControl\CredentialDelivery\Query\CredentialDeliveryAbsent;
 use Fight\AccessControl\Domain\AccessControl\User\Query\GetUserById;
 use Fight\AccessControl\Domain\AccessControl\User\Query\UserView;
 use Fight\AccessControl\Domain\AccessControl\User\User;
@@ -146,6 +147,9 @@ final class BootstrapInvitationCommandTest extends TestCase
                 }
 
                 self::assertInstanceOf(FindInvitationDeliveryStatus::class, $query);
+                if ($scenario === 'absent') {
+                    return new CredentialDeliveryAbsent();
+                }
 
                 $status = match ($scenario) {
                     'resend' => CredentialDeliveryStatus::PERMANENT_FAILURE,
@@ -214,6 +218,11 @@ final class BootstrapInvitationCommandTest extends TestCase
         if ($scenario === 'status') {
             self::assertStringContainsString($current->toString(), $displayedOutput);
         }
+
+        if (in_array($scenario, ['absent', 'unmarked'], true)) {
+            self::assertStringContainsString('Current User state: pending_activation', $displayedOutput);
+            self::assertStringNotContainsString('Current activation delivery ID:', $displayedOutput);
+        }
     }
 
     /**
@@ -225,6 +234,7 @@ final class BootstrapInvitationCommandTest extends TestCase
     {
         yield ['unverified', Command::FAILURE, 'No committed bootstrap record'];
         yield ['user removed', Command::SUCCESS, 'No current bootstrap User'];
+        yield ['absent', Command::SUCCESS, 'No current bootstrap invitation'];
         yield ['unmarked', Command::SUCCESS, 'No current bootstrap invitation'];
         yield ['status', Command::SUCCESS, 'retry_pending'];
         yield ['stale', Command::FAILURE, 'recovery refused'];

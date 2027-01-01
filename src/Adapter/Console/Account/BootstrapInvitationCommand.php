@@ -137,6 +137,10 @@ final class BootstrapInvitationCommand extends Command
             ], OutputInterface::VERBOSITY_QUIET);
             $userView = $this->queryBus->fetch(new GetUserById($userId));
             $invitationDeliveryStatus = $this->queryBus->fetch(new FindInvitationDeliveryStatus($userId));
+            if ($inspect && $userView instanceof UserView) {
+                $output->writeln('Current User state: '.$userView->getState()->value, OutputInterface::VERBOSITY_QUIET);
+            }
+
             if (
                 !$userView instanceof UserView || !$invitationDeliveryStatus instanceof InvitationDeliveryStatusView
                 || !$invitationDeliveryStatus->isBootstrap()
@@ -148,7 +152,6 @@ final class BootstrapInvitationCommand extends Command
 
             if ($activationDeliveryId === null) {
                 $output->writeln([
-                    'Current User state: '.$userView->getState()->value,
                     'Current activation delivery ID: '.$invitationDeliveryStatus->getActivationDeliveryId()->toString(),
                     'Current delivery status: '.$invitationDeliveryStatus->getStatus()->value,
                     'Current expiry: '.$invitationDeliveryStatus->getExpiresAt()->format(DATE_ATOM)
