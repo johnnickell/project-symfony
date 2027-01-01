@@ -10,7 +10,7 @@ Open only the records needed to explain the choice. A recommendation does not st
 ## Publication closeout
 
 [Land](../docs/engineering/LANDING.md) closes independently accepted TASKs, eligible parents and applicable
-current Board/Roadmap/README/docs during delivery, validates exact live own PR/default/base/head/remote and
+current Roadmap/README/docs during delivery, validates exact live own PR/default/base/head/remote and
 required delivery proof, and retires eligible owned local Git/Docker/storage resources. Missing/conflicting
 identity holds the affected effect; never infer acceptance, merge or cleanup from an old checkpoint.
 
@@ -182,9 +182,7 @@ Frontier, fog, and exclusions. Preserve the accepted WF type/mode/status and ext
 an index: material decisions live in linked WF tickets, research in `wayfinder/research/`.
 
 After cutover, new handoffs link an accepted EPIC, requirement TICKETs, then approved TASKs; no new intermediate
-PRD is mandatory. Existing map and closed-decision references retain their historical meaning. The Wayfinder README
-is the continuity index. The Board's authored Wayfinder Review pointer may name only a concrete unblocked grillable
-frontier; it never overrides that map's authority or the TASK execution frontier.
+PRD is mandatory. Existing map and closed-decision references retain their historical meaning. The [Wayfinder index](wayfinder/README.md) links to the maps and their decisions.
 
 ## Explicit-only archive operation
 
